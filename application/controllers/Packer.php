@@ -980,6 +980,42 @@ class Packer extends MY_Controller
         );
     }
 
+    /**
+     * Catat kejadian yang menghentikan rekaman di tengah jalan (kamera
+     * terputus, recorder error, potongan gagal terkirim, tab ditutup/pindah
+     * menu saat merekam). Dikirim browser lewat sendBeacon/fetch; sebelumnya
+     * kejadian ini hanya muncul sebagai popup di PC packer sehingga penyebab
+     * video terpotong tidak bisa ditelusuri. Berkas:
+     * application/logs/kejadian_video.log. Gagal menulis log tidak boleh
+     * mengganggu apa pun.
+     */
+    public function catat_kejadian_video()
+    {
+        $this->lepas_kunci_session();
+
+        $bersih = function ($teks, $maks) {
+            return preg_replace('/[^A-Za-z0-9 =x:\/._,()\-]/', '', substr((string) $teks, 0, $maks));
+        };
+
+        $jenis  = $bersih($this->input->post('jenis'), 30);
+        $noresi = $bersih($this->input->post('noresi'), 100);
+        $detail = $bersih($this->input->post('detail'), 200);
+        $durasi = (int) $this->input->post('durasi');
+        $pc     = isset($this->data['nama_pk']) ? $this->data['nama_pk'] : '-';
+        $user   = isset($this->data['user']['id_user']) ? (int) $this->data['user']['id_user'] : 0;
+
+        if ($jenis !== '') {
+            @file_put_contents(
+                APPPATH . 'logs/kejadian_video.log',
+                date('Y-m-d H:i:s') . ' ' . $pc . ' user=' . $user . ' ' . $noresi
+                    . ' dur=' . $durasi . 's ' . $jenis . ' ' . $detail . PHP_EOL,
+                FILE_APPEND | LOCK_EX
+            );
+        }
+
+        $this->make_ajax_response(200, 'ok');
+    }
+
     public function upload_video_packing()
     {
         // Hanya membaca session (user sudah di $this->data); kunci dilepas supaya

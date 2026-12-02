@@ -112,6 +112,27 @@ Detail logika double-scan: `Packer::handle_double_scan_state_webcam()`
   normal; packing ratusan/ribuan barang yang wajar memakan waktu lama tetap
   aman di bawah batas ini.
 
+### 3.2 Log penyebab video terpotong (sejak 2 Des 2026)
+
+Temuan 2 Des 2026: ±0,1% rekaman per hari berstatus `TERPUTUS`; ±70% di
+antaranya video benar-benar berhenti dini (packing selesai menit–jam
+kemudian, packer scan ulang → bagian 2/3). Dulu penyebabnya tidak tercatat.
+Sekarang browser melapor ke `Packer::catat_kejadian_video`
+(`packer/catat-kejadian-video`) yang menulis
+`application/logs/kejadian_video.log`: `waktu PC user=ID noresi dur=Ns jenis detail`.
+
+| Jenis | Artinya |
+|---|---|
+| `kamera_ended` | Track kamera mati (kabel USB/driver/izin dicabut). Kalau sedang merekam: rekaman ditutup + popup "Video Terpotong" ke packer |
+| `mati_tak_terduga` | Recorder berhenti/error di luar `hentikan()` (juga memunculkan popup ke packer) |
+| `potongan_gagal` | Unggah potongan gagal 4x / ditolak server / antrean ≥60 |
+| `tab_ditutup` | `beforeunload` saat merekam |
+| `pindah_menu` | Halaman scan hilang 24 detik saat merekam |
+
+Potongan penutup tidak bisa dikirim dengan `fetch keepalive` (batas 64 KB,
+potongan 2 detik ±1,3 MB), jadi `tab_ditutup` hanya dicatat, bukan dicegah.
+Ringkas per jenis: `awk '{print $6}' application/logs/kejadian_video.log | sort | uniq -c`.
+
 ## 4. Spesifikasi teknis rekaman
 
 | Setelan | Nilai | Keterangan |
