@@ -171,6 +171,10 @@
     // di PC ini bermasalah. Tautannya hanya ditawarkan kalau menu itu memang
     // ada di sidebar pengguna, jadi hak akses per role tetap berlaku.
     var URI_MENU_BIASA   = 'packer/scan_packer';
+    // Penanda root halaman Fake Video Packing (menu TIM CS), yang memakai perekam
+    // ini juga untuk merekam ulang video resi yang sudah di-packing.
+    var ID_ROOT_WEBCAM   = 'scan-packer-webcam-root';
+    var ID_ROOT_FAKE     = 'fake-video-packing-root';
     var JEDA_ALIH_HTTPS_MS = 2500; // beri waktu membaca pesan sebelum dialihkan
     // Dipakai pantauHalaman() di bawah untuk membedakan "packer pindah menu"
     // dari "sedang menunggu respons AJAX scan". plugins.js mengganti seluruh
@@ -188,6 +192,13 @@
     var JEDA_PANTAU_HALAMAN_MS   = 2000;
     var AMBANG_HILANG_HALAMAN    = 12;   // 12 x 2 detik = 24 detik
     // -----------------------------------------------------------------------
+
+    // Diisi PackerVideo.sinkron() dari halaman yang sedang aktif. jenisRekaman 'F'
+    // = rekaman ulang dari menu Fake Video Packing: potongan dikirim dengan
+    // jenis=F supaya server menamai berkasnya <noresi>-F dan tidak menyentuh
+    // rekaman packing asli. Kosong = perilaku Scan Resi Packer (Webcam) yang lama.
+    var jenisRekaman = '';
+    var uriMenuAktif = URI_MENU_WEBCAM;
 
     var stream = null;
     // Dibaca halaman scan lewat PackerVideo.statusKamera() untuk memutuskan boleh
@@ -305,7 +316,7 @@
         }
         return 'https://' + window.location.hostname +
             window.location.pathname + window.location.search +
-            '#menu=' + URI_MENU_WEBCAM;
+            '#menu=' + uriMenuAktif;
     }
 
     function alihkanKeHttps() {
@@ -493,6 +504,8 @@
      * packing lewat menu biasa tersimpan ke tabel yang sama, cuma tanpa video.
      */
     function htmlJalurDarurat() {
+        // Rekam ulang bukan packing: tidak ada "lanjutkan di menu biasa".
+        if (jenisRekaman === 'F') return '';
         if (!tautanSidebarMenuBiasa()) return '';
 
         return '<br><a href="#" class="pvp-menu-biasa" style="font-weight:700">' +
@@ -664,6 +677,7 @@
             terakhir: !!terakhir,
             kode: sesiRef.kode,
             noresi: sesiRef.noresi,
+            jenis: sesiRef.jenis,
             mime: sesiRef.mime,
             seq: sesiRef.seq++,
             durasi: Math.round((Date.now() - sesiRef.mulai) / 1000)
@@ -783,6 +797,7 @@
         fd.append('slot', token || '');
         fd.append('kode_sesi', item.kode);
         fd.append('noresi', item.noresi);
+        if (item.jenis) fd.append('jenis', item.jenis);
         fd.append('seq', item.seq);
         fd.append('terakhir', item.terakhir ? 1 : 0);
         fd.append('durasi', item.durasi);
@@ -998,6 +1013,7 @@
             noresi: noresi,
             mulai:  Date.now(),
             seq:    0,
+            jenis:  jenisRekaman,
             mime:   codecAktif ? codecAktif.mime : ''
         };
         // Jangan pernah menimpa recorder yang masih hidup: hentikan dulu supaya tidak jadi yatim.
@@ -1205,7 +1221,7 @@
         var hilang = 0;
 
         window.setInterval(function () {
-            if (document.getElementById('scan-packer-webcam-root')) {
+            if (document.getElementById(ID_ROOT_WEBCAM) || document.getElementById(ID_ROOT_FAKE)) {
                 hilang = 0;
                 return;
             }
@@ -1226,6 +1242,10 @@
          * status = nilai scan_feedback.status dari server.
          */
         sinkron: function (opsi) {
+            // Jenis rekaman dan menu aktif ditetapkan per halaman, sebelum apa pun.
+            jenisRekaman = opsi.jenis === 'F' ? 'F' : '';
+            uriMenuAktif = opsi.uriMenu || URI_MENU_WEBCAM;
+
             uploadUrl = opsi.uploadUrl || uploadUrl;
             izinUrl = opsi.izinUrl || izinUrl;
 

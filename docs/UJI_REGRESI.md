@@ -178,7 +178,8 @@ Dipakai untuk putaran sebagian. Satu file bisa muncul di beberapa baris.
 |---|---|
 | `models/Receipt_fcd.php`, `controllers/Receipt.php`, `libraries/Xlsx_cepat.php`, `views/receipt/*` | §5 |
 | `models/Picking_fcd.php`, `controllers/Picker.php`, `controllers/Inbound_picker.php`, `views/picker/*` | §6, §10. Scan resi cadangan baris 4 di menu **Resi Pending** dan baris 5 di **Inbound Picker & Packer** |
-| `models/Packer_fcd.php`, `controllers/Packer.php`, `views/packer/*`, `assets/js/packer_video.js` | §7, §10. Scan resi **S** di menu **SCAN SPECIAL**: sukses, lalu dobel ditolak |
+| `models/Packer_fcd.php`, `controllers/Packer.php`, `views/packer/*`, `assets/js/packer_video.js` | §7, §10. Scan resi **S** di menu **SCAN SPECIAL**: sukses, lalu dobel ditolak. Kalau yang berubah `upload_video_packing`, `models/Video_packing_fcd.php`, atau `packer_video.js`, uji juga menu **Fake Video Packing** (tabel uji di `docs/FAKE_VIDEO_PACKING.md`) |
+| `controllers/Fake_video_packing.php`, `views/fake_video_packing/*` | Tabel uji di `docs/FAKE_VIDEO_PACKING.md`: scan resi yang sudah di-packing dua kali → berkas `<noresi>-F`, `tblpacking` tidak berubah |
 | `models/Scan_logistic_fcd.php`, `controllers/Scan_logistic.php`, `controllers/Scan_paket_ndd_new.php`, `models/Scan_paket_ndd_new_fcd.php`, `views/scan_paket_ndd_new/*` | §8, §10. Juga menu lama **Scan Paket NDD**: satu resi sukses dan satu dobel |
 | `models/Handover_fcd.php`, `controllers/Handover.php` | H-1 sampai H-4 diulang di menu lama **Scan Resi Keluar** |
 | `models/Retur_fcd.php`, `controllers/Retur.php`, `views/retur/*` | §9 |

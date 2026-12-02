@@ -2196,6 +2196,8 @@ class Cs extends MY_Controller
                 'id'            => (int) $row->id_videopacking,
                 'noresi'        => $row->noresi,
                 'bagian'        => isset($row->bagian) ? (int) $row->bagian : 1,
+                // FAKE = rekaman ulang dari menu Fake Video Packing (berkas <noresi>-F).
+                'jenis'         => (isset($row->jenis) && $row->jenis === 'FAKE') ? 'FAKE' : 'NORMAL',
                 'nama_file'     => $row->nama_file,
                 'url'           => $this->video_packing_fcd->url_video($row),
                 'nama_packer'   => $row->nama_packer ? $row->nama_packer : '-',
