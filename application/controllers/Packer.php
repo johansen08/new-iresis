@@ -1001,19 +1001,33 @@ class Packer extends MY_Controller
         $noresi = $bersih($this->input->post('noresi'), 100);
         $detail = $bersih($this->input->post('detail'), 200);
         $durasi = (int) $this->input->post('durasi');
-        $pc     = isset($this->data['nama_pk']) ? $this->data['nama_pk'] : '-';
-        $user   = isset($this->data['user']['id_user']) ? (int) $this->data['user']['id_user'] : 0;
 
         if ($jenis !== '') {
-            @file_put_contents(
-                APPPATH . 'logs/kejadian_video.log',
-                date('Y-m-d H:i:s') . ' ' . $pc . ' user=' . $user . ' ' . $noresi
-                    . ' dur=' . $durasi . 's ' . $jenis . ' ' . $detail . PHP_EOL,
-                FILE_APPEND | LOCK_EX
-            );
+            $this->tulis_log_kejadian($noresi, $durasi, $jenis, $detail);
         }
 
         $this->make_ajax_response(200, 'ok');
+    }
+
+    /**
+     * Satu baris di application/logs/kejadian_video.log:
+     *   tanggal jam PC user=ID resi dur=Ns jenis detail ip=ALAMAT
+     * IP ditaruh paling belakang supaya kolom-kolom lama tetap di tempatnya.
+     * Dipanggil juga oleh server sendiri (potongan_duplikat, potongan_tertunda).
+     * Gagal menulis log tidak boleh mengganggu unggahan.
+     */
+    private function tulis_log_kejadian($noresi, $durasi, $jenis, $detail)
+    {
+        $pc   = isset($this->data['nama_pk']) ? $this->data['nama_pk'] : '-';
+        $user = isset($this->data['user']['id_user']) ? (int) $this->data['user']['id_user'] : 0;
+        $ip   = preg_replace('/[^0-9a-fA-F:.]/', '', (string) $this->input->ip_address());
+
+        @file_put_contents(
+            APPPATH . 'logs/kejadian_video.log',
+            date('Y-m-d H:i:s') . ' ' . $pc . ' user=' . $user . ' ' . $noresi
+                . ' dur=' . (int) $durasi . 's ' . $jenis . ' ' . $detail . ' ip=' . $ip . PHP_EOL,
+            FILE_APPEND | LOCK_EX
+        );
     }
 
     public function upload_video_packing()
@@ -1067,12 +1081,33 @@ class Packer extends MY_Controller
             $this->make_ajax_response(400, 'Potongan video gagal diterima (' . $kode_error . ').');
         }
 
+        // Satu sesi, satu penulis: kirim ulang atau potongan paralel dari sesi yang
+        // sama tidak boleh saling menimpa status urutan dan berkas. Dilepas di
+        // akhir request, atau otomatis saat koneksi ditutup kalau keluar lebih awal.
+        if (!$this->video_packing_fcd->kunci_sesi($kode_sesi)) {
+            $this->make_ajax_response(500, 'Server masih menyimpan potongan sebelumnya, coba lagi.');
+        }
+
         $sesi = $this->video_packing_fcd->get_by_kode_sesi($kode_sesi);
 
         // Nisan dari batalkan_video_packing(): potongan yang masih di jalan saat
         // pembatalan tidak boleh menghidupkan lagi berkas yang sudah dihapus.
         if ($sesi && $sesi->status === 'DIBATALKAN') {
+            $this->video_packing_fcd->hapus_spool($kode_sesi);
             $this->make_ajax_response(200, 'Rekaman sudah dibatalkan, potongan diabaikan.');
+        }
+
+        // Sesi yang sudah lengkap tidak menerima apa pun lagi: potongan penutup
+        // yang dikirim ulang (jawaban hilang padahal sudah tersimpan) tidak boleh
+        // disambung untuk kedua kalinya ke berkas yang sudah final.
+        if ($sesi && $sesi->status === 'SELESAI') {
+            $this->make_ajax_response(201, SUCCESS_SAVE_DATA, [
+                'kode_sesi' => $kode_sesi,
+                'seq'       => $seq,
+                'ukuran'    => (int) $sesi->ukuran_byte,
+                'selesai'   => TRUE,
+                'hasil'     => 'duplikat',
+            ]);
         }
 
         // Pengaman recorder yatim: sesi yang sudah lewat batas umur tidak menerima potongan lagi.
@@ -1159,12 +1194,18 @@ class Packer extends MY_Controller
 
         $path = $this->video_packing_fcd->folder_path($folder) . $nama;
 
-        // Potongan pertama menimpa, sisanya menyambung. Kalau baris sesinya
-        // belum ada (mis. potongan pertama gagal), berkas dimulai dari sini.
-        $mode = ($seq === 0 || !$sesi) ? 0 : FILE_APPEND;
-        $isi  = file_get_contents($_FILES['chunk']['tmp_name']);
+        // Potongan disambung menurut nomor urut (seq), bukan menurut urutan tiba:
+        // yang sudah pernah masuk dibuang, yang datang lebih awal menunggu
+        // gilirannya di spool. Lihat Video_packing_fcd::terapkan_potongan().
+        $hasil = $this->video_packing_fcd->terapkan_potongan(
+            $path, $kode_sesi, $seq, $_FILES['chunk']['tmp_name'], $terakhir, $durasi, (bool) $sesi
+        );
+        $tulis_ok = ($hasil['hasil'] !== 'gagal');
 
-        $tulis_ok = ($isi !== FALSE && file_put_contents($path, $isi, $mode) !== FALSE);
+        if ($hasil['hasil'] === 'duplikat' || $hasil['hasil'] === 'ditunda') {
+            $this->tulis_log_kejadian($noresi, $durasi, $hasil['hasil'] === 'duplikat' ? 'potongan_duplikat' : 'potongan_tertunda',
+                'seq=' . $seq . ' berikut=' . $hasil['berikut']);
+        }
 
         // Slot dikembalikan begitu berkas selesai ditulis, tanpa menunggu
         // sisa pekerjaan basis data; kalau terlewat, sewanya habis sendiri.
@@ -1180,11 +1221,14 @@ class Packer extends MY_Controller
             $this->make_ajax_response(500, 'Gagal menulis berkas video ke server.');
         }
 
-        if ($terakhir) {
+        if ($terakhir && $hasil['hasil'] !== 'duplikat') {
             $this->catat_kamera_pc($noresi, $durasi, (string) $this->input->post('kamera'));
         }
 
-        $now = date('Y-m-d H:i:s');
+        // Sesi dianggap SELESAI hanya kalau semua potongan sampai penutup sudah
+        // tersambung -- bukan sekadar karena potongan penutup tiba.
+        $selesai = $hasil['selesai'];
+        $now     = date('Y-m-d H:i:s');
 
         if (!$sesi) {
             // Packing yang selesai sebelum potongan periodik pertama sempat
@@ -1198,13 +1242,13 @@ class Packer extends MY_Controller
                 'folder'        => $folder,
                 'bagian'        => $bagian,
                 'mime_type'     => $mime,
-                'status'        => $terakhir ? 'SELESAI' : 'MEREKAM',
-                'durasi_detik'  => $terakhir && $durasi > 0 ? $durasi : 0,
+                'status'        => $selesai ? 'SELESAI' : 'MEREKAM',
+                'durasi_detik'  => $selesai && $hasil['durasi'] > 0 ? $hasil['durasi'] : 0,
                 'ukuran_byte'   => (int) @filesize($path),
                 'id_user'       => $this->data['user']['id_user'],
                 'nama_komputer' => isset($this->data['nama_pk']) ? $this->data['nama_pk'] : null,
                 'mulai_at'      => $now,
-                'selesai_at'    => $terakhir ? $now : null,
+                'selesai_at'    => $selesai ? $now : null,
             ];
 
             // Kolom jenis baru ada setelah migrasi bootstrap; baris tanpa kolom
@@ -1221,11 +1265,11 @@ class Packer extends MY_Controller
             // yang berhasil naik -- selisihnya paling banyak satu jeda chunk.
             $update = ['ukuran_byte' => (int) @filesize($path)];
 
-            if ($durasi > 0) {
-                $update['durasi_detik'] = $durasi;
+            if ($hasil['durasi'] > 0) {
+                $update['durasi_detik'] = $hasil['durasi'];
             }
 
-            if ($terakhir) {
+            if ($selesai) {
                 $update['status']     = 'SELESAI';
                 $update['selesai_at'] = $now;
             }
@@ -1233,11 +1277,20 @@ class Packer extends MY_Controller
             $this->video_packing_fcd->update_sesi($kode_sesi, $update);
         }
 
+        // Sesi lengkap: status urutan dan sisa spool tidak diperlukan lagi.
+        if ($selesai) {
+            $this->video_packing_fcd->hapus_spool($kode_sesi);
+        }
+
+        $this->video_packing_fcd->lepas_kunci_sesi($kode_sesi);
+
         $this->make_ajax_response(201, SUCCESS_SAVE_DATA, [
             'kode_sesi' => $kode_sesi,
             'seq'       => $seq,
             'ukuran'    => (int) @filesize($path),
-            'selesai'   => $terakhir,
+            'selesai'   => $selesai,
+            'hasil'     => $hasil['hasil'],
+            'berikut'   => $hasil['berikut'],
         ]);
     }
 
@@ -1524,6 +1577,7 @@ class Packer extends MY_Controller
             if (is_file($path)) {
                 @unlink($path);
             }
+            $this->video_packing_fcd->hapus_spool($kode_sesi);
 
             $this->video_packing_fcd->update_sesi($kode_sesi, [
                 'status'      => 'DIBATALKAN',
