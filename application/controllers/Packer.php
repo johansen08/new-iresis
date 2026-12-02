@@ -72,6 +72,14 @@ class Packer extends MY_Controller
         'video/webm;codecs=h264',
     ];
 
+    /**
+     * Role yang boleh mengunggah rekaman ulang (jenis=F) dari menu Fake Video
+     * Packing. Harus sejalan dengan Fake_video_packing::ROLE_BOLEH dan hak akses
+     * menu di MY_Controller::run_fake_video_packing_migration(): endpoint unggah
+     * ini bisa dipanggil langsung, jadi penjagaan menu saja tidak cukup.
+     */
+    const ROLE_BOLEH_FAKE_VIDEO = [1, 2, 4];
+
 
 	function __construct()
 	{
@@ -985,6 +993,18 @@ class Packer extends MY_Controller
         $kode_sesi = (string) $this->input->post('kode_sesi');
         $noresi    = trim((string) $this->input->post('noresi'));
         $seq       = (int) $this->input->post('seq');
+
+        // Rekaman ulang dari menu Fake Video Packing: berkasnya bernama
+        // <noresi>-F.webm dan tidak pernah menyentuh rekaman packing asli.
+        $fake = ((string) $this->input->post('jenis') === 'F');
+        if ($fake && (empty($this->data['user']['hakakses'])
+            || !in_array((int) $this->data['user']['hakakses'], self::ROLE_BOLEH_FAKE_VIDEO, TRUE))) {
+            $this->make_ajax_response(403, 'Role Anda tidak boleh merekam di menu Fake Video Packing.');
+        }
+        if ($fake && !$this->video_packing_fcd->punya_kolom_jenis()) {
+            // Tanpa kolom jenis rekaman ulang akan tercatat sebagai rekaman asli.
+            $this->make_ajax_response(500, 'Struktur tabel video belum diperbarui. Laporkan ke IT.');
+        }
         $terakhir  = (int) $this->input->post('terakhir') === 1;
         $durasi    = (int) $this->input->post('durasi');
 
@@ -1036,6 +1056,38 @@ class Packer extends MY_Controller
             $nama   = $sesi->nama_file;
             $folder = (string) $sesi->folder;
             $bagian = isset($sesi->bagian) ? (int) $sesi->bagian : 1;
+        } elseif ($fake) {
+            // Rekaman ulang. Resinya harus ada dan memang sudah pernah di-packing;
+            // di luar itu menu ini tidak punya urusan -- resi yang belum
+            // di-packing harus lewat Scan Resi Packer (Webcam).
+            if ($this->db->where('noresi', $noresi)->count_all_results('tblprintresi') < 1
+                || !$this->packer_fcd->info_packing($noresi)) {
+                $this->make_ajax_response(400, 'Resi ' . $noresi . ' belum pernah di-packing, tidak bisa direkam ulang.');
+            }
+
+            // Urutan -F, -F2, -F3, ... Rekaman ulang sebelumnya tidak boleh
+            // tertimpa, jadi nomor dilewati kalau namanya sudah dipegang resi
+            // lain (resi bernama "X-F") atau berkasnya sudah ada di disk.
+            $bagian = $this->video_packing_fcd->urutan_fake_berikutnya($noresi);
+            $nama   = $this->video_packing_fcd->nama_file_fake($noresi, $bagian);
+            $folder = '';
+
+            if ($nama === '') {
+                $this->make_ajax_response(400, 'Nomor resi tidak bisa dipakai sebagai nama berkas.');
+            }
+
+            $folder_fake = $this->video_packing_fcd->folder_path($folder);
+            while ($bagian <= self::MAKS_BAGIAN_VIDEO
+                && ($this->video_packing_fcd->nama_dipakai_resi_lain($noresi, $nama)
+                    || is_file($folder_fake . $nama))) {
+                $bagian++;
+                $nama = $this->video_packing_fcd->nama_file_fake($noresi, $bagian);
+            }
+
+            if ($bagian > self::MAKS_BAGIAN_VIDEO) {
+                $this->make_ajax_response(400, 'Resi ' . $noresi . ' sudah punya '
+                    . self::MAKS_BAGIAN_VIDEO . ' rekaman ulang. Laporkan ke IT.');
+            }
         } else {
             // Nama berkas mengikuti nomor resinya, bukan kode sesi, dan semuanya
             // rata di satu folder -- CS bisa menemukan videonya lewat nama
@@ -1103,7 +1155,7 @@ class Packer extends MY_Controller
             // keluar (kurang dari satu jeda chunk) cuma mengirim satu potongan,
             // dan potongan itu sekaligus penutup sesi -- jadi status finalnya
             // harus ikut diputuskan di sini, bukan cuma di cabang update.
-            $this->video_packing_fcd->mulai_sesi([
+            $baris_sesi = [
                 'noresi'        => $noresi,
                 'kode_sesi'     => $kode_sesi,
                 'nama_file'     => $nama,
@@ -1117,7 +1169,15 @@ class Packer extends MY_Controller
                 'nama_komputer' => isset($this->data['nama_pk']) ? $this->data['nama_pk'] : null,
                 'mulai_at'      => $now,
                 'selesai_at'    => $terakhir ? $now : null,
-            ]);
+            ];
+
+            // Kolom jenis baru ada setelah migrasi bootstrap; baris tanpa kolom
+            // ini (database yang belum bermigrasi) tetap tersimpan sebagai NORMAL.
+            if ($fake && $this->video_packing_fcd->punya_kolom_jenis()) {
+                $baris_sesi['jenis'] = Video_packing_fcd::JENIS_FAKE;
+            }
+
+            $this->video_packing_fcd->mulai_sesi($baris_sesi);
         } else {
             // Durasi ikut diperbarui di setiap potongan, bukan hanya di potongan
             // penutup. Kalau rekaman terputus (tab ditutup, jaringan mati),

@@ -118,6 +118,11 @@ $route['packer/batalkan-video-packing'] = 'packer/batalkan_video_packing';
 $route['packer/batal-scan'] = 'packer/batal_scan';
 $route['packer/tutup-batas-rekam'] = 'packer/tutup_batas_rekam';
 $route['packer/lapor-lost-scan-picker'] = 'packer/lapor_lost_scan_picker';
+// Fake Video Packing (menu TIM CS): rekam ulang video resi yang sudah di-packing, disimpan <noresi>-F.
+$route['fake-video-packing'] = 'fake_video_packing/index';
+$route['fake-video-packing/selesai'] = 'fake_video_packing/selesai';
+$route['fake-video-packing/batal-scan'] = 'fake_video_packing/batal_scan';
+$route['fake-video-packing/tutup-batas'] = 'fake_video_packing/tutup_batas';
 $route['packer/get-data-packer'] = 'packer/get_data_packer';
 $route['packer/get-scan-packer-data/(:any)'] = 'packer/get_scan_packer_data/$1';
 $route['packer/masalah-picker-save'] = 'packer/masalah_picker_save';

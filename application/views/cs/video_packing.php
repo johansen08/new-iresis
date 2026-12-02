@@ -339,7 +339,17 @@
         '<i class="fa fa-clipboard"></i></button>';
     }
 
+    // total = jumlah rekaman packing ASLI (tanpa rekaman ulang). Rekaman ulang dari
+    // menu Fake Video Packing (jenis FAKE, berkas <noresi>-F) diberi judul sendiri
+    // dan tidak ikut hitungan bagian.
+    function adalahRekamUlang(v) {
+      return v.jenis === 'FAKE';
+    }
+
     function judulRekaman(v, i, total) {
+      if (adalahRekamUlang(v)) {
+        return 'Video Ulang (-F)' + (v.bagian > 1 ? ' ke-' + v.bagian : '');
+      }
       return total > 1 ? 'Bagian ' + (v.bagian || (i + 1)) + ' dari ' + total : '';
     }
 
@@ -351,6 +361,12 @@
       return '<div class="panel panel-default">' +
         (judul || v.status !== 'SELESAI'
           ? '<div class="panel-heading"><strong>' + escapeHtml(judul) + '</strong>' + labelStatus(v.status) + '</div>'
+          : '') +
+        (adalahRekamUlang(v)
+          ? '<div class="panel-body" style="padding: 8px 10px 0;"><div class="alert alert-warning" style="margin: 0;">' +
+              '<i class="fa fa-exclamation-triangle"></i> <strong>Bukan rekaman packing asli.</strong> ' +
+              'Video ini direkam ulang karena video aslinya hilang; isinya peragaan ulang packing resi ini.' +
+            '</div></div>'
           : '') +
         '<div class="panel-body" style="padding: 10px;">' +
           '<div class="vp-pemutar">' +
@@ -389,7 +405,7 @@
         : '<span class="text-muted">' + (v.status === 'MEREKAM' ? 'masih merekam' : 'tidak tercatat') + '</span>';
 
       return '<div class="panel panel-default"><div class="panel-body" style="padding: 10px 15px;">' +
-            judulBagian('Info packing' + (judul ? ' - ' + judul : '')) +
+            judulBagian((adalahRekamUlang(v) ? 'Info rekam ulang' : 'Info packing') + (judul ? ' - ' + judul : '')) +
             '<div class="vp-grid">' +
               selInfo('Packer', '<strong>' + escapeHtml(p.nama) + '</strong>' +
                 (p.jabatan ? ' <span class="label label-default">' + escapeHtml(p.jabatan) + '</span>' : '')) +
@@ -552,11 +568,14 @@
       var isi = gambarIsiResi(noresi, resi);
       var ringkasan = isi.ringkasan;
 
+      // Rekaman ulang (-F) tidak ikut hitungan bagian: hanya rekaman packing asli.
+      var jumlahAsli = list.filter(function (v) { return !adalahRekamUlang(v); }).length;
+
       // Lebih dari satu bagian berarti rekamannya sempat terputus di tengah
       // packing -- biasanya tab packer mati. Bagiannya harus ditonton berurutan.
-      if (list.length > 1) {
+      if (jumlahAsli > 1) {
         ringkasan +=
-          '<p class="text-warning"><strong>Terbagi ' + list.length + ' bagian</strong> ' +
+          '<p class="text-warning"><strong>Terbagi ' + jumlahAsli + ' bagian</strong> ' +
             '<a href="#" class="vp-info-bagian text-muted" title="Penjelasan"><i class="fa fa-info-circle"></i></a></p>' +
           '<div class="well well-sm vp-info-bagian-isi" style="display: none;">' +
             'Rekaman sempat terputus di tengah packing (biasanya tab packer mati). Tonton berurutan ' +
@@ -566,7 +585,7 @@
 
       list.forEach(function (v, i) {
         // Info packing menempel tepat di bawah video bagiannya.
-        kiri += gambarVideo(v, i, list.length) + gambarInfoPacking(v, i, list.length);
+        kiri += gambarVideo(v, i, jumlahAsli) + gambarInfoPacking(v, i, jumlahAsli);
       });
       // Info picking tepat di bawah Info packing (sekali per resi, setelah rekaman terakhir).
       kiri += isi.picker || '';

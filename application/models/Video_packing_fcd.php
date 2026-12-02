@@ -172,10 +172,79 @@ class Video_packing_fcd extends CI_Model
      */
     public function bagian_berikutnya($noresi)
     {
+        $this->db
+            ->select('MAX(bagian) AS terakhir')
+            ->where('noresi', $noresi)
+            ->where('status !=', 'DIBATALKAN');
+
+        // Rekaman ulang (Fake Video Packing) punya penomoran sendiri dan tidak
+        // boleh menggeser nomor bagian rekaman packing asli.
+        if ($this->punya_kolom_jenis()) {
+            $this->db->where('jenis', self::JENIS_NORMAL);
+        }
+
+        $row = $this->db->get('tblvideopacking')->row();
+
+        return ($row && $row->terakhir) ? ((int) $row->terakhir + 1) : 1;
+    }
+
+    /**
+     * Apakah tabel yang sedang dipakai sudah punya kolom `jenis`.
+     *
+     * Kolom ini ditambah migrasi bootstrap di prod, sedangkan Mode Arsip membaca
+     * iresis_arsip yang baru ikut punya kolomnya setelah sinkron struktur
+     * (`cron arsip_harian cek_skema`). Tanpa pemeriksaan ini, CS yang membuka
+     * Video Packing di Mode Arsip akan kena error SQL pada selang itu.
+     */
+    private $ada_kolom_jenis = NULL;
+
+    public function punya_kolom_jenis()
+    {
+        if ($this->ada_kolom_jenis === NULL) {
+            $this->ada_kolom_jenis = (bool) $this->db->field_exists('jenis', 'tblvideopacking');
+        }
+
+        return $this->ada_kolom_jenis;
+    }
+
+    /** Rekaman packing asli (Scan Resi Packer Webcam). */
+    const JENIS_NORMAL = 'NORMAL';
+
+    /** Rekaman ulang dari menu Fake Video Packing; namanya berakhiran -F. */
+    const JENIS_FAKE = 'FAKE';
+
+    /**
+     * Nama berkas rekaman ulang: "<noresi>-F.webm", lalu "-F2", "-F3", dst.
+     * kalau resinya direkam ulang lebih dari sekali -- rekaman ulang yang lama
+     * tidak boleh tertimpa. Pembersihan nomor resinya sama dengan
+     * nama_file_untuk() (lihat catatan di sana).
+     *
+     * @return string Nama berkas, atau '' kalau resinya tidak menyisakan nama aman.
+     */
+    public function nama_file_fake($noresi, $urutan = 1)
+    {
+        $dasar = $this->nama_file_untuk($noresi, 1);
+        if ($dasar === '') {
+            return '';
+        }
+
+        $dasar  = preg_replace('/\.webm$/i', '', $dasar);
+        $urutan = max(1, (int) $urutan);
+
+        return $dasar . '-F' . ($urutan > 1 ? $urutan : '') . '.webm';
+    }
+
+    /**
+     * Nomor urut rekaman ulang berikutnya untuk sebuah resi. Nisan DIBATALKAN
+     * tidak dihitung, sama seperti bagian_berikutnya().
+     */
+    public function urutan_fake_berikutnya($noresi)
+    {
         $row = $this->db
             ->select('MAX(bagian) AS terakhir')
             ->where('noresi', $noresi)
             ->where('status !=', 'DIBATALKAN')
+            ->where('jenis', self::JENIS_FAKE)
             ->get('tblvideopacking')
             ->row();
 
@@ -236,6 +305,10 @@ class Video_packing_fcd extends CI_Model
         $this->db->where('v.status !=', 'DIBATALKAN');
         // Berkasnya sudah dibuang manual (berkas_dihapus = 1): barisnya tinggal jejak, jangan ditawarkan ke CS.
         $this->db->where('v.berkas_dihapus', 0);
+        // Rekaman asli dulu (menurut nomor bagian), rekaman ulang -F sesudahnya.
+        if ($this->punya_kolom_jenis()) {
+            $this->db->order_by("(v.jenis = 'FAKE')", 'ASC', FALSE);
+        }
         $this->db->order_by('v.bagian', 'ASC');
         $this->db->order_by('v.mulai_at', 'ASC');
 

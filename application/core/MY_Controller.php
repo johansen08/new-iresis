@@ -108,7 +108,7 @@ class MY_Controller extends CI_Controller
      * berkas ini. Itulah satu-satunya pemicu agar blok migrasi dijalankan ulang
      * di server, sekaligus membuang cache pohon menu semua pengguna.
      */
-    const BOOTSTRAP_VERSI = '2026-11-26.2';
+    const BOOTSTRAP_VERSI = '2026-12-02.1';
 
     /**
      * Menjalankan seluruh migrasi + auto-create menu SEKALI saja per versi.
@@ -160,6 +160,7 @@ class MY_Controller extends CI_Controller
         $this->run_menu_scan_packer_webcam();
         $this->run_batal_scan_packer_migration();
         $this->run_video_packing_migration();
+        $this->run_fake_video_packing_migration();
         $this->run_nonaktifkan_menu_ngrok();
         $this->run_nonaktifkan_menu_tanpa_route();
         $this->run_nonaktifkan_menu_accounting_lain();
@@ -1485,6 +1486,65 @@ class MY_Controller extends CI_Controller
                 ADD COLUMN `mp4_pesan` VARCHAR(255) DEFAULT NULL AFTER `mp4_selesai_at`,
                 ADD KEY `idx_finalisasi` (`finalisasi`),
                 ADD KEY `idx_mp4_status` (`mp4_status`)");
+        }
+    }
+
+    /**
+     * Menu "Fake Video Packing" (TIM CS) + kolom penanda jenis rekaman.
+     *
+     * Dipakai kalau resi sudah selesai di-packing lewat Scan Resi Packer
+     * (Webcam) tetapi videonya terhapus: resi direkam ulang di menu ini, dan
+     * hasilnya disimpan sebagai berkas "<noresi>-F.webm" tanpa menyentuh data
+     * packing maupun video yang sudah ada. Kolom `jenis` membedakan rekaman
+     * ulang (FAKE) dari rekaman packing asli (NORMAL) -- tanpa kolom ini
+     * nomor bagian rekaman asli bisa terhitung salah dan CS tidak bisa
+     * membedakannya. Baris lama otomatis NORMAL.
+     *
+     * Hak akses: webmaster (1), admin (2), client packer (4). Daftar yang sama
+     * dikunci di Fake_video_packing::ROLE_BOLEH dan Packer::ROLE_BOLEH_FAKE_VIDEO
+     * (penjaga di controller); ketiganya harus sejalan. Kalau dibuka untuk role
+     * lain, tambahkan di ketiganya lalu naikkan BOOTSTRAP_VERSI -- jangan
+     * menghapus baris roleaccess yang ada.
+     */
+    protected function run_fake_video_packing_migration()
+    {
+        if ($this->db->table_exists('tblvideopacking') && !$this->db->field_exists('jenis', 'tblvideopacking')) {
+            $this->db->query("ALTER TABLE `tblvideopacking`
+                ADD COLUMN `jenis` ENUM('NORMAL','FAKE') NOT NULL DEFAULT 'NORMAL'");
+        }
+
+        // Urutan dikunci ke id terkecil -- lihat catatan di run_menu_scan_packer_webcam.
+        $uri  = 'fake-video-packing';
+        $menu = $this->db->order_by('id', 'ASC')->limit(1)->get_where('menu', ['uri' => $uri])->row();
+        if (!$menu) {
+            $menu_cs   = $this->db->order_by('id', 'ASC')->limit(1)->get_where('menu', ['uri' => 'cs/complain-management'])->row();
+            $parent_id = $menu_cs ? $menu_cs->parentid : 51;
+
+            $this->db->insert('menu', [
+                'name'      => 'Fake Video Packing',
+                'parentid'  => $parent_id,
+                'uri'       => $uri,
+                'icon'      => 'fa fa-video-camera',
+                'sortorder' => 71,
+                'isactive'  => 1,
+                'createdby' => 1,
+                'created'   => date('Y-m-d H:i:s')
+            ]);
+            $menu_id = $this->db->insert_id();
+        } else {
+            $menu_id = $menu->id;
+        }
+
+        foreach ([1, 2, 4] as $roleid) {
+            $akses_ada = $this->db->get_where('roleaccess', ['roleid' => $roleid, 'menuid' => $menu_id])->row();
+            if (!$akses_ada) {
+                $this->db->insert('roleaccess', [
+                    'roleid'    => $roleid,
+                    'menuid'    => $menu_id,
+                    'created'   => date('Y-m-d H:i:s'),
+                    'createdby' => 1
+                ]);
+            }
         }
     }
 
