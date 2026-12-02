@@ -243,6 +243,40 @@
     var codecDicari = null;   // Promise deteksi, supaya cuma jalan sekali
     var uploadUrl = null;
     var izinUrl = null;
+
+    /**
+     * Kirim catatan kejadian yang memutus/mengancam rekaman ke server
+     * (Packer::catat_kejadian_video -> application/logs/kejadian_video.log),
+     * supaya penyebab video terpotong bisa ditelusuri. sendBeacon dipakai
+     * karena tetap terkirim saat tab ditutup. Tidak pernah melempar error.
+     */
+    function laporKejadian(jenis, detail) {
+        try {
+            if (!uploadUrl || !navigator.sendBeacon) return;
+
+            var fd = new FormData();
+            fd.append('jenis', jenis);
+            fd.append('noresi', sesi ? sesi.noresi : '');
+            fd.append('durasi', sesi ? Math.round((Date.now() - sesi.mulai) / 1000) : 0);
+            fd.append('detail', detail || '');
+            navigator.sendBeacon(uploadUrl.replace(/upload-video-packing.*$/, 'catat-kejadian-video'), fd);
+        } catch (e) { /* log gagal tidak boleh mengganggu rekaman */ }
+    }
+
+    /**
+     * Rekaman berhenti di luar kehendak aplikasi (kamera lepas, recorder error).
+     * Packer harus langsung tahu, bukan baru sadar saat video dicek CS.
+     */
+    function rekamanMatiTakTerduga(alasan) {
+        var s = sesi;
+        laporKejadian('mati_tak_terduga', alasan);
+        if (!s) return;
+
+        setStatus('REKAMAN BERHENTI', '#d9534f');
+        setInfo('<span style="color:#d9534f">Rekaman resi ' + s.noresi +
+            ' berhenti sendiri (' + alasan + '). Scan ulang resi ini.</span>');
+        kabari({ jenis: 'rusak', noresi: s.noresi, seq: s.seq, alasan: alasan });
+    }
     var panel = null;
     var el = {};
 
@@ -599,6 +633,21 @@
             stream = s;
             statusKamera = 'siap';
             el.video.srcObject = s;
+            // Kamera lepas/mati (kabel USB, driver, Chrome mencabut izin) tidak
+            // menghentikan MediaRecorder dengan error: rekaman berhenti diam-diam.
+            // 'ended' tidak terpicu oleh track.stop() dari tutupKamera().
+            s.getVideoTracks().forEach(function (t) {
+                t.addEventListener('ended', function () {
+                    if (stream !== s) return;
+                    var merekam = sedangMerekam();
+                    laporKejadian('kamera_ended', merekam ? 'saat merekam' : 'tidak merekam');
+                    if (merekam) {
+                        rekamanMatiTakTerduga('kamera terputus');
+                        hentikan();
+                    }
+                    tutupKamera(); // scan berikutnya membuka kamera lagi
+                });
+            });
             mulaiHitungFrame();
             setStatus('Kamera siap', '#5cb85c');
             tampilkanResolusi();
@@ -729,6 +778,7 @@
             ' tersimpan sebagian.</span>');
 
         if (pertamaKali) {
+            laporKejadian('potongan_gagal', 'seq=' + seq + ' ' + alasan);
             kabari({ jenis: 'rusak', noresi: noresi, seq: seq, alasan: alasan });
         }
     }
@@ -1018,6 +1068,7 @@
         };
         // Jangan pernah menimpa recorder yang masih hidup: hentikan dulu supaya tidak jadi yatim.
         if (recorder && recorder.state !== 'inactive') {
+            recorder.sengaja = true;
             try { recorder.stop(); } catch (e) {}
         }
         recorder = rec;
@@ -1034,7 +1085,18 @@
         // potongan terakhir baru dilepas setelah stop() selesai diproses.
         // Penjaga identitas dipakai supaya recorder lama tidak menghapus
         // rekaman baru yang sudah keburu jalan (mis. packer ganti resi).
+        rec.onerror = function (e) {
+            var pesan = (e && e.error && (e.error.name || e.error.message)) || 'error recorder';
+            if (sesi === sesiIni) rekamanMatiTakTerduga(pesan);
+            else laporKejadian('recorder_error', pesan);
+        };
+
         rec.onstop = function () {
+            // Berhenti tanpa lewat hentikan()/penggantian recorder = bukan
+            // kehendak aplikasi (kamera mati, Chrome menghentikan recorder).
+            if (!rec.sengaja && sesi === sesiIni && !sesiRusak[sesiIni.kode]) {
+                rekamanMatiTakTerduga('recorder berhenti sendiri');
+            }
             if (recorder === rec) recorder = null;
             if (sesi === sesiIni) sesi = null;
         };
@@ -1065,6 +1127,7 @@
             if (recorder === rec) {
                 hentikan();
             } else {
+                rec.sengaja = true;
                 try { rec.stop(); } catch (e) {}
             }
 
@@ -1141,6 +1204,7 @@
 
         // Sisa buffer keluar sendiri sebagai potongan penutup lewat
         // ondataavailable; variabel recorder/sesi dibereskan di onstop.
+        recorder.sengaja = true;
         try { recorder.stop(); } catch (e) {}
     }
 
@@ -1230,6 +1294,7 @@
 
             if (++hilang < AMBANG_HILANG_HALAMAN) return;
 
+            if (sedangMerekam()) laporKejadian('pindah_menu', 'rekaman dihentikan, halaman hilang 24 detik');
             hentikan();
             tutupKamera();
             tampilkanPanel(false);
@@ -1372,6 +1437,9 @@
     // Tutup rapi saat tab ditinggalkan; potongan yang sudah terkirim tetap aman
     // walau potongan terakhir belum sempat naik.
     window.addEventListener('beforeunload', function () {
-        if (sedangMerekam()) hentikan();
+        if (sedangMerekam()) {
+            laporKejadian('tab_ditutup', 'beforeunload saat merekam');
+            hentikan();
+        }
     });
 })(window, document);
