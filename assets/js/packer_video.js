@@ -162,6 +162,19 @@
     // Packer::izin_unggah_video). Lewat batas ini potongan dikirim saja:
     // antrean cuma pengatur lalu lintas, bukan syarat merekam.
     var BATAS_TUNGGU_IZIN_MS = 10000;
+    // Batas waktu SATU permintaan, termasuk membaca jawabannya. Tanpa ini, satu
+    // permintaan yang menggantung (jalur jaringan macet, koneksi setengah mati,
+    // tanpa error dan tanpa jawaban) menahan antrean unggah selamanya: tidak ada
+    // potongan terkirim, antrean menumpuk sampai MAKS_ANTRIAN, dan SETIAP rekaman
+    // berikutnya langsung terpotong sampai halaman dimuat ulang (F5). Aman
+    // mengulang karena server menolak potongan duplikat (hasil=duplikat).
+    var TIMEOUT_IZIN_MS   = 8000;
+    var TIMEOUT_UNGGAH_MS = 40000;   // satu potongan ±1,3 MB; cukup untuk ±0,3 Mbps
+    // Jaring pengaman kalau rantai unggah mati diam-diam (tanpa timeout pun):
+    // tanpa perubahan tahap selama BATAS_MACET_MS, giliran dibatalkan dan potongan
+    // yang sama dikirim ulang dari awal.
+    var JEDA_PANTAU_UNGGAH_MS = 5000;
+    var BATAS_MACET_MS        = 90000;
     var MAKS_ANTRIAN     = 60;      // potongan menunggu (~2 menit video, ~30-40 MB)
     var KUNCI_KAMERA     = 'packer_video_device_id';
     // URI menu Scan Resi Packer (Webcam) di tabel menu; dititipkan di hash
@@ -211,6 +224,16 @@
     var antrian = [];         // potongan yang menunggu giliran unggah
     var sedangUnggah = false;
     var sesiRusak = {};       // kode_sesi yang sudah kehilangan potongan
+    // Nomor giliran unggah. Naik tiap potongan baru diambil dari antrean atau saat
+    // watchdog membatalkan giliran macet; setiap callback permintaan membawa
+    // nomornya dan DIABAIKAN kalau sudah bukan giliran aktif, supaya permintaan
+    // lama yang telat selesai tidak menggeser antrean untuk kedua kalinya.
+    var giliranUnggah = 0;
+    var unggahAktif = null;   // { item, g, ctrl } permintaan yang sedang berjalan
+    var progresUnggah = 0;    // kapan tahap unggah terakhir berganti (Date.now())
+    var statUnggah = { n: 0, ms: 0, maks: 0, ulang: 0 };   // ringkasan per rekaman
+    var antreanMaks = 0;
+    var sudahLaporUlang = {}; // kode_sesi yang percobaan ulang pertamanya sudah dicatat
 
     /**
      * Resi yang rekamannya sudah mentok batas durasi.
@@ -250,14 +273,17 @@
      * supaya penyebab video terpotong bisa ditelusuri. sendBeacon dipakai
      * karena tetap terkirim saat tab ditutup. Tidak pernah melempar error.
      */
-    function laporKejadian(jenis, detail) {
+    function laporKejadian(jenis, detail, noresiLain) {
         try {
             if (!uploadUrl || !navigator.sendBeacon) return;
 
+            // noresiLain: kejadian milik rekaman yang bukan sesi aktif (potongan
+            // lama yang baru selesai diunggah, atau giliran macet milik resi lalu).
+            var lain = (noresiLain !== undefined && noresiLain !== null);
             var fd = new FormData();
             fd.append('jenis', jenis);
-            fd.append('noresi', sesi ? sesi.noresi : '');
-            fd.append('durasi', sesi ? Math.round((Date.now() - sesi.mulai) / 1000) : 0);
+            fd.append('noresi', lain ? noresiLain : (sesi ? sesi.noresi : ''));
+            fd.append('durasi', (!lain && sesi) ? Math.round((Date.now() - sesi.mulai) / 1000) : 0);
             fd.append('detail', detail || '');
             navigator.sendBeacon(uploadUrl.replace(/upload-video-packing.*$/, 'catat-kejadian-video'), fd);
         } catch (e) { /* log gagal tidak boleh mengganggu rekaman */ }
@@ -712,6 +738,13 @@
         // tanpa batas. Lebih baik rekamannya dihentikan di sini: berkas yang
         // sudah naik tetap utuh dan bisa diputar.
         if (antrian.length >= MAKS_ANTRIAN) {
+            // Dibedakan di log: "diam" besar = unggahan macet (tidak ada potongan
+            // yang lolos); kecil = unggahan jalan tapi lebih lambat dari rekaman.
+            laporKejadian('antrean_penuh',
+                'antrean=' + antrian.length + ' diam=' + (sedangUnggah ? Math.round((Date.now() - progresUnggah) / 1000) + 'dtk' : 'tidak_unggah') +
+                ' rata=' + (statUnggah.n ? Math.round(statUnggah.ms / statUnggah.n) + 'ms' : '-'),
+                sesiRef.noresi);
+
             tandaiRusak(sesiRef.kode, sesiRef.noresi, sesiRef.seq,
                 'antrean unggah menumpuk');
 
@@ -731,6 +764,8 @@
             seq: sesiRef.seq++,
             durasi: Math.round((Date.now() - sesiRef.mulai) / 1000)
         });
+
+        if (antrian.length > antreanMaks) antreanMaks = antrian.length;
 
         prosesAntrian();
     }
@@ -755,12 +790,70 @@
             return;
         }
 
-        kirimPotongan(item, 1);
+        var g = ++giliranUnggah;
+        unggahAktif = { item: item, g: g, ctrl: null };
+        progresUnggah = Date.now();
+
+        kirimPotongan(item, 1, g);
     }
 
     function lanjutAntrian() {
         sedangUnggah = false;
+        unggahAktif = null;
         prosesAntrian();
+    }
+
+    /**
+     * fetch + baca JSON dengan batas waktu yang MENCAKUP pembacaan isi jawaban.
+     * ref (opsional) menampung AbortController supaya watchdog bisa membatalkan.
+     */
+    function fetchJsonBatas(url, opsi, batasMs, ref) {
+        var ctrl  = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        var timer = null;
+        var habis = false;
+
+        if (ctrl) {
+            opsi.signal = ctrl.signal;
+            if (ref) ref.ctrl = ctrl;
+            timer = window.setTimeout(function () { habis = true; ctrl.abort(); }, batasMs);
+        }
+
+        function bersih() { if (timer) window.clearTimeout(timer); }
+
+        return fetch(url, opsi)
+            .then(function (r) { return r.json(); })
+            .then(function (res) { bersih(); return res; }, function (e) {
+                bersih();
+                throw habis ? new Error('waktu habis (' + Math.round(batasMs / 1000) + ' detik)') : e;
+            });
+    }
+
+    /**
+     * Watchdog: rantai unggah yang berhenti berganti tahap selama BATAS_MACET_MS
+     * dianggap macet. Giliran dibatalkan (callback lamanya diabaikan lewat nomor
+     * giliran) dan potongan yang sama dikirim ulang dari awal. Aman karena
+     * server menolak duplikat.
+     */
+    function pantauUnggahMacet() {
+        window.setInterval(function () {
+            if (!sedangUnggah || !unggahAktif) return;
+
+            var diam = Date.now() - progresUnggah;
+            if (diam < BATAS_MACET_MS) return;
+
+            var a = unggahAktif;
+            giliranUnggah++;
+            try { if (a.ctrl) a.ctrl.abort(); } catch (e) { /* sudah selesai */ }
+
+            laporKejadian('antrean_macet_dipulihkan',
+                'seq=' + a.item.seq + ' diam=' + Math.round(diam / 1000) + 'dtk antrean=' + antrian.length,
+                a.item.noresi);
+
+            sedangUnggah = false;
+            unggahAktif  = null;
+            antrian.unshift(a.item);
+            prosesAntrian();
+        }, JEDA_PANTAU_UNGGAH_MS);
     }
 
     function tandaiRusak(kode, noresi, seq, alasan) {
@@ -788,10 +881,13 @@
      * (jaringan putus, server sibuk). Penolakan 4xx tidak diulang karena itu
      * masalah permintaan, bukan gangguan sementara.
      */
-    function kirimPotongan(item, percobaan) {
+    function kirimPotongan(item, percobaan, g) {
+        if (g !== giliranUnggah) return;
+
         mintaIzinUnggah(function (token) {
-            kirimPotonganLangsung(item, percobaan, token);
-        }, Date.now());
+            if (g !== giliranUnggah) return;
+            kirimPotonganLangsung(item, percobaan, token, g);
+        }, Date.now(), g);
     }
 
     /**
@@ -799,12 +895,16 @@
      * token kosong berarti kirim tanpa izin (server lama, jaringan bermasalah,
      * atau sudah menunggu terlalu lama) -- tidak pernah menahan rekaman.
      */
-    function mintaIzinUnggah(cb, mulaiMs) {
+    function mintaIzinUnggah(cb, mulaiMs, g) {
         if (!izinUrl) { cb(''); return; }
 
-        fetch(izinUrl, { method: 'POST', credentials: 'same-origin' })
-            .then(function (r) { return r.json(); })
+        progresUnggah = Date.now();
+        var ref = (unggahAktif && unggahAktif.g === g) ? unggahAktif : null;
+
+        fetchJsonBatas(izinUrl, { method: 'POST', credentials: 'same-origin' }, TIMEOUT_IZIN_MS, ref)
             .then(function (res) {
+                if (g !== giliranUnggah) return;
+
                 var d = res && res.data;
 
                 if (!d) { cb(''); return; }
@@ -812,10 +912,15 @@
                 if (Date.now() - mulaiMs > BATAS_TUNGGU_IZIN_MS) { cb(''); return; }
 
                 window.setTimeout(function () {
-                    mintaIzinUnggah(cb, mulaiMs);
+                    if (g !== giliranUnggah) return;
+                    mintaIzinUnggah(cb, mulaiMs, g);
                 }, d.tunggu_ms || 400);
-            })
-            .catch(function () { cb(''); });
+            }, function () {
+                // Izin gagal/menggantung: antrean cuma pengatur lalu lintas,
+                // jadi kirim saja tanpa izin.
+                if (g !== giliranUnggah) return;
+                cb('');
+            });
     }
 
     /**
@@ -841,7 +946,10 @@
         ].join(' ');
     }
 
-    function kirimPotonganLangsung(item, percobaan, token) {
+    function kirimPotonganLangsung(item, percobaan, token, g) {
+        var mulaiMs = Date.now();
+        progresUnggah = mulaiMs;
+
         var fd = new FormData();
         if (item.terakhir) fd.append('kamera', ringkasKamera());
         fd.append('slot', token || '');
@@ -858,6 +966,18 @@
         fd.append('chunk', item.blob, item.kode + '-' + item.seq + '.webm');
 
         var ulang = function (alasan) {
+            if (g !== giliranUnggah) return;
+
+            statUnggah.ulang++;
+
+            // Percobaan ulang pertama tiap rekaman dicatat ke server (alasannya,
+            // termasuk "waktu habis"); mencatat semuanya terlalu ramai di jalur
+            // yang memang lambat.
+            if (!sudahLaporUlang[item.kode]) {
+                sudahLaporUlang[item.kode] = true;
+                laporKejadian('unggah_ulang', 'seq=' + item.seq + ' percobaan=' + percobaan + ' ' + alasan, item.noresi);
+            }
+
             if (percobaan >= MAKS_PERCOBAAN) {
                 tandaiRusak(item.kode, item.noresi, item.seq, alasan);
                 lanjutAntrian();
@@ -867,14 +987,19 @@
             setInfo('Koneksi bermasalah, mengirim ulang potongan ke-' + item.seq +
                 ' (' + percobaan + '/' + (MAKS_PERCOBAAN - 1) + ')...');
 
+            progresUnggah = Date.now();
             window.setTimeout(function () {
-                kirimPotongan(item, percobaan + 1);
+                if (g !== giliranUnggah) return;
+                kirimPotongan(item, percobaan + 1, g);
             }, JEDA_ULANG_MS * percobaan);
         };
 
-        fetch(uploadUrl, { method: 'POST', body: fd, credentials: 'same-origin' })
-            .then(function (r) { return r.json(); })
+        var ref = (unggahAktif && unggahAktif.g === g) ? unggahAktif : null;
+
+        fetchJsonBatas(uploadUrl, { method: 'POST', body: fd, credentials: 'same-origin' }, TIMEOUT_UNGGAH_MS, ref)
             .then(function (res) {
+                if (g !== giliranUnggah) return;
+
                 var kode = res && res.code ? res.code : 0;
 
                 if (kode >= 500 || !kode) {
@@ -897,6 +1022,26 @@
                     // kedua sudah dijawab "tersimpan" beberapa detik sebelumnya,
                     // padahal potongan penutupnya masih di jalan.
                     kabari({ jenis: 'tersimpan', noresi: item.noresi, durasi: item.durasi });
+                }
+
+                // Waktu unggah tiap potongan, dirangkum per rekaman. Hanya
+                // rekaman yang bermasalah (lambat atau ada percobaan ulang) yang
+                // dilaporkan, supaya log tetap berisi kejadian, bukan semua video.
+                var ms = Date.now() - mulaiMs;
+                statUnggah.n++;
+                statUnggah.ms += ms;
+                if (ms > statUnggah.maks) statUnggah.maks = ms;
+
+                if (item.terakhir) {
+                    var rata = Math.round(statUnggah.ms / statUnggah.n);
+                    if (rata > 3000 || statUnggah.maks > 15000 || statUnggah.ulang > 0) {
+                        laporKejadian('unggah_ringkas',
+                            'n=' + statUnggah.n + ' rata=' + rata + 'ms maks=' + statUnggah.maks +
+                            'ms ulang=' + statUnggah.ulang + ' antrean_maks=' + antreanMaks, item.noresi);
+                    }
+                    statUnggah = { n: 0, ms: 0, maks: 0, ulang: 0 };
+                    antreanMaks = 0;
+                    delete sudahLaporUlang[item.kode];
                 }
 
                 lanjutAntrian();
@@ -1433,6 +1578,7 @@
     };
 
     pantauHalaman();
+    pantauUnggahMacet();
 
     // Tutup rapi saat tab ditinggalkan; potongan yang sudah terkirim tetap aman
     // walau potongan terakhir belum sempat naik.

@@ -128,6 +128,10 @@ Sekarang browser melapor ke `Packer::catat_kejadian_video`
 | `potongan_gagal` | Unggah potongan gagal 4x / ditolak server / antrean ≥60 |
 | `tab_ditutup` | `beforeunload` saat merekam |
 | `pindah_menu` | Halaman scan hilang 24 detik saat merekam |
+| `unggah_ulang` | Percobaan ulang **pertama** tiap rekaman, beserta alasannya (`waktu habis`, `server: ...`, JSON salah/HTML login, koneksi gagal) |
+| `unggah_ringkas` | Dilaporkan di akhir rekaman yang bermasalah saja (rata-rata unggah > 3 dtk, maks > 15 dtk, atau ada percobaan ulang): `n`, `rata`, `maks`, `ulang`, `antrean_maks` |
+| `antrean_penuh` | Antrean 60 potongan penuh, rekaman dihentikan. `diam=` besar = unggahan macet total; kecil = jalan tapi lebih lambat dari laju rekam |
+| `antrean_macet_dipulihkan` | Watchdog membatalkan giliran unggah yang tidak berganti tahap ≥ 90 dtk dan mengirim ulang potongan yang sama |
 
 Potongan penutup tidak bisa dikirim dengan `fetch keepalive` (batas 64 KB,
 potongan 2 detik ±1,3 MB), jadi `tab_ditutup` hanya dicatat, bukan dicegah.
@@ -167,6 +171,29 @@ potongan tidak bisa dikirim paralel. Sekarang `Video_packing_fcd::terapkan_poton
 - Respons unggah kini memuat `hasil` (`ditulis`/`ditunda`/`duplikat`) dan `berikut` (nomor yang
   ditunggu server) — dasar untuk batas waktu unggah di klien dan unggah paralel (belum dikerjakan).
 - Folder `_spool/` ada di dalam `video_packing_dir`; tidak ada kode lain yang memindai folder itu.
+
+### 3.4 Batas waktu unggah dan pemulihan antrean di browser (sejak 2 Des 2026)
+
+Temuan 2 Des 2026 16:04–16:08: dua PC 100.x (F19-12, F19-14) berhenti mengirim apa pun, antreannya
+terisi dari potongan lama, dan **setiap rekaman berikutnya langsung terpotong di potongan ke-1
+sampai ke-10** sampai halaman dimuat ulang (F5). Dugaan kuat: satu permintaan `fetch` yang
+menggantung tanpa error dan tanpa jawaban (kode lama tidak punya batas waktu) menahan `sedangUnggah`
+selamanya. Sekarang di `assets/js/packer_video.js`:
+
+- `fetchJsonBatas()` memberi batas waktu pada **permintaan izin** (`TIMEOUT_IZIN_MS` 8 dtk → kirim tanpa
+  izin) dan **permintaan unggah** (`TIMEOUT_UNGGAH_MS` 40 dtk, termasuk membaca jawaban → percobaan
+  ulang, maksimal `MAKS_PERCOBAAN` = 4). Mengulang aman karena server menolak potongan duplikat (§3.3).
+- **Nomor giliran** (`giliranUnggah`): tiap callback permintaan membawa nomor gilirannya dan diabaikan
+  kalau sudah bukan giliran aktif, sehingga jawaban telat dari permintaan yang sudah ditinggalkan tidak
+  menggeser antrean untuk kedua kalinya.
+- **Watchdog** (`pantauUnggahMacet`, cek tiap 5 dtk): giliran yang tidak berganti tahap selama
+  `BATAS_MACET_MS` (90 dtk) dibatalkan dan potongan yang sama dikirim ulang dari awal. Ini jaring
+  pengaman kalau rantai unggah mati diam-diam walau sudah ada batas waktu.
+- Uji: `docs/UJI_REGRESI.md` tidak mencakup ini; pengujian dilakukan dengan server tiruan di browser
+  (potongan menggantung, izin menggantung, jawaban HTML login, gagal permanen, fetch yang mengabaikan
+  abort, jawaban telat) — 8 skenario lulus.
+- **Berlaku di PC packer setelah halaman dimuat ulang** (F5 atau login ulang): `packer_video.js` dimuat
+  sekali per muat halaman penuh, bukan per pindah menu.
 
 ## 4. Spesifikasi teknis rekaman
 
