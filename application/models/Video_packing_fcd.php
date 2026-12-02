@@ -287,6 +287,223 @@ class Video_packing_fcd extends CI_Model
         return $this->db->affected_rows();
     }
 
+    // ------------------------------------------------------- penyambungan potongan
+
+    /** Subfolder di bawah root untuk status urutan + potongan yang datang lebih awal. */
+    const SUBFOLDER_SPOOL = '_spool';
+
+    /**
+     * Folder spool satu sesi rekam, '' kalau kode sesinya tidak aman dipakai
+     * sebagai nama folder. Tidak dibuat di sini.
+     */
+    public function dir_spool($kode_sesi)
+    {
+        if (!preg_match('/^[A-Za-z0-9]{10,40}$/', (string) $kode_sesi)) {
+            return '';
+        }
+
+        return $this->root_upload() . self::SUBFOLDER_SPOOL . '/' . $kode_sesi . '/';
+    }
+
+    /**
+     * Kunci per sesi rekam (kunci bernama MariaDB, milik koneksi ini). Potongan
+     * satu sesi boleh tiba bersamaan (kirim ulang, atau nanti paralel), padahal
+     * status urutan dan berkasnya baca-ubah-tulis. Kunci dilepas sendiri saat
+     * koneksi ditutup, jadi exit di tengah request tidak menyisakan kunci.
+     *
+     * @return bool FALSE kalau kunci tidak didapat dalam $tunggu_detik.
+     */
+    public function kunci_sesi($kode_sesi, $tunggu_detik = 20)
+    {
+        $row = $this->db->query('SELECT GET_LOCK(?, ?) AS k', ['vp_' . $kode_sesi, (int) $tunggu_detik])->row();
+
+        return $row && (int) $row->k === 1;
+    }
+
+    public function lepas_kunci_sesi($kode_sesi)
+    {
+        $this->db->query('SELECT RELEASE_LOCK(?)', ['vp_' . $kode_sesi]);
+    }
+
+    /** Hapus spool satu sesi (status + potongan yang tersisa). Aman dipanggil berulang. */
+    public function hapus_spool($kode_sesi)
+    {
+        $dir = $this->dir_spool($kode_sesi);
+        if ($dir === '' || !is_dir($dir)) {
+            return;
+        }
+
+        foreach ((array) glob($dir . '*') as $f) {
+            if (is_file($f)) {
+                @unlink($f);
+            }
+        }
+
+        @rmdir($dir);
+    }
+
+    /**
+     * Buang spool sesi yang sudah lama tidak disentuh (rekaman yang mati di
+     * tengah jalan meninggalkan status dan potongan yatim). Umur diukur dari
+     * berkas status, yang ditulis ulang setiap ada potongan masuk.
+     *
+     * @return int jumlah folder yang dibuang
+     */
+    public function bersihkan_spool_lama($umur_detik)
+    {
+        $induk = $this->root_upload() . self::SUBFOLDER_SPOOL . '/';
+        if (!is_dir($induk)) {
+            return 0;
+        }
+
+        $batas  = time() - (int) $umur_detik;
+        $dibuang = 0;
+
+        foreach ((array) glob($induk . '*', GLOB_ONLYDIR) as $dir) {
+            $acuan = @filemtime($dir . '/status.json');
+            if ($acuan === FALSE) {
+                $acuan = @filemtime($dir);
+            }
+
+            if ($acuan !== FALSE && $acuan < $batas) {
+                $this->hapus_spool(basename($dir));
+                $dibuang++;
+            }
+        }
+
+        return $dibuang;
+    }
+
+    /**
+     * Baca status urutan sesi: b = nomor potongan berikutnya yang harus
+     * disambung ke berkas, a = nomor potongan penutup (NULL kalau belum tiba),
+     * d = durasi (detik) yang dilaporkan potongan terakhir yang sudah disambung.
+     *
+     * @return array|null NULL kalau belum ada atau rusak.
+     */
+    private function baca_status_urutan($dir)
+    {
+        $isi = @file_get_contents($dir . 'status.json');
+        $st  = $isi === FALSE ? NULL : json_decode($isi, TRUE);
+
+        if (!is_array($st) || !isset($st['b']) || !is_int($st['b']) || $st['b'] < 0) {
+            return NULL;
+        }
+
+        return [
+            'b' => $st['b'],
+            'a' => (isset($st['a']) && is_int($st['a'])) ? $st['a'] : NULL,
+            'd' => (isset($st['d']) && is_int($st['d'])) ? $st['d'] : 0,
+        ];
+    }
+
+    private function tulis_status_urutan($dir, array $st)
+    {
+        return @file_put_contents($dir . 'status.json', json_encode($st)) !== FALSE;
+    }
+
+    /**
+     * Sambung satu potongan ke berkas rekaman. Idempoten dan tahan urutan:
+     *
+     *  - seq < berikutnya  -> sudah pernah disambung (kirim ulang): dibuang;
+     *  - seq = berikutnya  -> disambung, lalu potongan yang sempat datang lebih
+     *                         awal dan sudah berurutan ikut disambung;
+     *  - seq > berikutnya  -> disimpan di spool sampai gilirannya tiba.
+     *
+     * Dulu semua potongan langsung di-append: potongan yang dikirim ulang
+     * (jawaban hilang padahal tulisannya berhasil) menggandakan isi berkas, dan
+     * potongan seq 0 yang terkirim ulang menimpa berkas dari awal.
+     *
+     * Wajib dipanggil di bawah kunci_sesi().
+     *
+     * @param bool $sesi_ada baris sesi sudah ada di tabel. Kalau belum, sisa
+     *                       status dari percobaan sebelumnya (baris gagal dibuat)
+     *                       dibuang. Kalau sudah ada tapi statusnya tidak ada
+     *                       (sesi yang berjalan sebelum mekanisme ini ada),
+     *                       potongan diterima apa adanya seperti dulu.
+     * @return array hasil: 'ditulis' | 'ditunda' | 'duplikat' | 'gagal';
+     *               berikut = nomor potongan berikutnya yang ditunggu;
+     *               selesai = semua potongan s.d. penutup sudah tersambung;
+     *               durasi  = durasi terakhir yang tersambung (0 kalau belum ada).
+     */
+    public function terapkan_potongan($path, $kode_sesi, $seq, $tmp_file, $terakhir, $durasi, $sesi_ada)
+    {
+        $dir = $this->dir_spool($kode_sesi);
+        if ($dir === '' || (!is_dir($dir) && !@mkdir($dir, 0777, TRUE) && !is_dir($dir))) {
+            return ['hasil' => 'gagal', 'berikut' => 0, 'selesai' => FALSE, 'durasi' => 0];
+        }
+
+        $st = $sesi_ada ? $this->baca_status_urutan($dir) : NULL;
+
+        if ($st === NULL) {
+            if (!$sesi_ada) {
+                foreach ((array) glob($dir . '*.part') as $sisa) {
+                    @unlink($sisa);
+                }
+            }
+
+            $st = ['b' => $sesi_ada ? $seq : 0, 'a' => NULL, 'd' => 0];
+        }
+
+        if ($terakhir) {
+            $st['a'] = $seq;
+        }
+
+        if ($seq < $st['b']) {
+            $hasil = 'duplikat';
+        } elseif ($seq === $st['b']) {
+            $isi = file_get_contents($tmp_file);
+            if ($isi === FALSE || file_put_contents($path, $isi, $seq === 0 ? 0 : FILE_APPEND) === FALSE) {
+                return ['hasil' => 'gagal', 'berikut' => $st['b'], 'selesai' => FALSE, 'durasi' => $st['d']];
+            }
+
+            $st['b'] = $seq + 1;
+            $st['d'] = $durasi > 0 ? (int) $durasi : $st['d'];
+            $hasil   = 'ditulis';
+
+            // Potongan yang datang lebih awal dan sekarang sudah berurutan.
+            while (($cocok = glob($dir . $st['b'] . '-*.part', GLOB_NOSORT)) && isset($cocok[0])) {
+                $in  = @fopen($cocok[0], 'rb');
+                $out = @fopen($path, 'ab');
+                $ok  = $in && $out && stream_copy_to_stream($in, $out) !== FALSE;
+
+                if ($in) { fclose($in); }
+                if ($out) { fclose($out); }
+
+                if (!$ok) {
+                    break; // potongan tetap di spool; dicoba lagi di potongan berikutnya
+                }
+
+                if (preg_match('/-(\d+)\.part$/', $cocok[0], $m) && (int) $m[1] > 0) {
+                    $st['d'] = (int) $m[1];
+                }
+
+                @unlink($cocok[0]);
+                $st['b']++;
+            }
+        } else {
+            $tujuan = $dir . $seq . '-' . max(0, (int) $durasi) . '.part';
+            $tersimpan = @move_uploaded_file($tmp_file, $tujuan) || @copy($tmp_file, $tujuan);
+
+            if (!$tersimpan) {
+                return ['hasil' => 'gagal', 'berikut' => $st['b'], 'selesai' => FALSE, 'durasi' => $st['d']];
+            }
+
+            $hasil = 'ditunda';
+        }
+
+        if ($hasil !== 'duplikat' || $terakhir) {
+            $this->tulis_status_urutan($dir, $st);
+        }
+
+        return [
+            'hasil'   => $hasil,
+            'berikut' => $st['b'],
+            'selesai' => ($st['a'] !== NULL && $st['b'] > $st['a']),
+            'durasi'  => $st['d'],
+        ];
+    }
+
     /**
      * Rekaman untuk satu resi, diurutkan menurut nomor bagian.
      *

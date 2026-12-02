@@ -462,10 +462,17 @@ class Cron extends CI_Controller
 
         $jumlah = $this->db->affected_rows();
 
+        // Rekaman yang mati di tengah jalan meninggalkan status urutan dan potongan
+        // yatim di folder spool; sesi yang masih berjalan selalu menulis ulang
+        // statusnya tiap 2 detik, jadi 6 jam tanpa sentuhan pasti sudah mati.
+        $this->load->model('video_packing_fcd');
+        $spool_dibuang = $this->video_packing_fcd->bersihkan_spool_lama(6 * 3600);
+
         $this->_log('cron_tutup_video_menggantung', [
-            'success'      => TRUE,
-            'ditandai'     => $jumlah,
-            'ambang_menit' => $ambang_menit,
+            'success'       => TRUE,
+            'ditandai'      => $jumlah,
+            'ambang_menit'  => $ambang_menit,
+            'spool_dibuang' => $spool_dibuang,
         ]);
     }
 

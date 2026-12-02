@@ -133,6 +133,41 @@ Potongan penutup tidak bisa dikirim dengan `fetch keepalive` (batas 64 KB,
 potongan 2 detik ±1,3 MB), jadi `tab_ditutup` hanya dicatat, bukan dicegah.
 Ringkas per jenis: `awk '{print $6}' application/logs/kejadian_video.log | sort | uniq -c`.
 
+Sejak 2 Des 2026 (malam) setiap baris berakhir `ip=<alamat klien>`, dan server ikut mencatat
+dua jenis dari sisinya sendiri: `potongan_duplikat` (potongan yang sudah pernah tersambung dikirim
+ulang) dan `potongan_tertunda` (potongan datang lebih awal dari giliran). Ringkas per IP:
+`awk '{print $NF}' application/logs/kejadian_video.log | sort | uniq -c`.
+
+### 3.3 Penyambungan potongan di server (idempoten, tahan urutan)
+
+Dulu `Packer::upload_video_packing` meng-*append* tiap potongan yang tiba tanpa melihat nomor
+`seq`. Akibatnya potongan yang dikirim ulang (jawaban hilang padahal tulisannya berhasil)
+**menggandakan isi berkas**, potongan `seq 0` yang terkirim ulang **menimpa berkas dari awal**, dan
+potongan tidak bisa dikirim paralel. Sekarang `Video_packing_fcd::terapkan_potongan()`:
+
+| Kondisi | Perlakuan |
+|---|---|
+| `seq` < nomor berikutnya | Sudah pernah tersambung: dibuang, jawabannya tetap sukses (`hasil=duplikat`) |
+| `seq` = nomor berikutnya | Disambung ke berkas, lalu potongan tertunda yang sudah berurutan ikut disambung |
+| `seq` > nomor berikutnya | Disimpan di spool sampai gilirannya (`hasil=ditunda`) |
+
+- **Status urutan** per sesi ada di `<video_packing_dir>/_spool/<kode_sesi>/status.json`
+  (`b` = nomor berikutnya, `a` = nomor potongan penutup, `d` = durasi terakhir) dan potongan
+  tertunda di `<seq>-<durasi>.part`. Sengaja berupa berkas, **bukan kolom** di `tblvideopacking`:
+  kolom baru membuat sinkron arsip melewati tabelnya sampai skema arsip disamakan.
+- **Kunci per sesi** (`GET_LOCK('vp_<kode_sesi>')` MariaDB) membuat kirim ulang atau unggahan
+  paralel dari sesi yang sama berjalan satu per satu. Dilepas otomatis saat koneksi ditutup.
+- **Status `SELESAI` baru ditulis kalau semua potongan sampai penutup sudah tersambung**, bukan
+  sekadar karena potongan penutup tiba. Potongan yang tiba untuk sesi yang sudah `SELESAI` atau
+  `DIBATALKAN` diabaikan.
+- Sesi yang sudah berjalan **sebelum** rilis ini (tidak punya `status.json`) diterima apa adanya
+  seperti dulu, lalu otomatis memakai mekanisme baru.
+- Spool dihapus saat sesi lengkap atau dibatalkan; sisa rekaman yang mati di tengah jalan dibuang
+  `Cron::tutup_video_menggantung` (tiap 15 menit) setelah 6 jam tanpa sentuhan.
+- Respons unggah kini memuat `hasil` (`ditulis`/`ditunda`/`duplikat`) dan `berikut` (nomor yang
+  ditunggu server) — dasar untuk batas waktu unggah di klien dan unggah paralel (belum dikerjakan).
+- Folder `_spool/` ada di dalam `video_packing_dir`; tidak ada kode lain yang memindai folder itu.
+
 ## 4. Spesifikasi teknis rekaman
 
 | Setelan | Nilai | Keterangan |
