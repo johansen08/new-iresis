@@ -130,7 +130,7 @@ Sekarang browser melapor ke `Packer::catat_kejadian_video`
 | `pindah_menu` | Halaman scan hilang 24 detik saat merekam |
 | `unggah_ulang` | Percobaan ulang **pertama** tiap rekaman, beserta alasannya (`waktu habis`, `server: ...`, JSON salah/HTML login, koneksi gagal) |
 | `unggah_ringkas` | Dilaporkan di akhir rekaman yang bermasalah saja (rata-rata unggah > 3 dtk, maks > 15 dtk, atau ada percobaan ulang): `n`, `rata`, `maks`, `ulang`, `antrean_maks` |
-| `antrean_penuh` | Antrean 60 potongan penuh, rekaman dihentikan. `diam=` besar = unggahan macet total; kecil = jalan tapi lebih lambat dari laju rekam |
+| `antrean_penuh` | Antrean 60 potongan penuh, rekaman dihentikan (`aktif=` = jumlah unggahan berjalan). `diam=` besar = unggahan macet total; kecil = jalan tapi lebih lambat dari laju rekam |
 | `antrean_macet_dipulihkan` | Watchdog membatalkan giliran unggah yang tidak berganti tahap ≥ 90 dtk dan mengirim ulang potongan yang sama |
 
 Potongan penutup tidak bisa dikirim dengan `fetch keepalive` (batas 64 KB,
@@ -169,7 +169,8 @@ potongan tidak bisa dikirim paralel. Sekarang `Video_packing_fcd::terapkan_poton
 - Spool dihapus saat sesi lengkap atau dibatalkan; sisa rekaman yang mati di tengah jalan dibuang
   `Cron::tutup_video_menggantung` (tiap 15 menit) setelah 6 jam tanpa sentuhan.
 - Respons unggah kini memuat `hasil` (`ditulis`/`ditunda`/`duplikat`) dan `berikut` (nomor yang
-  ditunggu server) — dasar untuk batas waktu unggah di klien dan unggah paralel (belum dikerjakan).
+  ditunggu server) dan `selesai` (true hanya kalau semua potongan sampai penutup sudah tersambung) — dasar
+  untuk batas waktu unggah (§3.4) dan unggah paralel (§3.5).
 - Folder `_spool/` ada di dalam `video_packing_dir`; tidak ada kode lain yang memindai folder itu.
 
 ### 3.4 Batas waktu unggah dan pemulihan antrean di browser (sejak 2 Des 2026)
@@ -194,6 +195,29 @@ selamanya. Sekarang di `assets/js/packer_video.js`:
   abort, jawaban telat) — 8 skenario lulus.
 - **Berlaku di PC packer setelah halaman dimuat ulang** (F5 atau login ulang): `packer_video.js` dimuat
   sekali per muat halaman penuh, bukan per pindah menu.
+
+### 3.5 Unggah paralel per PC (sejak 2 Des 2026)
+
+Jalur 100.x (internet antar-ISP, lewat Tailscale) hanya mencapai ±10–15 potongan/menit per PC padahal
+rekaman menghasilkan 30 — satu koneksi TCP tidak mengisi jalur, jadi antrean 60 potongan penuh dalam
+±4 menit dan rekaman terpotong. `MAKS_PARALEL` (3) di `packer_video.js` memperbolehkan sampai 3
+permintaan unggah berjalan bersamaan dari satu PC:
+
+- **Hanya terpakai saat ada antrean menunggu.** Di jalur sehat antrean ~0, jadi tetap satu aliran.
+- Potongan **dimulai** menurut urutan seq tapi boleh **selesai** tidak berurutan; server menyambung
+  menurut seq (§3.3: yang datang lebih awal disimpan di spool, duplikat dibuang).
+- Aliran utama minta izin giliran (`izin-unggah-video`); aliran tambahan tidak, supaya slot server
+  (`unggah_slot_maks`) tidak terkuras oleh PC yang sedang tertinggal.
+- **"Video tersimpan" tidak lagi ditandai oleh potongan penutup.** Dengan paralel potongan penutup bisa
+  selesai lebih dulu daripada potongan sebelumnya, jadi popup/kabar `tersimpan` baru muncul saat server
+  menjawab `data.selesai = true` (semua potongan sampai penutup tersambung).
+- Watchdog dan batas waktu (§3.4) berlaku per unggahan; watchdog mengembalikan potongan yang macet ke
+  depan antrean menurut urutan seq.
+- Matikan dengan `MAKS_PARALEL = 1`.
+- Uji (server tiruan di browser): 12 potongan @1 dtk selesai ±4 dtk dengan 3 aliran (±12 dtk dengan
+  satu aliran), konkurensi puncak di server tepat 3, penutup selesai lebih dulu → `tersimpan` menunggu,
+  potongan menggantung di tengah aliran paralel pulih.
+- **Berlaku di PC packer setelah halaman dimuat ulang** (F5 atau login ulang).
 
 ## 4. Spesifikasi teknis rekaman
 
