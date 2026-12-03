@@ -108,7 +108,7 @@ class MY_Controller extends CI_Controller
      * berkas ini. Itulah satu-satunya pemicu agar blok migrasi dijalankan ulang
      * di server, sekaligus membuang cache pohon menu semua pengguna.
      */
-    const BOOTSTRAP_VERSI = '2026-12-02.1';
+    const BOOTSTRAP_VERSI = '2026-12-03.1';
 
     /**
      * Menjalankan seluruh migrasi + auto-create menu SEKALI saja per versi.
@@ -204,6 +204,7 @@ class MY_Controller extends CI_Controller
         $this->run_daftar_kategori_sku_migration();
         $this->run_serah_terima_retur_migration();
         $this->run_status_label_mp_migration();
+        $this->run_pk_gb_migration();
 
         @file_put_contents($penanda, self::BOOTSTRAP_VERSI, LOCK_EX);
 
@@ -3066,6 +3067,21 @@ class MY_Controller extends CI_Controller
             $ada_kol = $this->db->query('SELECT 1 FROM information_schema.columns WHERE table_schema = ? AND table_name = ? AND column_name = ?', array($arsip, 'tblprintresi', 'tanggal_pencairan'))->row();
             if ($ada_db && !$ada_kol) {
                 $this->db->query("ALTER TABLE `{$arsip}`.`tblprintresi` ADD COLUMN `tanggal_pencairan` DATETIME DEFAULT NULL");
+            }
+        }
+    }
+
+    /**
+     * Pilihan komputer GB-01 s/d GB-10 di dropdown "Select Computer" halaman login
+     * (daftar dibaca dari tblpk). Idempoten: hanya menambah yang belum ada.
+     */
+    protected function run_pk_gb_migration()
+    {
+        for ($i = 1; $i <= 10; $i++) {
+            $nama = sprintf('GB-%02d', $i);
+            $ada = $this->db->query('SELECT 1 FROM tblpk WHERE nama_pk = ? LIMIT 1', array($nama))->row();
+            if (!$ada) {
+                $this->db->insert('tblpk', array('nama_pk' => $nama));
             }
         }
     }
