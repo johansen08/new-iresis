@@ -245,8 +245,8 @@ class Picking_fcd extends CI_Model
             $role = $bagian ? implode(' - ', $bagian) : '-';
 
             // Pengecualian: FADILLAH (QC), ENOS (QC), SAHRUL (RESI), REIHAN (PICK), dan
-            // MUSTAQIM (QC), dan JONATHAN (QC) boleh dipilih di Upload Resi Spesial walau jabatannya bukan PICKER.
-            $pengecualian = ['FADILLAH' => 'QC', 'ENOS' => 'QC', 'SAHRUL' => 'RESI', 'REIHAN' => 'PICK', 'MUSTAQIM' => 'QC', 'JONATHAN' => 'QC'];
+            // MUSTAQIM (QC), JONATHAN (QC), dan ABU (HVN) boleh dipilih di Upload Resi Spesial walau jabatannya bukan PICKER.
+            $pengecualian = ['FADILLAH' => 'QC', 'ENOS' => 'QC', 'SAHRUL' => 'RESI', 'REIHAN' => 'PICK', 'MUSTAQIM' => 'QC', 'JONATHAN' => 'QC', 'ABU' => 'HVN'];
             $diizinkan = isset($pengecualian[strtoupper($nama)])
                 && strcasecmp($role, $pengecualian[strtoupper($nama)]) === 0;
 
