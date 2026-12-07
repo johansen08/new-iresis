@@ -1214,8 +1214,8 @@ class Retur_fcd extends CI_Model
             dr.jumlah as original_jumlah,
             COALESCE(SUM(br.qty), 0) as processed_jumlah,
             dr.jumlah - COALESCE(SUM(br.qty), 0) as jumlah,
-            COALESCE(dr.no_rak, s.no_rak) as no_rak,
-            (CASE 
+            COALESCE(NULLIF(TRIM(s.no_rak), \'\'), dr.no_rak) as no_rak,
+            (CASE
                 WHEN s.nama_sku IS NOT NULL AND TRIM(s.nama_sku) != \'\' AND TRIM(s.nama_sku) != \'False\' THEN s.nama_sku
                 WHEN ps.nama_sku IS NOT NULL AND TRIM(ps.nama_sku) != \'\' AND TRIM(ps.nama_sku) != \'False\' THEN CONCAT(ps.nama_sku, \' \', IFNULL(s.nama_bundle, \'\'), \' \', IFNULL(s.variasi, \'\'))
                 ELSE CONCAT(IFNULL(s.nama_bundle, \'\'), \' \', IFNULL(s.variasi, \'\')) 
