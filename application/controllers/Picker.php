@@ -541,9 +541,14 @@ class Picker extends MY_Controller
     /** validate() di MY_Controller tidak memeriksa apa pun, jadi dicek di sini. */
     private function boleh_kelola_resi_spesial()
     {
+        return $this->boleh_akses_menu('picker/upload-resi-spesial');
+    }
+
+    private function boleh_akses_menu($uri)
+    {
         $n = $this->db->query("SELECT COUNT(*) n FROM roleaccess r JOIN menu m ON m.id = r.menuid
-            WHERE m.uri = 'picker/upload-resi-spesial' AND m.isactive = 1 AND r.roleid = ?",
-            [(int) ($this->data['user']['hakakses'] ?? 0)])->row();
+            WHERE m.uri = ? AND m.isactive = 1 AND r.roleid = ?",
+            [$uri, (int) ($this->data['user']['hakakses'] ?? 0)])->row();
 
         return $n && (int) $n->n > 0;
     }
@@ -754,6 +759,15 @@ class Picker extends MY_Controller
         $gagal = [];
         $ringkasan = [];
 
+        // History batch (menu Update Picker Spesial). Header dibuat saat resi
+        // pertama berhasil, dan tiap resi dicatat begitu tersimpan, supaya
+        // upload yang terputus di tengah tetap punya history.
+        $this->load->model('resi_spesial_batch_fcd');
+        $nama_file = $this->input->post('nama_file');
+        $nama_file = is_string($nama_file) ? mb_substr(trim($nama_file), 0, 200) : '';
+        $id_batch = null;
+        $tercatat = 0;
+
         foreach ($list_noresi as $noresi) {
             $noresi = trim((string) $noresi);
             if ($noresi === '') continue;
@@ -774,6 +788,13 @@ class Picker extends MY_Controller
 
             if ($save['affected_rows'] > 0) {
                 $berhasil[] = $noresi;
+                if ($id_batch === null) {
+                    $id_batch = $this->resi_spesial_batch_fcd->buat_batch($id_pegawaipicker, $status_id, $nama_file,
+                        count($list_noresi), $this->data['user']['id_user']);
+                }
+                if ($id_batch && $this->resi_spesial_batch_fcd->tambah_resi($id_batch, $save['id_resi'], $noresi)) {
+                    $tercatat++;
+                }
                 // Agregat Rak/SKU/Qty untuk cetak thermal (sama dengan summary Scan Resi Picker).
                 foreach ($save['items'] ?? [] as $item) {
                     $rak = !empty($item['no_rak']) ? $item['no_rak'] : 'NO_RAK';
@@ -791,6 +812,8 @@ class Picker extends MY_Controller
         }
 
         $this->make_ajax_response(201, 'Upload Resi Spesial selesai diproses', [
+            'id_batch'       => $id_batch ?: null,
+            'history_lengkap' => $tercatat === count($berhasil),
             'ringkasan'      => array_values($ringkasan),
             'waktu_upload'   => date('Y-m-d H:i:s'),
             'total_hari_ini' => $this->picking_fcd->total_resi_hari_ini($id_pegawaipicker, $status_id),
@@ -847,6 +870,123 @@ class Picker extends MY_Controller
             'total_ditolak'  => count($hasil['ditolak']),
             'ditolak'        => $hasil['ditolak'],
         ]);
+    }
+
+    /**
+     * Menu TIM RESI -> "Update Picker Spesial": history per batch Upload Resi
+     * Spesial, dan ganti nama picker satu batch sekaligus.
+     */
+    public function update_picker_spesial()
+    {
+        if (!$this->boleh_akses_update_picker_spesial()) {
+            $this->show(['boleh' => FALSE]);
+            return;
+        }
+
+        $this->show([
+            'boleh'      => TRUE,
+            'boleh_ubah' => !$this->session->userdata('mode_arsip'),
+            'roster'     => $this->picking_fcd->roster_picker_aktif(),
+        ]);
+    }
+
+    private function boleh_akses_update_picker_spesial()
+    {
+        return $this->boleh_akses_menu('picker/update-picker-spesial');
+    }
+
+    /** Pintu bersama endpoint AJAX menu ini. */
+    private function wajib_post_update_picker_spesial()
+    {
+        if ($this->input->method() !== 'post') {
+            $this->make_ajax_response(400, INVALID_REQUEST_METHOD);
+        }
+        if (!$this->boleh_akses_update_picker_spesial()) {
+            $this->make_ajax_response(403, 'Anda tidak punya akses ke menu Update Picker Spesial');
+        }
+        $this->load->model('resi_spesial_batch_fcd');
+    }
+
+    private function post_angka($nama)
+    {
+        $nilai = $this->input->post($nama);
+
+        return is_string($nilai) && ctype_digit($nilai) ? (int) $nilai : 0;
+    }
+
+    public function data_batch_resi_spesial()
+    {
+        $this->wajib_post_update_picker_spesial();
+
+        $tanggal = function ($nama, $bawaan) {
+            $v = $this->input->post($nama);
+            return is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : $bawaan;
+        };
+        $dari = $tanggal('dari', date('Y-m-d', strtotime('-6 days')));
+        $sampai = $tanggal('sampai', date('Y-m-d'));
+        $cari = $this->input->post('cari');
+        $cari = is_string($cari) ? mb_substr(trim($cari), 0, 100) : '';
+
+        $rows = $this->resi_spesial_batch_fcd->daftar($dari, $sampai, $cari);
+        if ($rows === FALSE) {
+            $this->make_ajax_response(500, 'History batch tidak terbaca');
+        }
+
+        $this->make_ajax_response(200, 'OK', ['batch' => $rows]);
+    }
+
+    public function detail_batch_resi_spesial()
+    {
+        $this->wajib_post_update_picker_spesial();
+        $this->kirim_detail_batch($this->post_angka('id_batch'), 200, 'OK');
+    }
+
+    private function kirim_detail_batch($id_batch, $code, $pesan, array $tambahan = [])
+    {
+        $detail = $this->resi_spesial_batch_fcd->detail($id_batch);
+        if ($detail === FALSE) {
+            $this->make_ajax_response(500, 'History batch tidak terbaca');
+        }
+        if ($detail === null) {
+            $this->make_ajax_response(404, 'Batch tidak ditemukan');
+        }
+
+        $pegawai = $this->db->query('SELECT nama_pegawai FROM tblpegawai WHERE kode_pegawai = ?',
+            [(int) $detail['batch']['id_pegawaipicker']])->row();
+        $detail['batch']['nama_pegawai'] = $pegawai ? $pegawai->nama_pegawai : '-';
+
+        $this->make_ajax_response($code, $pesan, $tambahan + $detail);
+    }
+
+    public function ganti_picker_batch_resi_spesial()
+    {
+        $this->wajib_post_update_picker_spesial();
+        if ($this->session->userdata('mode_arsip')) {
+            $this->make_ajax_response(400, 'Mode Arsip hanya untuk membaca. Keluar dari Mode Arsip dulu.');
+        }
+
+        $id_batch = $this->post_angka('id_batch');
+        $picker_lama = $this->post_angka('picker_lama');
+        $picker_baru = $this->post_angka('id_pegawaipicker');
+        if (!$id_batch || !$picker_lama) {
+            $this->make_ajax_response(400, 'Batch belum dipilih');
+        }
+        if (!$picker_baru) {
+            $this->make_ajax_response(400, 'Picker baru belum dipilih');
+        }
+        // Pilihan yang sah sama dengan menu Upload Resi Spesial.
+        if (!in_array($picker_baru, array_map('intval', array_column($this->picking_fcd->roster_picker_aktif(), 'id_pegawai')), TRUE)) {
+            $this->make_ajax_response(400, 'Picker tidak ada di daftar picker resi spesial');
+        }
+
+        $hasil = $this->resi_spesial_batch_fcd->ganti_picker($id_batch, $picker_lama, $picker_baru, $this->data['user']['id_user']);
+        if (!$hasil['ok']) {
+            $this->make_ajax_response(400, $hasil['pesan']);
+        }
+
+        $pesan = $hasil['diubah'] . ' resi dipindahkan ke picker baru'
+            . ($hasil['dilewati'] ? ', ' . $hasil['dilewati'] . ' dilewati' : '');
+        $this->kirim_detail_batch($id_batch, 201, $pesan, ['diubah' => $hasil['diubah'], 'dilewati' => $hasil['dilewati']]);
     }
 
     public function process_kpi_queue()

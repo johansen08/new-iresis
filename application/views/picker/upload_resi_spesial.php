@@ -279,6 +279,7 @@
   <div class="mono" style="font-size:12.5px; color:var(--urs-muted); display:flex; flex-direction:column; gap:3px;">
     <span>Jam upload: <b id="urs_jam_upload">-</b></span>
     <span>Total resi 1_SKU_PICKER hari ini (picker ini): <b id="urs_total_hari_ini">0</b></span>
+    <span id="urs_info_batch" hidden></span>
   </div>
 
   <div class="btn-row">
@@ -661,7 +662,8 @@
       data: {
         id_pegawaipicker: $idPicker.val(),
         list_noresi: JSON.stringify(noresiValidTerakhir),
-        jumlah_dikirim: noresiValidTerakhir.length
+        jumlah_dikirim: noresiValidTerakhir.length,
+        nama_file: fileTerpilih ? fileTerpilih.name : ''
       },
       timeout: 600000,
       success: function(res){
@@ -684,6 +686,15 @@
 
         $('#urs_jam_upload').text(ringkasanTerakhir.waktu);
         $('#urs_total_hari_ini').text(parseInt(d.total_hari_ini, 10) || 0);
+
+        var infoBatch = '';
+        if (d.id_batch) {
+          infoBatch = 'Tersimpan di history sebagai Batch #' + d.id_batch + ' (menu Update Picker Spesial)';
+        }
+        if (d.total_berhasil > 0 && !d.history_lengkap) {
+          infoBatch = 'History batch gagal dicatat lengkap. Resinya tetap tersimpan; lapor ke admin sistem.';
+        }
+        $('#urs_info_batch').text(infoBatch).attr('hidden', infoBatch === '');
 
         simpanLokal(ringkasanTerakhir);
         tampilkanTombolTerakhir();
