@@ -269,22 +269,11 @@ class Picking_fcd extends CI_Model
         return array_flip(array_column($rows, 'id_pegawai'));
     }
 
-    /**
-     * Saran "Nama Picker" untuk menu Upload Resi Spesial: dari Master Picker
-     * aktif (himpunan yang sama dengan dropdown Scan Resi Picker,
-     * get_picker('AKTIF')) -- tapi disaring HANYA yang jabatannya "PICKER" di
-     * nama ("NAMA - JABATAN - NOABSEN"). Master Picker ikut diisi pegawai
-     * dari departemen lain (QC, INB, HVN, HO, dll, lihat SELECT manual 6 Okt
-     * 2026) yang pernah dipakai sebagai cadangan picker -- saran di menu ini
-     * sengaja tidak menampilkan mereka, kecuali yang ditambahkan lewat
-     * "Kelola daftar picker" di halaman itu (tblresi_spesial_picker). Format hasil sama dengan roster lost
-     * scan (Scan_paket_ndd_new_fcd::roster_picker()) supaya pola ketik-no-
-     * absen/nama-nya konsisten di seluruh aplikasi.
-     */
-    function roster_picker_aktif()
+    /** Pegawai aktif ber-no. absen, urut no. absen, dengan penanda `otomatis`. */
+    private function pegawai_resi_spesial()
     {
-        $rows     = $this->get_picker('AKTIF')->result_array();
-        $tambahan = $this->id_tambahan_resi_spesial();
+        $master = array_flip(array_column($this->get_picker('AKTIF')->result_array(), 'id_pegawai'));
+        $rows   = $this->db->query("SELECT kode_pegawai, nama_pegawai FROM tblpegawai WHERE status_aktif = 'AKTIF'")->result_array();
 
         $hasil = [];
         foreach ($rows as $r) {
@@ -292,52 +281,9 @@ class Picking_fcd extends CI_Model
             if ($p === null) {
                 continue;
             }
-            if (strcasecmp($p['role'], 'PICKER') !== 0 && !isset($tambahan[$r['id_pegawai']])) {
-                continue;
-            }
-
-            $p['id_pegawai'] = $r['id_pegawai'];
-            $hasil[$r['id_pegawai']] = $p;
-        }
-
-        $hasil = array_values($hasil);
-        usort($hasil, function ($a, $b) {
-            return strcmp($a['no_absen'], $b['no_absen']);
-        });
-
-        return $hasil;
-    }
-
-    /**
-     * Semua pegawai aktif ber-no. absen beserta kelayakannya untuk ditambahkan:
-     * BISA, SUDAH (sudah di daftar tambahan), OTOMATIS (jabatan PICKER, muncul
-     * tanpa ditambahkan), BELUM_MASTER (belum aktif di Master Picker, jadi
-     * tidak akan muncul walau ditambahkan).
-     */
-    function kandidat_resi_spesial()
-    {
-        $tambahan = $this->id_tambahan_resi_spesial();
-        $master   = array_flip(array_column($this->get_picker('AKTIF')->result_array(), 'id_pegawai'));
-        $rows     = $this->db->query("SELECT kode_pegawai, nama_pegawai FROM tblpegawai WHERE status_aktif = 'AKTIF'")->result_array();
-
-        $hasil = [];
-        foreach ($rows as $r) {
-            $p = $this->urai_nama_pegawai($r['nama_pegawai']);
-            if ($p === null) {
-                continue;
-            }
-            $id = $r['kode_pegawai'];
-            if (!isset($master[$id])) {
-                $status = 'BELUM_MASTER';
-            } elseif (strcasecmp($p['role'], 'PICKER') === 0) {
-                $status = 'OTOMATIS';
-            } elseif (isset($tambahan[$id])) {
-                $status = 'SUDAH';
-            } else {
-                $status = 'BISA';
-            }
-            $p['id_pegawai'] = $id;
-            $p['status']     = $status;
+            $p['id_pegawai'] = $r['kode_pegawai'];
+            // Muncul tanpa ditambahkan: jabatan PICKER dan aktif di Master Picker.
+            $p['otomatis']   = isset($master[$r['kode_pegawai']]) && strcasecmp($p['role'], 'PICKER') === 0;
             $hasil[] = $p;
         }
 
@@ -348,12 +294,55 @@ class Picking_fcd extends CI_Model
         return $hasil;
     }
 
+    /**
+     * Saran "Nama Picker" untuk menu Upload Resi Spesial: pegawai berjabatan
+     * "PICKER" di nama ("NAMA - JABATAN - NOABSEN") yang aktif di Master Picker,
+     * ditambah siapa pun yang dimasukkan lewat "Kelola daftar picker" di halaman
+     * itu (tblresi_spesial_picker), termasuk yang tidak ada di Master Picker.
+     * Format hasil sama dengan roster lost scan
+     * (Scan_paket_ndd_new_fcd::roster_picker()) supaya pola ketik-no-absen/
+     * nama-nya konsisten di seluruh aplikasi.
+     */
+    function roster_picker_aktif()
+    {
+        $tambahan = $this->id_tambahan_resi_spesial();
+
+        $hasil = [];
+        foreach ($this->pegawai_resi_spesial() as $p) {
+            if (!$p['otomatis'] && !isset($tambahan[$p['id_pegawai']])) {
+                continue;
+            }
+            unset($p['otomatis']);
+            $hasil[] = $p;
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Semua pegawai aktif ber-no. absen beserta kelayakannya untuk ditambahkan:
+     * BISA, SUDAH (sudah di daftar tambahan), OTOMATIS (sudah muncul tanpa
+     * ditambahkan).
+     */
+    function kandidat_resi_spesial()
+    {
+        $tambahan = $this->id_tambahan_resi_spesial();
+
+        $hasil = [];
+        foreach ($this->pegawai_resi_spesial() as $p) {
+            $p['status'] = $p['otomatis'] ? 'OTOMATIS' : (isset($tambahan[$p['id_pegawai']]) ? 'SUDAH' : 'BISA');
+            unset($p['otomatis']);
+            $hasil[] = $p;
+        }
+
+        return $hasil;
+    }
+
     /** Daftar tambahan yang aktif, untuk panel "Kelola daftar picker". */
     function daftar_resi_spesial()
     {
-        $master = array_flip(array_column($this->get_picker('AKTIF')->result_array(), 'id_pegawai'));
         $rows = $this->baris_resi_spesial("
-            SELECT s.id_pegawai, s.updated_at, u.username AS oleh, p.nama_pegawai
+            SELECT s.id_pegawai, s.updated_at, u.username AS oleh, p.nama_pegawai, p.status_aktif
             FROM tblresi_spesial_picker s
             LEFT JOIN tblpegawai p ON p.kode_pegawai = s.id_pegawai
             LEFT JOIN tbluser u ON u.id_user = s.updated_by
@@ -367,8 +356,7 @@ class Picking_fcd extends CI_Model
             $p['id_pegawai'] = $r['id_pegawai'];
             $p['oleh']       = $r['oleh'] ?: 'bawaan';
             $p['waktu']      = date('d/m/Y H:i', strtotime($r['updated_at']));
-            // Master Picker aktif sudah mensyaratkan pegawai aktif.
-            $p['tampil']     = $p['no_absen'] !== '-' && isset($master[$r['id_pegawai']]);
+            $p['tampil']     = $p['no_absen'] !== '-' && $r['status_aktif'] === 'AKTIF';
             $hasil[] = $p;
         }
 
