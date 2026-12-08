@@ -568,9 +568,8 @@ class Picker extends MY_Controller
         if ($tambah) {
             $status = array_column($this->picking_fcd->kandidat_resi_spesial(), 'status', 'id_pegawai');
             $alasan = [
-                'SUDAH'        => 'Pegawai ini sudah ada di daftar',
-                'OTOMATIS'     => 'Jabatannya PICKER, sudah muncul otomatis',
-                'BELUM_MASTER' => 'Belum aktif di Master Picker. Daftarkan dulu di Tim Picker -> Master Picker.',
+                'SUDAH'    => 'Pegawai ini sudah ada di daftar',
+                'OTOMATIS' => 'Jabatannya PICKER, sudah muncul otomatis',
             ];
             if (!isset($status[$id])) {
                 $this->make_ajax_response(400, 'Pegawai tidak ditemukan, tidak aktif, atau namanya tanpa no. absen');

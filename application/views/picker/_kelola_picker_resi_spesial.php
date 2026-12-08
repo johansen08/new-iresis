@@ -10,7 +10,7 @@
 </style>
 
   <div class="card-head"><div class="card-title">Daftar Picker Tambahan (<span id="rsp_jumlah">0</span>)</div></div>
-  <div style="font-size:12.5px; color:var(--urs-muted);">Pegawai berjabatan PICKER sudah muncul otomatis. Tambahkan di sini hanya pegawai dari jabatan lain.</div>
+  <div style="font-size:12.5px; color:var(--urs-muted);">PICKER di Master Picker sudah muncul otomatis. Pegawai aktif lainnya bisa ditambahkan di sini.</div>
   <div>
     <input type="text" class="form-control" id="rsp_cari" placeholder="Tambah: ketik nama atau no. absen…" autocomplete="off">
     <div id="rsp_saran"></div>
@@ -24,8 +24,7 @@
   var KANDIDAT = <?= json_encode($kandidat, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
   var KETERANGAN = {
     SUDAH: 'sudah di daftar',
-    OTOMATIS: 'PICKER, sudah otomatis',
-    BELUM_MASTER: 'belum ada di Master Picker'
+    OTOMATIS: 'PICKER, sudah otomatis'
   };
   var sibuk = false;
 
@@ -37,7 +36,7 @@
     $('#rsp_baris').html($.map(DAFTAR, function(p){
       return '<div class="rsp-item"><span class="mono">' + esc(p.no_absen) + '</span>' +
         '<span class="nm"><b>' + esc(p.nama) + '</b> <small>' + esc(p.role) + '</small>' +
-          (p.tampil ? '' : ' <span class="label label-warning" title="Tidak aktif di Master Picker / data pegawai">tidak tampil</span>') +
+          (p.tampil ? '' : ' <span class="label label-warning" title="Pegawai tidak aktif atau namanya tanpa no. absen">tidak tampil</span>') +
           '<small class="jejak">' + esc(p.waktu) + ' &middot; ' + esc(p.oleh) + '</small></span>' +
         '<button type="button" class="btn btn-ghost rsp-keluar" data-id="' + esc(p.id_pegawai) + '">Keluarkan</button></div>';
     }).join('') || '<div class="rsp-item">Belum ada tambahan</div>');
