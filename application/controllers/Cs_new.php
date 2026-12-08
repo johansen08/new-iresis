@@ -128,7 +128,7 @@ class Cs_new extends MY_Controller
         $baris_resi = [];
         if ($resi) {
             $q = $this->db->select('id_resiretur, noresi, status_retur, status_detail, tanggal_resiretur')
-                ->where_in('noresi', array_values(array_unique($resi)))
+                ->where_in('noresi', array_map('strval', array_values(array_unique($resi))))
                 ->order_by('id_resiretur', 'ASC')->get('tblresiretur')->result_array();
             foreach ($q as $r) {
                 $baris_resi[strtoupper($r['noresi'])] = $r; // yang terakhir = terbaru

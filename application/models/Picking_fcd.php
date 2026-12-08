@@ -432,7 +432,7 @@ class Picking_fcd extends CI_Model
                 ->select('pr.noresi, pr.status_pesanan, pr.batal, rab.id_resiambilbarang')
                 ->from('tblprintresi pr')
                 ->join('tblresiambilbarang rab', 'rab.id_resi = pr.id_printresi', 'left')
-                ->where_in('pr.noresi', $potongan)
+                ->where_in('pr.noresi', array_map('strval', $potongan))
                 ->get()
                 ->result();
 
@@ -483,7 +483,7 @@ class Picking_fcd extends CI_Model
                 ->select('pr.id_printresi, pr.noresi, rab.yangambil_pegawai, rab.status_performa_id, rab.tanggal_resiambilbarang')
                 ->from('tblprintresi pr')
                 ->join('tblresiambilbarang rab', 'rab.id_resi = pr.id_printresi')
-                ->where_in('pr.noresi', $potongan)
+                ->where_in('pr.noresi', array_map('strval', $potongan))
                 ->get()
                 ->result();
 

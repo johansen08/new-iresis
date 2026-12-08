@@ -35,13 +35,16 @@ class Welcome extends MY_Controller
 
 	public function get_dashboard_data()
 	{
-		$data['simple'] = $this->dashboard_fcd->get_simple_dashboard_data();
+		// Hitungannya beberapa detik: lepas kunci session supaya klik menu user ini tidak ikut menunggu.
+		session_write_close();
+		$data['simple'] = $this->dashboard_fcd->get_simple_dashboard_cache();
 		echo json_encode($data);
 		exit();
 	}
 
 	public function get_dashboard_details()
 	{
+		session_write_close();
 		$type = $this->input->get('type');
 		$data = $this->dashboard_fcd->get_dashboard_details_data($type);
 		echo json_encode($data);

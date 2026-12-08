@@ -401,8 +401,26 @@ class MY_Controller extends CI_Controller
             $response['data'] = $data;
         }
 
-        echo json_encode($response);
+        $this->kirim_json(json_encode($response));
         exit();
+    }
+
+    /**
+     * Kirim JSON, dimampatkan bila besar dan browser mendukung: mod_deflate
+     * Apache di server ini tidak aktif, sehingga daftar berisi ribuan baris
+     * terkirim utuh (daftar Pemenuhan Kirim Harian ±1,9 MB → ±190 KB).
+     */
+    private function kirim_json($json)
+    {
+        if (is_string($json) && strlen($json) > 51200 && function_exists('gzencode')
+            && !headers_sent() && !ini_get('zlib.output_compression')
+            && strpos((string) $this->input->server('HTTP_ACCEPT_ENCODING'), 'gzip') !== FALSE) {
+            header('Content-Encoding: gzip');
+            header('Vary: Accept-Encoding');
+            $json = gzencode($json, 4);
+            header('Content-Length: ' . strlen($json));
+        }
+        echo $json;
     }
 
     protected function run_display_return_migrations()
