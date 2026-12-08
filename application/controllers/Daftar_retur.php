@@ -39,6 +39,9 @@ class Daftar_retur extends MY_Controller
             return;
         }
 
+        // Tab Semua / Selesai butuh ~2 detik: lepas kunci session supaya klik lain user ini tidak ikut antre.
+        session_write_close();
+
         list($start, $end) = $this->_rentang();
 
         // Indeks kolom DataTables -> kolom SQL ('umur' ditangani khusus di model).
