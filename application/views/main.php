@@ -90,11 +90,12 @@
             span.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;border-radius:50%;' +
                 'background:#1e88e5;color:#fff;font-weight:700;text-transform:uppercase;vertical-align:middle;' +
                 'width:' + w + 'px;height:' + h + 'px;font-size:' + Math.round(Math.min(w, h) * 0.5) + 'px;line-height:1;';
-            img.style.display = 'none';
+            // Wajib 'important': foto sidebar memakai display:block !important.
+            img.style.setProperty('display', 'none', 'important');
             img.parentNode.insertBefore(span, img);
             // Preview di form edit mengganti src: kembalikan foto bila kali ini berhasil dimuat.
             img.addEventListener('load', function () {
-                img.style.display = '';
+                img.style.removeProperty('display');
                 if (span.parentNode) { span.parentNode.removeChild(span); }
                 img.__avatarGagal = false;
             }, { once: true });
