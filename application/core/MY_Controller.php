@@ -108,7 +108,7 @@ class MY_Controller extends CI_Controller
      * berkas ini. Itulah satu-satunya pemicu agar blok migrasi dijalankan ulang
      * di server, sekaligus membuang cache pohon menu semua pengguna.
      */
-    const BOOTSTRAP_VERSI = '2026-12-03.1';
+    const BOOTSTRAP_VERSI = '2026-12-08.1';
 
     /**
      * Menjalankan seluruh migrasi + auto-create menu SEKALI saja per versi.
@@ -1457,6 +1457,22 @@ class MY_Controller extends CI_Controller
                 'created'   => date('Y-m-d H:i:s'),
                 'createdby' => 1
             ]);
+        }
+
+        // Lokasi berkas (SSD dulu, dipindah ke HDD malam hari oleh Cron::pindah_video).
+        // Arsip ikut ditambah saat ini juga: salin arsip dan tarik_balik() memakai
+        // SELECT *, jadi susunan kolom keduanya harus sama. NULL = rekaman lama.
+        $this->config->load('arsip', TRUE);
+        $db_arsip = (string) $this->config->item('db_arsip', 'arsip');
+        foreach (array_filter([$this->db->database, $db_arsip]) as $nama_db) {
+            $kolom = $this->db->query("SELECT SUM(column_name = 'path_simpan') AS ada, COUNT(*) AS n
+                FROM information_schema.columns WHERE table_schema = ? AND table_name = 'tblvideopacking'",
+                [$nama_db])->row();
+            if ($kolom && (int) $kolom->n > 0 && (int) $kolom->ada === 0) {
+                $this->db->query("ALTER TABLE `{$nama_db}`.`tblvideopacking`
+                    ADD COLUMN `path_simpan` VARCHAR(255) NULL DEFAULT NULL,
+                    ADD COLUMN `dipindah_at` DATETIME NULL DEFAULT NULL");
+            }
         }
 
         // Penanda berkas yang dibuang manual (dikirim ke Recycle Bin): baris tetap ada sebagai jejak, tetapi

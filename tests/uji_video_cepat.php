@@ -28,10 +28,26 @@ require APPPATH . 'models/Video_packing_fcd.php';
 
 class Uji_fcd extends Video_packing_fcd
 {
-    public $sibuk = [], $sesi = [], $terkunci = [];
-    protected function sesi_untuk_pindah() { return [$this->sibuk, $this->sesi]; }
+    public $peta = [], $terkunci = [], $lokasi = [], $db_rusak = false, $di_cepat = [];
+    protected function peta_rekaman() { return $this->peta; }
+    protected function baris_di_cepat() { return $this->di_cepat; }
+    protected function catat_lokasi(array $ids, $path, $waktu)
+    {
+        if ($this->db_rusak) {
+            return 'database mati';
+        }
+        foreach ($ids as $id) {
+            $this->lokasi[$id] = $path;
+        }
+        return '';
+    }
     public function kunci_sesi($kode, $tunggu = 20) { return !isset($this->terkunci[$kode]); }
     public function lepas_kunci_sesi($kode) {}
+}
+
+function rekaman($id, $kode = null, $sibuk = false, $ukuran = 0)
+{
+    return ['kode' => $kode, 'ids' => [$id], 'noresi' => 'R' . $id, 'sibuk' => $sibuk, 'ukuran_db' => $ukuran];
 }
 
 $gagal = 0;
@@ -83,23 +99,80 @@ tulis($ssd . 'KUNCI.webm', 'z');
 tulis($ssd . 'mp4/R1.mp4', 'mp4');
 tulis($ssd . 'SAMA.webm', 'sama');   tulis($hdd . 'SAMA.webm', 'sama');
 tulis($ssd . 'BEDA.webm', 'versi-a'); tulis($hdd . 'BEDA.webm', 'versi-b');
-$m->sibuk = ['rekam.webm' => true];
-$m->sesi = ['kunci.webm' => 'KODEKUNCI'];
+$m->peta = [
+    'r1.webm' => rekaman(1, 'K1', false, 9), 'rekam.webm' => rekaman(2, 'K2', true),
+    'kunci.webm' => rekaman(3, 'KODEKUNCI'), 'sama.webm' => rekaman(4, 'K4'), 'beda.webm' => rekaman(5, 'K5'),
+];
 $m->terkunci = ['KODEKUNCI' => true];
-$h = $m->pindahkan_ke_utama();
+$log = [];
+$catat = function ($b) use (&$log) { $log[] = $b; };
+$h = $m->pindahkan_ke_utama(null, $catat);
 clearstatcache();
 
 cek('video pindah ke HDD utuh', !is_file($ssd . 'R1.webm') && file_get_contents($hdd . 'R1.webm') === 'AAABBBCCC');
+cek('path di database diperbarui ke HDD', isset($m->lokasi[1]) && $m->lokasi[1] === $hdd . 'R1.webm');
 cek('tanggal berkas dipertahankan', filemtime($hdd . 'R1.webm') === $waktu_rekam);
 cek('mp4 ikut pindah', is_file($hdd . 'mp4/R1.mp4') && !is_file($ssd . 'mp4/R1.mp4'));
 cek('berkas baru disentuh dibiarkan', is_file($ssd . 'BARU.webm'));
-cek('yang masih direkam dibiarkan', is_file($ssd . 'REKAM.webm'));
+cek('yang masih direkam dibiarkan', is_file($ssd . 'REKAM.webm') && !isset($m->lokasi[2]));
 cek('sesi terkunci dibiarkan', is_file($ssd . 'KUNCI.webm'));
-cek('sisa salinan identik dibereskan', !is_file($ssd . 'SAMA.webm') && is_file($hdd . 'SAMA.webm'));
+cek('sisa salinan identik dibereskan', !is_file($ssd . 'SAMA.webm') && is_file($hdd . 'SAMA.webm') && isset($m->lokasi[4]));
 cek('isi berbeda tidak ditimpa', file_get_contents($hdd . 'BEDA.webm') === 'versi-b' && is_file($ssd . 'BEDA.webm'));
 cek('ringkasan', $h['dipindah'] === 3 && $h['dilewati'] === 3 && $h['konflik'] === 1 && $h['gagal'] === 0);
+$selesai = array_values(array_filter($log, function ($b) { return $b['tahap'] === 'SELESAI' && $b['berkas'] === 'R1.webm'; }));
+cek('log berisi resi, id, ukuran, sha1', $selesai && $selesai[0]['noresi'] === 'R1' && $selesai[0]['id_videopacking'] === '1'
+    && $selesai[0]['ukuran_byte'] === 9 && $selesai[0]['sha1'] === sha1('AAABBBCCC'));
+cek('tiap yang dilewati punya alasan di log', count(array_filter($log, function ($b) { return $b['hasil'] === 'DILEWATI' && $b['keterangan'] !== ''; })) === 3);
 cek('tidak ada berkas sementara tertinggal', !glob($hdd . '*.tmp'));
 cek('setelah pindah dibaca dari HDD', $m->path_berkas(baris('R1.webm')) === $hdd . 'R1.webm');
+
+// ---- salinan rusak di HDD: sumber tidak boleh dihapus
+tulis($ssd . 'RUSAK.webm', 'isi-asli');
+$m->peta = ['rusak.webm' => rekaman(10, 'K10')];
+$m->lokasi = [];
+$h = $m->pindahkan_ke_utama(null, function ($b) use ($hdd) {
+    if ($b['tahap'] === 'SALIN' && $b['berkas'] === 'RUSAK.webm') {
+        file_put_contents($hdd . 'RUSAK.webm', 'isi-RUSK'); // ukuran sama, isi beda
+    }
+});
+clearstatcache();
+cek('salinan rusak terdeteksi, sumber utuh', $h['gagal'] === 1 && file_get_contents($ssd . 'RUSAK.webm') === 'isi-asli'
+    && !is_file($hdd . 'RUSAK.webm') && !isset($m->lokasi[10]));
+
+// ---- database gagal: sumber tidak boleh dihapus, besok diteruskan
+$m->db_rusak = true;
+$h = $m->pindahkan_ke_utama();
+clearstatcache();
+cek('database gagal: sumber di SSD tetap ada', $h['gagal'] === 1 && is_file($ssd . 'RUSAK.webm'));
+$m->db_rusak = false;
+$h = $m->pindahkan_ke_utama();
+clearstatcache();
+cek('putaran berikutnya menuntaskan', !is_file($ssd . 'RUSAK.webm') && is_file($hdd . 'RUSAK.webm') && $m->lokasi[10] === $hdd . 'RUSAK.webm');
+
+// ---- peringatan: video tidak terbaca dan ukuran beda tetap dipindah, tapi dicatat
+tulis($ssd . 'CACAT.webm', 'cacat');
+$m->peta = ['cacat.webm' => rekaman(11, 'K11', false, 999)];
+$ket = '';
+$h = $m->pindahkan_ke_utama(null, function ($b) use (&$ket) {
+    if ($b['hasil'] === 'PERINGATAN') { $ket = $b['keterangan']; }
+}, function () { return false; });
+cek('peringatan tercatat', $h['peringatan'] >= 1 && strpos($ket, 'ffprobe') !== false);
+
+// ---- sisa salinan setengah jadi
+tulis($hdd . 'X.webm.pindah.tmp', 'setengah');
+$m->pindahkan_ke_utama();
+clearstatcache();
+cek('sisa .pindah.tmp dibersihkan', !is_file($hdd . 'X.webm.pindah.tmp'));
+
+// ---- cross check akhir
+$m->di_cepat = [
+    (object) ['id_videopacking' => 1, 'noresi' => 'R1', 'folder' => '', 'nama_file' => 'R1.webm', 'path_simpan' => $ssd . 'R1.webm'],
+    (object) ['id_videopacking' => 99, 'noresi' => 'R99', 'folder' => '', 'nama_file' => 'GAIB.webm', 'path_simpan' => $ssd . 'GAIB.webm'],
+    (object) ['id_videopacking' => 3, 'noresi' => 'R3', 'folder' => '', 'nama_file' => 'KUNCI.webm', 'path_simpan' => $ssd . 'KUNCI.webm'],
+];
+tulis($ssd . 'KUNCI.webm', 'z');
+$c = $m->rekonsiliasi();
+cek('cross check: hilang, dibetulkan, tersisa', $c['hilang'] === 1 && $c['catatan_dibetulkan'] === 1 && $c['masih_di_ssd'] === 1);
 
 tulis($ssd . 'STOP.webm', 's');
 $h = $m->pindahkan_ke_utama(function () { return false; });

@@ -1191,7 +1191,13 @@ class Packer extends MY_Controller
             }
         }
 
-        $path = $this->video_packing_fcd->path_tulis(($folder === '' ? '' : $folder . '/') . $nama);
+        // Sesi yang sudah punya catatan lokasi tetap di sana walau potongan pertama
+        // belum jadi berkas (potongan datang tidak urut).
+        $sub  = ($folder === '' ? '' : $folder . '/') . $nama;
+        $path = ($sesi && !empty($sesi->path_simpan) && $this->video_packing_fcd->cari_berkas($sub) === ''
+            && is_dir(dirname($sesi->path_simpan)))
+            ? $sesi->path_simpan
+            : $this->video_packing_fcd->path_tulis($sub);
 
         // Potongan disambung menurut nomor urut (seq), bukan menurut urutan tiba:
         // yang sudah pernah masuk dibuang, yang datang lebih awal menunggu
@@ -1254,6 +1260,10 @@ class Packer extends MY_Controller
             // ini (database yang belum bermigrasi) tetap tersimpan sebagai NORMAL.
             if ($fake && $this->video_packing_fcd->punya_kolom_jenis()) {
                 $baris_sesi['jenis'] = Video_packing_fcd::JENIS_FAKE;
+            }
+
+            if ($this->video_packing_fcd->punya_kolom_path()) {
+                $baris_sesi['path_simpan'] = $path;
             }
 
             $this->video_packing_fcd->mulai_sesi($baris_sesi);

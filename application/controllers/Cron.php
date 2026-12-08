@@ -476,36 +476,34 @@ class Cron extends CI_Controller
         ]);
     }
 
-    /** Jendela pemindahan video ke HDD: dari jam ini malam ... */
-    const PINDAH_JAM_MULAI = 23;
-    /** ... sampai sebelum jam ini pagi. */
-    const PINDAH_JAM_SELESAI = 6;
+    /** Jendela pemindahan video ke HDD: 03.00 sampai 07.00. */
+    const PINDAH_JAM_MULAI = 3;
+    const PINDAH_JAM_SELESAI = 7;
+    /** Tidak mulai menyalin berkas baru setelah 06.45, sisa waktu untuk cek dan hapus. */
+    const PINDAH_BATAS_SALIN = '06:45';
 
     /**
      * Pindahkan rekaman dari SSD (video_packing_dir_cepat) ke HDD
      * (video_packing_dir) di luar jam kerja. Lihat docs/VIDEO_PACKING.md.
+     * Log rinci per berkas: logs/pindah_video/pindah_YYYY-MM-DD.csv
      *
-     *   php index.php cron pindah_video          (hanya jalan 23.00-06.00)
+     *   php index.php cron pindah_video          (hanya jalan 03.00-07.00)
      *   php index.php cron pindah_video paksa    (kapan saja; membebani HDD)
      */
     public function pindah_video($paksa = '')
     {
         $this->load->model('video_packing_fcd');
+        $this->load->library('video_ffmpeg');
         set_time_limit(0);
-
-        $di_jendela = function () use ($paksa) {
-            $jam = (int) date('G');
-
-            return $paksa === 'paksa' || $jam >= self::PINDAH_JAM_MULAI || $jam < self::PINDAH_JAM_SELESAI;
-        };
 
         if ($this->video_packing_fcd->root_cepat() === '') {
             $this->_log('cron_pindah_video', ['success' => TRUE, 'pesan' => 'video_packing_dir_cepat belum diisi'], FALSE);
             return;
         }
 
-        if (!$di_jendela()) {
-            $this->_log('cron_pindah_video', ['success' => TRUE, 'pesan' => 'di luar jam pemindahan, dilewati'], FALSE);
+        $jam = (int) date('G');
+        if ($paksa !== 'paksa' && ($jam < self::PINDAH_JAM_MULAI || $jam >= self::PINDAH_JAM_SELESAI)) {
+            $this->_log('cron_pindah_video', ['success' => TRUE, 'pesan' => 'di luar jam pemindahan 03.00-07.00, dilewati'], FALSE);
             return;
         }
 
@@ -516,19 +514,88 @@ class Cron extends CI_Controller
             return;
         }
 
-        if (!is_dir($this->video_packing_fcd->root_upload())) {
-            $this->_log('cron_pindah_video', ['success' => FALSE,
-                'pesan' => 'folder utama tidak terbaca: ' . $this->video_packing_fcd->root_upload()]);
+        $catat = $this->pencatat_pindah();
+        $cepat = $this->video_packing_fcd->root_cepat();
+        $utama = $this->video_packing_fcd->root_upload();
+        $ruang = function () use ($cepat, $utama) {
+            return sprintf('sisa SSD %.1f GB, sisa HDD %.1f GB',
+                @disk_free_space($cepat) / 1073741824, @disk_free_space($utama) / 1073741824);
+        };
+
+        // Fatal error/kehabisan memori pun harus meninggalkan jejak.
+        $selesai = FALSE;
+        register_shutdown_function(function () use (&$selesai, $catat) {
+            if (!$selesai) {
+                $e = error_get_last();
+                $catat(['tahap' => 'AKHIR', 'hasil' => 'TERHENTI', 'keterangan' => $e
+                    ? $e['message'] . ' (' . $e['file'] . ':' . $e['line'] . ')' : 'proses berhenti sebelum selesai']);
+            }
+        });
+
+        $catat(['tahap' => 'MULAI', 'hasil' => 'OK', 'keterangan' => $cepat . ' -> ' . $utama . '; ' . $ruang()]);
+
+        if (!is_dir($utama) || !$this->video_packing_fcd->punya_kolom_path()) {
+            $pesan = !is_dir($utama) ? 'folder HDD tidak terbaca: ' . $utama
+                : 'kolom path_simpan belum ada (buka aplikasi sekali supaya migrasi jalan)';
+            $selesai = TRUE;
+            $catat(['tahap' => 'AKHIR', 'hasil' => 'GAGAL', 'keterangan' => $pesan]);
+            $this->_log('cron_pindah_video', ['success' => FALSE, 'pesan' => $pesan]);
             return;
         }
 
+        $lanjut = function () use ($paksa) {
+            $kini = date('H:i');
+
+            return $paksa === 'paksa' || ($kini >= sprintf('%02d:00', self::PINDAH_JAM_MULAI) && $kini < self::PINDAH_BATAS_SALIN);
+        };
+        $ffmpeg = $this->video_ffmpeg->tersedia() ? $this->video_ffmpeg : NULL;
+        if (!$ffmpeg) {
+            $catat(['tahap' => 'MULAI', 'hasil' => 'PERINGATAN', 'keterangan' => 'ffmpeg tidak tersedia, video tidak diperiksa keterbacaannya']);
+        }
+
         $mulai = time();
-        $hasil = $this->video_packing_fcd->pindahkan_ke_utama($di_jendela);
+        $hasil = $this->video_packing_fcd->pindahkan_ke_utama($lanjut, $catat,
+            $ffmpeg ? function ($path) use ($ffmpeg) { return $ffmpeg->terbaca($path); } : null);
+        $hasil += $this->video_packing_fcd->rekonsiliasi($catat);
+        $hasil['spool_dibersihkan'] = $this->video_packing_fcd->bersihkan_spool_lama(6 * 3600);
         $hasil['detik']   = time() - $mulai;
-        $hasil['success'] = ($hasil['gagal'] + $hasil['konflik']) === 0;
+        $hasil['success'] = ($hasil['gagal'] + $hasil['konflik'] + $hasil['hilang']) === 0;
+
+        $selesai = TRUE;
+        $catat(['tahap' => 'AKHIR', 'hasil' => $hasil['success'] ? 'OK' : 'ADA_MASALAH',
+            'keterangan' => json_encode($hasil) . '; ' . $ruang()]);
 
         flock($kunci, LOCK_UN);
         $this->_log('cron_pindah_video', $hasil);
+    }
+
+    /** Penulis log CSV pemindahan; tiap baris langsung ditulis supaya jejaknya ada walau proses mati. */
+    private function pencatat_pindah()
+    {
+        $dir = FCPATH . 'logs/pindah_video/';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0777, TRUE);
+        }
+        $berkas = $dir . 'pindah_' . date('Y-m-d') . '.csv';
+        $kolom  = ['waktu', 'putaran', 'tahap', 'hasil', 'berkas', 'id_videopacking', 'noresi', 'ukuran_byte', 'sha1', 'detik', 'keterangan'];
+        $putaran = date('His') . '-' . getmypid();
+
+        return function (array $baris) use ($berkas, $kolom, $putaran) {
+            $baru = !is_file($berkas);
+            $f = @fopen($berkas, 'a');
+            if (!$f) {
+                log_message('error', 'pindah_video: log tidak bisa ditulis: ' . $berkas . ' ' . json_encode($baris));
+                return;
+            }
+            if ($baru) {
+                fputcsv($f, $kolom);
+            }
+            $baris += ['waktu' => date('Y-m-d H:i:s'), 'putaran' => $putaran];
+            fputcsv($f, array_map(function ($k) use ($baris) {
+                return isset($baris[$k]) ? $baris[$k] : '';
+            }, $kolom));
+            fclose($f);
+        };
     }
 
     /**
