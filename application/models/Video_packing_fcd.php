@@ -46,19 +46,76 @@ class Video_packing_fcd extends CI_Model
     }
 
     /**
-     * Path absolut folder penyimpanan, dibuat kalau belum ada.
-     *
-     * Rekaman baru semuanya ditaruh langsung di folder root ($folder kosong):
-     * satu resi satu berkas bernama nomor resinya, jadi tidak perlu dipisah per
-     * tanggal lagi. Baris lama yang folder-nya masih berisi tanggal tetap
-     * dilayani apa adanya supaya videonya tidak hilang.
+     * Bawaan sisa ruang minimum drive cepat (GB). Di bawah ini rekaman baru
+     * langsung ditulis ke folder utama: drive cepat (C:) dipakai bersama data
+     * MariaDB, jadi tidak boleh sampai penuh.
      */
-    public function folder_path($folder)
-    {
-        $path = $this->root_upload() . ($folder === '' || $folder === NULL ? '' : $folder . '/');
+    const SISA_MIN_CEPAT_GB = 100;
 
-        if (!is_dir($path)) {
-            mkdir($path, 0777, TRUE);
+    /**
+     * Folder penampungan cepat (SSD), kunci `video_packing_dir_cepat`. '' kalau
+     * tidak diisi -- semua rekaman langsung ke root_upload() seperti biasa.
+     *
+     * Rekaman ditulis di sini dulu lalu dipindah ke root_upload() (HDD) di luar
+     * jam kerja oleh Cron::pindah_video. Banyak PC menulis potongan 2 detik
+     * sekaligus membuat HDD SMR macet (7 Des 2026). Pembaca tidak perlu tahu
+     * berkasnya sedang di mana: lihat cari_berkas().
+     */
+    public function root_cepat()
+    {
+        if (!function_exists('iresis_secret')) {
+            require_once APPPATH . 'config/secrets_load.php';
+        }
+
+        $root = str_replace('\\', '/', trim((string) iresis_secret('video_packing_dir_cepat', '')));
+
+        return $root === '' ? '' : rtrim($root, '/') . '/';
+    }
+
+    /** Root untuk berkas BARU: folder cepat bila ada dan masih longgar, selain itu folder utama. */
+    public function root_tulis()
+    {
+        $cepat = $this->root_cepat();
+        if ($cepat === '' || (!is_dir($cepat) && !@mkdir($cepat, 0777, TRUE) && !is_dir($cepat))) {
+            return $this->root_upload();
+        }
+
+        $sisa    = @disk_free_space($cepat);
+        $minimum = (float) iresis_secret('video_packing_sisa_min_gb', self::SISA_MIN_CEPAT_GB) * 1073741824;
+
+        return ($sisa === FALSE || $sisa < $minimum) ? $this->root_upload() : $cepat;
+    }
+
+    /**
+     * Lokasi berkas yang SUDAH ADA (path relatif terhadap root): folder cepat
+     * dulu, lalu folder utama. '' kalau tidak ada di keduanya.
+     */
+    public function cari_berkas($sub)
+    {
+        $cepat = $this->root_cepat();
+        if ($cepat !== '' && is_file($cepat . $sub)) {
+            return $cepat . $sub;
+        }
+
+        $utama = $this->root_upload() . $sub;
+
+        return is_file($utama) ? $utama : '';
+    }
+
+    /**
+     * Path untuk menulis/menyambung berkas: tetap di tempatnya kalau sudah ada,
+     * kalau belum ada dibuat di root_tulis().
+     */
+    public function path_tulis($sub)
+    {
+        $ada = $this->cari_berkas($sub);
+        if ($ada !== '') {
+            return $ada;
+        }
+
+        $path = $this->root_tulis() . $sub;
+        if (!is_dir(dirname($path))) {
+            @mkdir(dirname($path), 0777, TRUE);
         }
 
         return $path;
@@ -79,7 +136,21 @@ class Video_packing_fcd extends CI_Model
     /** Path absolut berkas satu baris rekaman. */
     public function path_berkas($row)
     {
-        return $this->root_upload() . $this->sub_path($row);
+        $ada = $this->cari_berkas($this->sub_path($row));
+
+        // Tidak ada di mana pun: kembalikan path folder utama, pemanggil
+        // memeriksanya dengan is_file() seperti biasa.
+        return $ada !== '' ? $ada : $this->root_upload() . $this->sub_path($row);
+    }
+
+    /** Hapus berkas rekaman di kedua lokasi (pembatalan scan). */
+    public function hapus_berkas($row)
+    {
+        foreach (array_unique([$this->root_cepat(), $this->root_upload()]) as $root) {
+            if ($root !== '' && is_file($root . $this->sub_path($row))) {
+                @unlink($root . $this->sub_path($row));
+            }
+        }
     }
 
     /** Subfolder di bawah root tempat hasil konversi MP4 disimpan. */
@@ -103,7 +174,9 @@ class Video_packing_fcd extends CI_Model
     {
         $nama = !empty($row->mp4_nama_file) ? $row->mp4_nama_file : $this->nama_mp4_untuk($row);
 
-        return $this->root_upload() . self::SUBFOLDER_MP4 . '/' . $nama;
+        $ada = $this->cari_berkas(self::SUBFOLDER_MP4 . '/' . $nama);
+
+        return $ada !== '' ? $ada : $this->root_upload() . self::SUBFOLDER_MP4 . '/' . $nama;
     }
 
     /** Apakah MP4 untuk baris ini sudah jadi dan berkasnya memang ada. */
@@ -302,7 +375,16 @@ class Video_packing_fcd extends CI_Model
             return '';
         }
 
-        return $this->root_upload() . self::SUBFOLDER_SPOOL . '/' . $kode_sesi . '/';
+        $sub = self::SUBFOLDER_SPOOL . '/' . $kode_sesi . '/';
+
+        // Sesi yang spoolnya sudah ada diteruskan di tempat yang sama.
+        foreach ([$this->root_cepat(), $this->root_upload()] as $root) {
+            if ($root !== '' && is_dir($root . $sub)) {
+                return $root . $sub;
+            }
+        }
+
+        return $this->root_tulis() . $sub;
     }
 
     /**
@@ -351,23 +433,24 @@ class Video_packing_fcd extends CI_Model
      */
     public function bersihkan_spool_lama($umur_detik)
     {
-        $induk = $this->root_upload() . self::SUBFOLDER_SPOOL . '/';
-        if (!is_dir($induk)) {
-            return 0;
-        }
-
-        $batas  = time() - (int) $umur_detik;
+        $batas   = time() - (int) $umur_detik;
         $dibuang = 0;
 
-        foreach ((array) glob($induk . '*', GLOB_ONLYDIR) as $dir) {
-            $acuan = @filemtime($dir . '/status.json');
-            if ($acuan === FALSE) {
-                $acuan = @filemtime($dir);
+        foreach (array_unique([$this->root_cepat(), $this->root_upload()]) as $root) {
+            if ($root === '' || !is_dir($root . self::SUBFOLDER_SPOOL)) {
+                continue;
             }
 
-            if ($acuan !== FALSE && $acuan < $batas) {
-                $this->hapus_spool(basename($dir));
-                $dibuang++;
+            foreach ((array) glob($root . self::SUBFOLDER_SPOOL . '/*', GLOB_ONLYDIR) as $dir) {
+                $acuan = @filemtime($dir . '/status.json');
+                if ($acuan === FALSE) {
+                    $acuan = @filemtime($dir);
+                }
+
+                if ($acuan !== FALSE && $acuan < $batas) {
+                    $this->hapus_spool(basename($dir));
+                    $dibuang++;
+                }
             }
         }
 
@@ -605,6 +688,165 @@ class Video_packing_fcd extends CI_Model
             'total_sku'      => count($items),
             'total_qty'      => $total_qty,
         ];
+    }
+
+    // ------------------------------------------------------- pindah ke HDD
+
+    /** Berkas yang baru saja disentuh dibiarkan dulu (mungkin masih disambung). */
+    const PINDAH_UMUR_MIN_DETIK = 900;
+
+    /**
+     * Pindahkan rekaman dari folder cepat ke folder utama, satu per satu
+     * (tulis berurutan -- pola yang ringan untuk HDD SMR).
+     *
+     * Urutan per berkas: salin ke <tujuan>.pindah.tmp, cocokkan ukuran, ganti
+     * nama, baru hapus sumber. Gagal di tahap mana pun = sumber tetap utuh dan
+     * dicoba lagi di putaran berikutnya. Tidak menulis ke database.
+     *
+     * @param  callable|null $lanjut dipanggil sebelum tiap berkas; FALSE = berhenti.
+     * @return array jumlah dipindah/byte/dilewati/gagal/konflik dan sisa berkas.
+     */
+    public function pindahkan_ke_utama($lanjut = null)
+    {
+        $hasil = ['dipindah' => 0, 'byte' => 0, 'dilewati' => 0, 'gagal' => 0, 'konflik' => 0, 'sisa' => 0];
+        $cepat = $this->root_cepat();
+        $utama = $this->root_upload();
+
+        if ($cepat === '' || !is_dir($cepat) || !is_dir($utama) || realpath($cepat) === realpath($utama)) {
+            return $hasil;
+        }
+
+        list($sibuk, $sesi) = $this->sesi_untuk_pindah();
+
+        $daftar = array_merge(
+            (array) glob($cepat . '*.{webm,mp4}', GLOB_BRACE),
+            (array) glob($cepat . self::SUBFOLDER_MP4 . '/*.mp4')
+        );
+
+        foreach ($daftar as $i => $sumber) {
+            if ($lanjut !== null && !call_user_func($lanjut)) {
+                $hasil['sisa'] = count($daftar) - $i;
+                break;
+            }
+
+            $sumber = str_replace('\\', '/', $sumber);
+            $sub    = substr($sumber, strlen($cepat));
+
+            clearstatcache(TRUE, $sumber);
+            if (!is_file($sumber)) {
+                continue;
+            }
+            if (isset($sibuk[strtolower($sub)]) || filemtime($sumber) > time() - self::PINDAH_UMUR_MIN_DETIK) {
+                $hasil['dilewati']++;
+                continue;
+            }
+
+            // Kunci sesi yang sama dengan unggahan potongan, supaya tidak ada
+            // potongan susulan yang disambung saat berkas sedang disalin.
+            $kode = isset($sesi[strtolower($sub)]) ? $sesi[strtolower($sub)] : null;
+            if ($kode !== null && !$this->kunci_sesi($kode, 0)) {
+                $hasil['dilewati']++;
+                continue;
+            }
+
+            $status = $this->pindahkan_satu($sumber, $utama . $sub);
+
+            if ($kode !== null) {
+                $this->lepas_kunci_sesi($kode);
+            }
+
+            if ($status === 'dipindah') {
+                $hasil['byte'] += (int) @filesize($utama . $sub);
+            }
+            $hasil[$status]++;
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Rekaman 14 hari terakhir: [berkas yang sedang dipakai, berkas => kode_sesi].
+     * Sekali query lewat index mulai_at, bukan satu query per berkas.
+     */
+    protected function sesi_untuk_pindah()
+    {
+        $rows = $this->db
+            ->select('kode_sesi, folder, nama_file, mp4_nama_file, status, finalisasi, mp4_status')
+            ->where('mulai_at >=', date('Y-m-d H:i:s', time() - 14 * 86400))
+            ->get('tblvideopacking')
+            ->result();
+
+        $sibuk = [];
+        $sesi  = [];
+
+        foreach ($rows as $r) {
+            $nama = [strtolower($this->sub_path($r))];
+            if (!empty($r->mp4_nama_file)) {
+                $nama[] = strtolower(self::SUBFOLDER_MP4 . '/' . $r->mp4_nama_file);
+            }
+
+            foreach ($nama as $n) {
+                if ($r->status === 'MEREKAM' || $r->finalisasi === 'PROSES' || $r->mp4_status === 'PROSES') {
+                    $sibuk[$n] = TRUE;
+                }
+                if ($r->status !== 'DIBATALKAN') {
+                    $sesi[$n] = $r->kode_sesi;
+                }
+            }
+        }
+
+        return [$sibuk, $sesi];
+    }
+
+    /** @return string 'dipindah' | 'gagal' | 'konflik' */
+    private function pindahkan_satu($sumber, $tujuan)
+    {
+        if (!is_dir(dirname($tujuan)) && !@mkdir(dirname($tujuan), 0777, TRUE) && !is_dir(dirname($tujuan))) {
+            return 'gagal';
+        }
+
+        $ukuran = filesize($sumber);
+        $waktu  = filemtime($sumber);
+
+        // Tujuan sudah ada: sisa pemindahan yang terhenti sebelum sumbernya
+        // dihapus. Hanya dianggap selesai kalau isinya benar-benar sama; selain
+        // itu keduanya dibiarkan untuk diperiksa manusia.
+        if (is_file($tujuan)) {
+            if (filesize($tujuan) === $ukuran && md5_file($tujuan) === md5_file($sumber)) {
+                return @unlink($sumber) ? 'dipindah' : 'gagal';
+            }
+
+            log_message('error', 'pindah_video: isi berbeda, tidak ditimpa: ' . $sumber . ' vs ' . $tujuan);
+
+            return 'konflik';
+        }
+
+        $sementara = $tujuan . '.pindah.tmp';
+        $ok = @copy($sumber, $sementara);
+
+        clearstatcache();
+        if (!$ok || filesize($sementara) !== $ukuran
+            || filesize($sumber) !== $ukuran || filemtime($sumber) !== $waktu) {
+            @unlink($sementara);
+
+            return 'gagal';
+        }
+
+        @touch($sementara, $waktu); // tanggal berkas tetap tanggal rekam
+
+        if (!@rename($sementara, $tujuan)) {
+            @unlink($sementara);
+
+            return 'gagal';
+        }
+
+        if (!@unlink($sumber)) {
+            @unlink($tujuan); // sumber masih dipakai; ulangi nanti dari awal
+
+            return 'gagal';
+        }
+
+        return 'dipindah';
     }
 
     // ------------------------------------------------------------ finalisasi

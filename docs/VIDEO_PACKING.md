@@ -351,6 +351,32 @@ terpasang), ditandai "terlalu lama" ke CS.
   benar-benar hilang karena memang tidak merekam packing yang jadi (lihat
   §3, tombol Batal Scan).
 
+## Penyimpanan dua tingkat: SSD dulu, HDD malam hari
+
+Latar: 7 Des 2026 HDD D: (SMR) sibuk 100% saat banyak PC merekam, potongan antre sampai 20 detik dan
+sebagian gagal tersimpan.
+
+- `video_packing_dir_cepat` (secrets.php, mis. `C:/video-packing-cepat/`): rekaman baru, spool potongan,
+  dan MP4 ditulis di sini. `video_packing_dir` tetap tempat akhir. Kunci kosong = perilaku lama.
+- Pembaca (CS, detail resi, finalisasi) mencari di folder cepat dulu, lalu folder utama
+  (`Video_packing_fcd::cari_berkas`). Database tidak berubah.
+- `video_packing_sisa_min_gb` (bawaan 100): kalau sisa drive cepat di bawah ini, rekaman baru langsung ke
+  folder utama. Drive C: dipakai bersama MariaDB. Dengan sisa 351 GB muat sekitar 3 hari rekaman.
+- `Cron::pindah_video` (task "IRESIS - Pindah video ke HDD", 23.00 dan 04.00; hanya jalan 23.00-06.00):
+  salin satu per satu, cocokkan ukuran, ganti nama, baru hapus sumber. Rekaman yang masih berjalan dilewati.
+  Log `logs\cron_pindah_video.log`; `gagal` atau `konflik` di atas 0 perlu diperiksa.
+- Uji: `php tests/uji_video_cepat.php`.
+
+**Pasang** (di luar jam packing):
+1. Merge ke `master` / tarik ke folder produksi.
+2. Tambahkan `'video_packing_dir_cepat' => 'C:/video-packing-cepat/',` di `secrets.php`.
+3. `powershell -ExecutionPolicy Bypass -File scripts\daftar_task_pindah_video.ps1`
+4. Rekam satu resi uji, putar dari menu CS, pastikan berkasnya muncul di folder cepat.
+
+**Mematikan**: jangan langsung menghapus kunci `video_packing_dir_cepat` -- video yang masih di C: jadi tidak
+terbaca. Isi `video_packing_sisa_min_gb` dengan angka sangat besar (rekaman baru ke D:), jalankan
+`php index.php cron pindah_video paksa` sampai folder cepat kosong, baru hapus kuncinya (atau kembalikan kode).
+
 ## 7. Riwayat perubahan setelan kualitas
 
 | Tanggal | Resolusi | Codec/Bitrate | Catatan |

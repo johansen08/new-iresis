@@ -1147,10 +1147,9 @@ class Packer extends MY_Controller
                 $this->make_ajax_response(400, 'Nomor resi tidak bisa dipakai sebagai nama berkas.');
             }
 
-            $folder_fake = $this->video_packing_fcd->folder_path($folder);
             while ($bagian <= self::MAKS_BAGIAN_VIDEO
                 && ($this->video_packing_fcd->nama_dipakai_resi_lain($noresi, $nama)
-                    || is_file($folder_fake . $nama))) {
+                    || $this->video_packing_fcd->cari_berkas($nama) !== '')) {
                 $bagian++;
                 $nama = $this->video_packing_fcd->nama_file_fake($noresi, $bagian);
             }
@@ -1192,7 +1191,7 @@ class Packer extends MY_Controller
             }
         }
 
-        $path = $this->video_packing_fcd->folder_path($folder) . $nama;
+        $path = $this->video_packing_fcd->path_tulis(($folder === '' ? '' : $folder . '/') . $nama);
 
         // Potongan disambung menurut nomor urut (seq), bukan menurut urutan tiba:
         // yang sudah pernah masuk dibuang, yang datang lebih awal menunggu
@@ -1573,10 +1572,7 @@ class Packer extends MY_Controller
         $sesi = $this->video_packing_fcd->get_by_kode_sesi($kode_sesi);
 
         if ($sesi) {
-            $path = $this->video_packing_fcd->path_berkas($sesi);
-            if (is_file($path)) {
-                @unlink($path);
-            }
+            $this->video_packing_fcd->hapus_berkas($sesi);
             $this->video_packing_fcd->hapus_spool($kode_sesi);
 
             $this->video_packing_fcd->update_sesi($kode_sesi, [

@@ -476,6 +476,61 @@ class Cron extends CI_Controller
         ]);
     }
 
+    /** Jendela pemindahan video ke HDD: dari jam ini malam ... */
+    const PINDAH_JAM_MULAI = 23;
+    /** ... sampai sebelum jam ini pagi. */
+    const PINDAH_JAM_SELESAI = 6;
+
+    /**
+     * Pindahkan rekaman dari SSD (video_packing_dir_cepat) ke HDD
+     * (video_packing_dir) di luar jam kerja. Lihat docs/VIDEO_PACKING.md.
+     *
+     *   php index.php cron pindah_video          (hanya jalan 23.00-06.00)
+     *   php index.php cron pindah_video paksa    (kapan saja; membebani HDD)
+     */
+    public function pindah_video($paksa = '')
+    {
+        $this->load->model('video_packing_fcd');
+        set_time_limit(0);
+
+        $di_jendela = function () use ($paksa) {
+            $jam = (int) date('G');
+
+            return $paksa === 'paksa' || $jam >= self::PINDAH_JAM_MULAI || $jam < self::PINDAH_JAM_SELESAI;
+        };
+
+        if ($this->video_packing_fcd->root_cepat() === '') {
+            $this->_log('cron_pindah_video', ['success' => TRUE, 'pesan' => 'video_packing_dir_cepat belum diisi'], FALSE);
+            return;
+        }
+
+        if (!$di_jendela()) {
+            $this->_log('cron_pindah_video', ['success' => TRUE, 'pesan' => 'di luar jam pemindahan, dilewati'], FALSE);
+            return;
+        }
+
+        // Dua pemindah sekaligus akan berebut berkas yang sama.
+        $kunci = fopen(APPPATH . 'cache/pindah_video.lock', 'c');
+        if (!$kunci || !flock($kunci, LOCK_EX | LOCK_NB)) {
+            $this->_log('cron_pindah_video', ['success' => TRUE, 'pesan' => 'pemindahan lain masih berjalan']);
+            return;
+        }
+
+        if (!is_dir($this->video_packing_fcd->root_upload())) {
+            $this->_log('cron_pindah_video', ['success' => FALSE,
+                'pesan' => 'folder utama tidak terbaca: ' . $this->video_packing_fcd->root_upload()]);
+            return;
+        }
+
+        $mulai = time();
+        $hasil = $this->video_packing_fcd->pindahkan_ke_utama($di_jendela);
+        $hasil['detik']   = time() - $mulai;
+        $hasil['success'] = ($hasil['gagal'] + $hasil['konflik']) === 0;
+
+        flock($kunci, LOCK_UN);
+        $this->_log('cron_pindah_video', $hasil);
+    }
+
     /**
      * Finalisasi rekaman video packing dengan ffmpeg. Dua pekerjaan:
      *
@@ -1018,8 +1073,7 @@ class Cron extends CI_Controller
     {
         $sumber = $this->video_packing_fcd->path_berkas($row);
         $nama   = $this->video_packing_fcd->nama_mp4_untuk($row);
-        $tujuan = $this->video_packing_fcd->root_upload()
-            . Video_packing_fcd::SUBFOLDER_MP4 . '/' . $nama;
+        $tujuan = $this->video_packing_fcd->path_tulis(Video_packing_fcd::SUBFOLDER_MP4 . '/' . $nama);
 
         $hasil = $this->video_ffmpeg->ke_mp4($sumber, $tujuan);
 
