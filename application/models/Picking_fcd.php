@@ -143,6 +143,7 @@ class Picking_fcd extends CI_Model
 
                 $this->db->insert('tblresiambilbarang', $insert_data);
                 $picking['affected_rows'] = $this->db->affected_rows();
+                $picking['id_resi'] = $id_resi; // dipakai history batch Upload Resi Spesial
 
                 // Rincian item diambil SEKALI di sini, lalu dipakai untuk dua
                 // keperluan: menentukan tipe_resi, dan dikirim balik ke layar

@@ -108,7 +108,7 @@ class MY_Controller extends CI_Controller
      * berkas ini. Itulah satu-satunya pemicu agar blok migrasi dijalankan ulang
      * di server, sekaligus membuang cache pohon menu semua pengguna.
      */
-    const BOOTSTRAP_VERSI = '2026-12-08.3';
+    const BOOTSTRAP_VERSI = '2026-12-08.4';
 
     /**
      * Menjalankan seluruh migrasi + auto-create menu SEKALI saja per versi.
@@ -206,6 +206,7 @@ class MY_Controller extends CI_Controller
         $this->run_serah_terima_retur_migration();
         $this->run_status_label_mp_migration();
         $this->run_pk_gb_migration();
+        $this->run_update_picker_spesial_migration();
 
         @file_put_contents($penanda, self::BOOTSTRAP_VERSI, LOCK_EX);
 
@@ -1989,6 +1990,79 @@ class MY_Controller extends CI_Controller
                         [$p->kode_pegawai, $sekarang, $sekarang]);
                 }
             }
+        }
+    }
+
+    /**
+     * Menu TIM RESI -> "Update Picker Spesial" (uri `picker/update-picker-spesial`)
+     * + tabel history per batch Upload Resi Spesial. Hak akses awal disalin dari
+     * menu "Upload Resi Spesial", hanya saat menu dibuat (pencabutan akses lewat
+     * halaman Access tidak dikembalikan). Alur: docs/UPDATE_PICKER_SPESIAL.md.
+     */
+    protected function run_update_picker_spesial_migration()
+    {
+        $this->db->query("CREATE TABLE IF NOT EXISTS `tblresi_spesial_batch` (
+          `id_batch` int(11) NOT NULL AUTO_INCREMENT,
+          `id_pegawaipicker` int(11) NOT NULL,
+          `id_pegawaipicker_awal` int(11) NOT NULL,
+          `status_performa_id` int(11) NOT NULL,
+          `nama_file` varchar(200) NOT NULL DEFAULT '',
+          `total_diminta` int(11) NOT NULL DEFAULT 0,
+          `created_by` int(11) NOT NULL,
+          `created_at` datetime NOT NULL,
+          `updated_by` int(11) DEFAULT NULL,
+          `updated_at` datetime DEFAULT NULL,
+          PRIMARY KEY (`id_batch`),
+          KEY `idx_rsb_dibuat` (`created_at`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $this->db->query("CREATE TABLE IF NOT EXISTS `tblresi_spesial_batch_resi` (
+          `id` int(11) NOT NULL AUTO_INCREMENT,
+          `id_batch` int(11) NOT NULL,
+          `id_resi` bigint(20) NOT NULL,
+          `noresi` varchar(190) NOT NULL,
+          PRIMARY KEY (`id`),
+          UNIQUE KEY `uq_rsbr` (`id_batch`, `id_resi`),
+          KEY `idx_rsbr_noresi` (`noresi`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $this->db->query("CREATE TABLE IF NOT EXISTS `tblresi_spesial_batch_log` (
+          `id_log` int(11) NOT NULL AUTO_INCREMENT,
+          `id_batch` int(11) NOT NULL,
+          `picker_lama` int(11) NOT NULL,
+          `picker_baru` int(11) NOT NULL,
+          `jumlah_diubah` int(11) NOT NULL,
+          `jumlah_dilewati` int(11) NOT NULL,
+          `changed_by` int(11) NOT NULL,
+          `changed_at` datetime NOT NULL,
+          PRIMARY KEY (`id_log`),
+          KEY `idx_rsbl_batch` (`id_batch`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+        $uri = 'picker/update-picker-spesial';
+        if ($this->db->order_by('id', 'ASC')->limit(1)->get_where('menu', ['uri' => $uri])->row()) {
+            return;
+        }
+
+        $this->db->insert('menu', [
+            'name'      => 'Update Picker Spesial',
+            'parentid'  => 6, // TIM RESI
+            'uri'       => $uri,
+            'icon'      => 'fa fa-exchange',
+            'sortorder' => 12, // tepat setelah "Upload Resi Spesial" (11)
+            'isactive'  => 1,
+            'createdby' => 1,
+            'created'   => date('Y-m-d H:i:s')
+        ]);
+        $menu_id = $this->db->insert_id();
+
+        $roles = $this->db->query("SELECT DISTINCT r.roleid FROM roleaccess r JOIN menu m ON m.id = r.menuid
+            WHERE m.uri = 'picker/upload-resi-spesial'")->result();
+        foreach ($roles as $r) {
+            $this->db->insert('roleaccess', [
+                'roleid'    => $r->roleid,
+                'menuid'    => $menu_id,
+                'created'   => date('Y-m-d H:i:s'),
+                'createdby' => 1
+            ]);
         }
     }
 
