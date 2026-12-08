@@ -752,11 +752,21 @@ $(document).ready(function () {
     var $cariInput = $cari.find('input').attr({ autocomplete: 'off', title: 'Cari no. resi, no. pesanan, toko, marketplace, atau kurir di tab ini (sesuai filter). Tekan / untuk langsung mengetik.', 'aria-label': 'Cari data retur' });
     $cari.find('label').append('<button type="button" class="dr-cari-x" title="Hapus pencarian" aria-label="Hapus pencarian"><i class="fa fa-times"></i></button><span class="dr-cari-kbd" title="Tekan / untuk mencari">/</span>');
     function tandaiCari() { $cari.toggleClass('terisi', $.trim($cariInput.val()) !== ''); }
+    // Cari dikirim setelah ketikan berhenti (atau Enter), bukan tiap 400 ms selama mengetik: di tab Semua satu
+    // pencarian ~2 detik, jadi kiriman di tengah ketikan hanya membuat antrean.
+    var tundaCari;
+    function kirimCari() {
+        clearTimeout(tundaCari);
+        if (tabel.search() !== $cariInput.val()) tabel.search($cariInput.val()).draw();
+    }
+    $cariInput.off('.DT')
+        .on('input', function () { clearTimeout(tundaCari); tundaCari = setTimeout(kirimCari, 450); })
+        .on('keydown', function (e) { if (e.which === 13) { e.preventDefault(); kirimCari(); } });
     $cariInput.on('input', tandaiCari)
         .on('focus', function () { $cari.addClass('fokus'); })
         .on('blur', function () { $cari.removeClass('fokus'); })
-        .on('keydown', function (e) { if (e.which === 27 && $cariInput.val() !== '') { $cariInput.val('').trigger('input').trigger('keyup'); } });
-    $cari.on('click', '.dr-cari-x', function () { $cariInput.val('').trigger('input').trigger('keyup').focus(); });
+        .on('keydown', function (e) { if (e.which === 27 && $cariInput.val() !== '') { $cariInput.val('').trigger('input'); kirimCari(); } });
+    $cari.on('click', '.dr-cari-x', function () { $cariInput.val('').trigger('input').focus(); kirimCari(); });
     // Pintasan "/" = fokus ke kotak cari (kecuali saat sedang mengetik di kolom lain).
     // Halaman ini dimuat ulang lewat AJAX (SPA semu): pendengar lama dilepas bila kotaknya sudah tidak ada di layar.
     function pintasCari(e) {

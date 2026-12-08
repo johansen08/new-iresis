@@ -599,9 +599,14 @@ class Daftar_retur_fcd extends CI_Model
         // untuk batas Hangus: tanggal retur berlapis retur -> kirim -> order.) Sekaligus kumpulkan pilihan filter Kurir / MP / Toko.
         $sekarang = strtotime(date('Y-m-d'));
         $opsi = array('kurir' => array(), 'mp' => array(), 'toko' => array());
+        $ts_hari = array();   // tab Semua ~84 ribu baris hanya berisi ratusan tanggal berbeda: strtotime sekali per tanggal
         foreach ($semua as $r) {
             $dasar = ($r->sumber_tanggal === 'RETUR') ? $r->tanggal_retur : $r->tanggal_pesan;
-            $ts = $dasar ? strtotime(substr($dasar, 0, 10)) : false;
+            $ts = false;
+            if ($dasar) {
+                $hari = substr($dasar, 0, 10);
+                $ts = isset($ts_hari[$hari]) ? $ts_hari[$hari] : ($ts_hari[$hari] = strtotime($hari));
+            }
             $r->umur_tampil = $ts ? max(0, (int) floor(($sekarang - $ts) / 86400)) : (int) $r->umur_hari;
             $opsi['kurir'][trim((string) $r->kurir)] = true;
             $opsi['mp'][trim((string) $r->marketplace)] = true;
@@ -649,13 +654,17 @@ class Daftar_retur_fcd extends CI_Model
         $kandidat = array();
         $perlu_terima = array();
         $perlu_verif = array();
+        $dua_jenis = array(self::JENIS_BIASA, self::JENIS_KOMPLAIN);
+        $jenis_lengkap = in_array(self::JENIS_BIASA, $jenis, true) && in_array(self::JENIS_KOMPLAIN, $jenis, true);
         foreach ($semua as $r) {
             $posisi = $this->hitung_posisi($r, $jenis);
             if ($posisi === null) continue;
             // Jenis retur (ekspedisi / komplain) baru diketahui SETELAH scan terima, jadi tab Belum Terima & Hangus TIDAK boleh
             // terpengaruh filter jenis: resi tanpa scan terima/buka apa pun (jenis apa pun) selalu Belum Terima, dan resi yang sudah
             // di-scan sebagai jenis lain (mis. komplain saat filter ekspedisi) bukan Belum Terima, melainkan tidak ikut jenis ini.
-            if ($this->hitung_posisi($r, array(self::JENIS_BIASA, self::JENIS_KOMPLAIN)) === self::POSISI_BELUM_DITERIMA) {
+            // Bila kedua jenis dipilih (bawaan), posisi gabungan = $posisi: tidak perlu dihitung dua kali.
+            $posisi_gabungan = $jenis_lengkap ? $posisi : $this->hitung_posisi($r, $dua_jenis);
+            if ($posisi_gabungan === self::POSISI_BELUM_DITERIMA) {
                 $posisi = self::POSISI_BELUM_DITERIMA;
             } elseif ($posisi === self::POSISI_BELUM_DITERIMA) {
                 continue;
@@ -673,7 +682,7 @@ class Daftar_retur_fcd extends CI_Model
                     $posisi = self::POSISI_SUDAH_VERIF;
                 }
             }
-            $r->tanggal_buka = $this->_tanggal_buka($r, $jenis);
+            $r->tanggal_buka = ($r->bk_b || $r->bk_k) ? $this->_tanggal_buka($r, $jenis) : null;
             $kunci_serah = strtoupper((string) $r->no_resi);
             // Serah terima = cetak PERTAMA; cetak ulang tercatat terpisah (jumlah cetak + waktu cetak terakhir).
             $r->tgl_serah = isset($serah[$kunci_serah]) ? $serah[$kunci_serah]['awal'] : null;
