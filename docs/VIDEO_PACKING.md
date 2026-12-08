@@ -351,6 +351,60 @@ terpasang), ditandai "terlalu lama" ke CS.
   benar-benar hilang karena memang tidak merekam packing yang jadi (lihat
   §3, tombol Batal Scan).
 
+## Penyimpanan dua tingkat: SSD dulu, HDD malam hari
+
+Latar: 7 Des 2026 HDD D: (SMR) sibuk 100% saat banyak PC merekam, potongan antre sampai 20 detik dan
+sebagian gagal tersimpan.
+
+- `video_packing_dir_cepat` (secrets.php, mis. `C:/video-packing-cepat/`): rekaman baru, spool potongan,
+  dan MP4 ditulis di sini. `video_packing_dir` tetap tempat akhir. Kunci kosong = perilaku lama.
+- Kolom `tblvideopacking.path_simpan` (lokasi berkas WebM sekarang) dan `dipindah_at`, di prod **dan** arsip
+  (migrasi bootstrap `2026-12-08.1`). `NULL` = rekaman lama sebelum fitur ini, berada di folder utama.
+  Pembaca memakai `path_simpan`, lalu mencari di folder cepat dan folder utama bila tidak ketemu.
+- `video_packing_sisa_min_gb` (bawaan 100): kalau sisa drive cepat di bawah ini, rekaman baru langsung ke
+  folder utama. Drive C: dipakai bersama MariaDB. Dengan sisa 351 GB muat sekitar 3 hari rekaman.
+- `Cron::pindah_video` (task "IRESIS - Pindah video ke HDD", 03.00; hanya jalan 03.00-07.00, tidak mulai
+  menyalin setelah 06.45). Per kelompok 16 GB:
+  1. SALIN sambil menghitung SHA-1 sumber;
+  2. CEK baca ulang salinan di HDD, ukuran dan SHA-1 harus sama;
+  3. DATABASE perbarui `path_simpan` (prod dan arsip);
+  4. HAPUS sumber di SSD.
+  Gagal di tahap mana pun, sumber di SSD tetap ada dan dicoba lagi besok. Sesudahnya cross check: setiap
+  rekaman yang tercatat di SSD harus punya berkas; spool lama dibersihkan.
+- Yang diperiksa ffprobe hanya keterbacaan video di SSD; video yang tidak terbaca tetap dipindah apa adanya
+  dan dicatat `PERINGATAN`. MP4 ikut dipindah tetapi lokasinya tidak dicatat di database.
+- Uji: `php tests/uji_video_cepat.php`.
+
+### Melacak masalah
+
+`logs\pindah_video\pindah_YYYY-MM-DD.csv` (satu baris per berkas per tahap: waktu, putaran, tahap, hasil,
+berkas, id, resi, ukuran, SHA-1, detik, keterangan). Ringkasan: `logs\cron_pindah_video.log`.
+
+| hasil | arti | tindakan |
+|---|---|---|
+| `GAGAL` tahap SALIN | penyalinan terputus; keterangan memuat pesan Windows dan sisa HDD | cek ruang/kabel/HDD D: |
+| `GAGAL` tahap CEK | isi salinan tidak sama dengan sumber | periksa kesehatan HDD D: |
+| `GAGAL` tahap DATABASE | path tidak tercatat; keterangan memuat kode error | cek MariaDB |
+| `GAGAL` tahap HAPUS | berkas SSD masih dibuka program lain | biasanya beres besok |
+| `KONFLIK` | di D: sudah ada berkas bernama sama dengan isi berbeda | bandingkan manual, tidak ditimpa |
+| `HILANG` | tercatat di SSD tapi tidak ada di mana pun | telusuri resinya |
+| `DITUNDA` / `DILEWATI` | jam habis / berkas masih dipakai | diteruskan besok |
+| `TERHENTI` | proses mati di tengah | baca pesan error di baris itu |
+
+Baris `AKHIR` berisi total; `ditemukan` = `dipindah` + `dilewati` + `gagal` + `konflik` + `sisa`.
+
+**Pasang** (di luar jam packing):
+1. Merge ke `master` / tarik ke folder produksi.
+2. Tambahkan `'video_packing_dir_cepat' => 'C:/video-packing-cepat/',` di `secrets.php`.
+3. `powershell -ExecutionPolicy Bypass -File scripts\daftar_task_pindah_video.ps1`
+4. Buka aplikasi sekali (menjalankan migrasi kolom).
+5. Rekam satu resi uji: berkasnya harus muncul di folder cepat, `path_simpan` terisi, dan bisa diputar CS.
+6. Esok pagi setelah 07.00 baca baris `AKHIR` di log dan putar lagi resi uji (sekarang dari D:).
+
+**Mematikan**: jangan langsung menghapus kunci `video_packing_dir_cepat` -- video yang masih di C: jadi tidak
+terbaca. Isi `video_packing_sisa_min_gb` dengan angka sangat besar (rekaman baru ke D:), jalankan
+`php index.php cron pindah_video paksa` sampai folder cepat kosong, baru hapus kuncinya (atau kembalikan kode).
+
 ## 7. Riwayat perubahan setelan kualitas
 
 | Tanggal | Resolusi | Codec/Bitrate | Catatan |

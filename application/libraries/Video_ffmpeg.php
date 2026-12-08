@@ -143,6 +143,17 @@ class Video_ffmpeg
      *
      * @return array ['sukses' => bool, 'durasi' => float, 'pesan' => string]
      */
+    public function terbaca($path)
+    {
+        // Rekaman MediaRecorder sering tanpa durasi, jadi yang diperiksa adalah
+        // ada-tidaknya aliran video di kontainernya.
+        $keluaran = '';
+        $kode = $this->jalankan([$this->ffprobe, '-v', 'error', '-select_streams', 'v:0',
+            '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', $path], $keluaran, 60);
+
+        return $kode === 0 && trim($keluaran) !== '';
+    }
+
     public function remux_webm($path)
     {
         if (!is_file($path)) {
