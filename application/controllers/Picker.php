@@ -514,28 +514,20 @@ class Picker extends MY_Controller
     public function upload_resi_spesial()
     {
         $data['roster_picker'] = $this->picking_fcd->roster_picker_aktif();
+        // Mode Arsip hanya membaca, jadi panel kelola tidak ditampilkan.
+        $data['boleh_kelola'] = !$this->session->userdata('mode_arsip') && $this->boleh_kelola_resi_spesial();
+        if ($data['boleh_kelola']) {
+            $data['daftar']   = $this->picking_fcd->daftar_resi_spesial();
+            $data['kandidat'] = $this->picking_fcd->kandidat_resi_spesial();
+        }
 
         $this->show($data);
     }
 
     /**
-     * Menu TIM RESI -> "Picker Resi Spesial": kelola pegawai non-PICKER yang
-     * boleh dipilih sebagai Nama Picker di Upload Resi Spesial.
+     * Panel "Kelola daftar picker" di Upload Resi Spesial: pegawai non-PICKER
+     * yang boleh dipilih sebagai Nama Picker.
      */
-    public function resi_spesial_picker()
-    {
-        // Mode Arsip: menu ini hanya mengubah data live, jadi tidak ditampilkan.
-        $arsip = (bool) $this->session->userdata('mode_arsip');
-        $boleh = !$arsip && $this->boleh_kelola_resi_spesial();
-
-        $this->show([
-            'boleh'      => $boleh,
-            'mode_arsip' => $arsip,
-            'daftar'     => $boleh ? $this->picking_fcd->daftar_resi_spesial() : [],
-            'kandidat'   => $boleh ? $this->picking_fcd->kandidat_resi_spesial() : [],
-        ]);
-    }
-
     public function tambah_resi_spesial_picker()
     {
         $this->ubah_resi_spesial_picker(TRUE);
@@ -550,7 +542,7 @@ class Picker extends MY_Controller
     private function boleh_kelola_resi_spesial()
     {
         $n = $this->db->query("SELECT COUNT(*) n FROM roleaccess r JOIN menu m ON m.id = r.menuid
-            WHERE m.uri = 'picker/resi-spesial-picker' AND m.isactive = 1 AND r.roleid = ?",
+            WHERE m.uri = 'picker/upload-resi-spesial' AND m.isactive = 1 AND r.roleid = ?",
             [(int) ($this->data['user']['hakakses'] ?? 0)])->row();
 
         return $n && (int) $n->n > 0;
@@ -565,7 +557,7 @@ class Picker extends MY_Controller
             $this->make_ajax_response(400, 'Mode Arsip hanya untuk membaca. Keluar dari Mode Arsip dulu.');
         }
         if (!$this->boleh_kelola_resi_spesial()) {
-            $this->make_ajax_response(403, 'Anda tidak punya akses ke menu Picker Resi Spesial');
+            $this->make_ajax_response(403, 'Anda tidak punya akses ke menu Upload Resi Spesial');
         }
 
         $id = $this->input->post('id_pegawai');
@@ -597,6 +589,7 @@ class Picker extends MY_Controller
         $this->make_ajax_response(200, $tambah ? 'Pegawai ditambahkan' : 'Pegawai dikeluarkan dari daftar', [
             'daftar'   => $this->picking_fcd->daftar_resi_spesial(),
             'kandidat' => $this->picking_fcd->kandidat_resi_spesial(),
+            'roster'   => $this->picking_fcd->roster_picker_aktif(),
         ]);
     }
 

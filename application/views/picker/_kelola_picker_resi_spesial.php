@@ -1,38 +1,21 @@
-<div id="rsp-page">
+<div class="card fade-in" id="urs_card_kelola" hidden>
 <style>
-#rsp-page{max-width:760px; margin:0 auto;}
-#rsp-page .panel-body{padding:15px;}
-#rsp-page .saran{max-height:260px; overflow-y:auto; margin:8px 0 0;}
-#rsp-page .saran .list-group-item{display:flex; align-items:center; gap:10px;}
-#rsp-page .saran .nm{flex:1;}
-#rsp-page .mono{font-family:'Courier New',monospace; font-weight:700;}
-#rsp-page td, #rsp-page th{vertical-align:middle !important;}
+#urs-page .rsp-item{display:flex; align-items:center; gap:10px; padding:6px 2px; border-bottom:1px solid var(--urs-border); font-size:13px;}
+#urs-page .rsp-item:last-child{border-bottom:none;}
+#urs-page .rsp-item .nm{flex:1; min-width:0;}
+#urs-page .rsp-item small{color:var(--urs-muted);}
+#urs-page .rsp-item .jejak{display:block; font-size:11px;}
+#urs-page .rsp-item .rsp-keluar{color:var(--urs-danger); padding:6px 8px;}
+#urs-page .rsp-item .rsp-tambah{padding:6px 12px;}
 </style>
 
-<?php if ($mode_arsip): ?>
-  <div class="alert alert-warning">Mode Arsip hanya untuk membaca. Keluar dari Mode Arsip untuk mengelola daftar picker.</div>
-<?php elseif (!$boleh): ?>
-  <div class="alert alert-danger">Anda tidak punya akses ke menu Picker Resi Spesial.</div>
-<?php else: ?>
-  <div class="panel panel-default">
-    <div class="panel-heading"><h3 class="panel-title">Tambah Picker Resi Spesial</h3></div>
-    <div class="panel-body">
-      <p>Pegawai berjabatan PICKER sudah muncul otomatis di Upload Resi Spesial. Tambahkan di sini hanya pegawai dari jabatan lain.</p>
-      <input type="text" class="form-control" id="rsp_cari" placeholder="Ketik nama atau no. absen…" autocomplete="off">
-      <ul class="list-group saran" id="rsp_saran"></ul>
-    </div>
+  <div class="card-head"><div class="card-title">Daftar Picker Tambahan (<span id="rsp_jumlah">0</span>)</div></div>
+  <div style="font-size:12.5px; color:var(--urs-muted);">Pegawai berjabatan PICKER sudah muncul otomatis. Tambahkan di sini hanya pegawai dari jabatan lain.</div>
+  <div>
+    <input type="text" class="form-control" id="rsp_cari" placeholder="Tambah: ketik nama atau no. absen…" autocomplete="off">
+    <div id="rsp_saran"></div>
   </div>
-
-  <div class="panel panel-default">
-    <div class="panel-heading"><h3 class="panel-title">Daftar Tambahan (<span id="rsp_jumlah">0</span>)</h3></div>
-    <div class="panel-body table-responsive">
-      <table class="table table-striped">
-        <thead><tr><th>No. Absen</th><th>Nama</th><th>Jabatan</th><th>Ditambahkan</th><th></th></tr></thead>
-        <tbody id="rsp_baris"></tbody>
-      </table>
-    </div>
-  </div>
-<?php endif; ?>
+  <div id="rsp_baris" style="max-height:320px; overflow-y:auto;"></div>
 </div>
 
 <script type="text/javascript">
@@ -52,12 +35,12 @@
   function gambarDaftar(){
     $('#rsp_jumlah').text(DAFTAR.length);
     $('#rsp_baris').html($.map(DAFTAR, function(p){
-      return '<tr><td class="mono">' + esc(p.no_absen) + '</td>' +
-        '<td><b>' + esc(p.nama) + '</b>' + (p.tampil ? '' : ' <span class="label label-warning" title="Tidak aktif di Master Picker / data pegawai">tidak tampil</span>') + '</td>' +
-        '<td>' + esc(p.role) + '</td>' +
-        '<td><small>' + esc(p.waktu) + '<br>' + esc(p.oleh) + '</small></td>' +
-        '<td class="text-right"><button type="button" class="btn btn-danger btn-sm rsp-keluar" data-id="' + esc(p.id_pegawai) + '">Keluarkan</button></td></tr>';
-    }).join('') || '<tr><td colspan="5" class="text-center text-muted">Belum ada tambahan</td></tr>');
+      return '<div class="rsp-item"><span class="mono">' + esc(p.no_absen) + '</span>' +
+        '<span class="nm"><b>' + esc(p.nama) + '</b> <small>' + esc(p.role) + '</small>' +
+          (p.tampil ? '' : ' <span class="label label-warning" title="Tidak aktif di Master Picker / data pegawai">tidak tampil</span>') +
+          '<small class="jejak">' + esc(p.waktu) + ' &middot; ' + esc(p.oleh) + '</small></span>' +
+        '<button type="button" class="btn btn-ghost rsp-keluar" data-id="' + esc(p.id_pegawai) + '">Keluarkan</button></div>';
+    }).join('') || '<div class="rsp-item">Belum ada tambahan</div>');
   }
 
   function gambarSaran(){
@@ -70,17 +53,17 @@
     hasil.sort(function(a, b){ return (a.status === 'BISA' ? 0 : 1) - (b.status === 'BISA' ? 0 : 1); });
     $('#rsp_saran').html($.map(hasil.slice(0, 10), function(p){
       var aksi = p.status === 'BISA'
-        ? '<button type="button" class="btn btn-primary btn-sm rsp-tambah" data-id="' + esc(p.id_pegawai) + '">Tambah</button>'
+        ? '<button type="button" class="btn btn-primary rsp-tambah" data-id="' + esc(p.id_pegawai) + '">Tambah</button>'
         : '<small class="text-muted">' + KETERANGAN[p.status] + '</small>';
-      return '<li class="list-group-item"><span class="mono">' + esc(p.no_absen) + '</span>' +
-        '<span class="nm"><b>' + esc(p.nama) + '</b> <small class="text-muted">' + esc(p.role) + '</small></span>' + aksi + '</li>';
-    }).join('') || '<li class="list-group-item text-muted">Tidak ada yang cocok</li>');
+      return '<div class="rsp-item"><span class="mono">' + esc(p.no_absen) + '</span>' +
+        '<span class="nm"><b>' + esc(p.nama) + '</b> <small>' + esc(p.role) + '</small></span>' + aksi + '</div>';
+    }).join('') || '<div class="rsp-item">Tidak ada yang cocok</div>');
   }
 
   function kirim(url, id, sesudah){
     if (sibuk) return;
     sibuk = true;
-    $('#rsp-page button').prop('disabled', true);
+    $('#urs_card_kelola button').prop('disabled', true);
     $.ajax({
       url: url,
       type: 'post',
@@ -94,6 +77,7 @@
         }
         DAFTAR = res.data.daftar;
         KANDIDAT = res.data.kandidat;
+        $('#urs-page').trigger('rsp:berubah', [res.data.roster]);
         pesan(res.message, 'success');
         if (sesudah) sesudah();
       },

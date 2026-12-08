@@ -261,7 +261,7 @@ class Picking_fcd extends CI_Model
         return $q ? $q->result_array() : [];
     }
 
-    /** id_pegawai tambahan yang aktif (menu TIM RESI -> Picker Resi Spesial). */
+    /** id_pegawai tambahan yang aktif (dikelola di Upload Resi Spesial). */
     private function id_tambahan_resi_spesial()
     {
         $rows = $this->baris_resi_spesial('SELECT id_pegawai FROM tblresi_spesial_picker WHERE aktif = 1');
@@ -276,8 +276,8 @@ class Picking_fcd extends CI_Model
      * nama ("NAMA - JABATAN - NOABSEN"). Master Picker ikut diisi pegawai
      * dari departemen lain (QC, INB, HVN, HO, dll, lihat SELECT manual 6 Okt
      * 2026) yang pernah dipakai sebagai cadangan picker -- saran di menu ini
-     * sengaja tidak menampilkan mereka, kecuali yang ditambahkan lewat menu
-     * Picker Resi Spesial (tblresi_spesial_picker). Format hasil sama dengan roster lost
+     * sengaja tidak menampilkan mereka, kecuali yang ditambahkan lewat
+     * "Kelola daftar picker" di halaman itu (tblresi_spesial_picker). Format hasil sama dengan roster lost
      * scan (Scan_paket_ndd_new_fcd::roster_picker()) supaya pola ketik-no-
      * absen/nama-nya konsisten di seluruh aplikasi.
      */
@@ -348,7 +348,7 @@ class Picking_fcd extends CI_Model
         return $hasil;
     }
 
-    /** Daftar tambahan yang aktif, untuk tabel di menu Picker Resi Spesial. */
+    /** Daftar tambahan yang aktif, untuk panel "Kelola daftar picker". */
     function daftar_resi_spesial()
     {
         $master = array_flip(array_column($this->get_picker('AKTIF')->result_array(), 'id_pegawai'));

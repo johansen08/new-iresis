@@ -108,7 +108,7 @@ class MY_Controller extends CI_Controller
      * berkas ini. Itulah satu-satunya pemicu agar blok migrasi dijalankan ulang
      * di server, sekaligus membuang cache pohon menu semua pengguna.
      */
-    const BOOTSTRAP_VERSI = '2026-12-08.2';
+    const BOOTSTRAP_VERSI = '2026-12-08.3';
 
     /**
      * Menjalankan seluruh migrasi + auto-create menu SEKALI saja per versi.
@@ -303,6 +303,11 @@ class MY_Controller extends CI_Controller
                 return !in_array($m['uri'], ['bonus-picker', 'bonus-packer', 'monitoring/penyimpanan-video'], TRUE);
             }));
         }
+        // Menu terpisah "Picker Resi Spesial" digabung ke halaman Upload Resi
+        // Spesial; baris menunya masih ada di database, cukup tidak ditampilkan.
+        $list_menu = array_values(array_filter($list_menu, function ($m) {
+            return $m['uri'] !== 'picker/resi-spesial-picker';
+        }));
         if (empty($list_menu)) {
             return $tersimpan;
         }
@@ -1936,10 +1941,9 @@ class MY_Controller extends CI_Controller
     }
 
     /**
-     * Menu TIM RESI -> "Picker Resi Spesial" (uri `picker/resi-spesial-picker`):
-     * daftar pegawai non-PICKER yang boleh dipilih di Upload Resi Spesial.
-     * Menggantikan array pengecualian di Picking_fcd::roster_picker_aktif().
-     * Hak akses mengikuti menu "Upload Resi Spesial".
+     * Daftar pegawai non-PICKER yang boleh dipilih di Upload Resi Spesial,
+     * dikelola dari halaman itu sendiri. Menggantikan array pengecualian di
+     * Picking_fcd::roster_picker_aktif().
      */
     protected function run_resi_spesial_picker_migration()
     {
@@ -1967,37 +1971,6 @@ class MY_Controller extends CI_Controller
                         [$p->kode_pegawai, $sekarang, $sekarang]);
                 }
             }
-        }
-
-        $uri = 'picker/resi-spesial-picker';
-        $menu = $this->db->order_by('id', 'ASC')->limit(1)->get_where('menu', ['uri' => $uri])->row();
-        if ($menu) {
-            // Hak akses hanya diisi saat menu dibuat, supaya pencabutan lewat
-            // halaman Access tidak dibatalkan pada kenaikan versi berikutnya.
-            return;
-        }
-
-        $this->db->insert('menu', [
-            'name'      => 'Picker Resi Spesial',
-            'parentid'  => 6, // TIM RESI
-            'uri'       => $uri,
-            'icon'      => 'fa fa-users',
-            'sortorder' => 12, // setelah "Upload Resi Spesial" (11)
-            'isactive'  => 1,
-            'createdby' => 1,
-            'created'   => date('Y-m-d H:i:s')
-        ]);
-        $menu_id = $this->db->insert_id();
-
-        $asal = $this->db->query("SELECT DISTINCT r.roleid FROM roleaccess r JOIN menu m ON m.id = r.menuid
-            WHERE m.uri = 'picker/upload-resi-spesial'")->result_array();
-        foreach (array_unique(array_merge([1], array_column($asal, 'roleid'))) as $roleid) {
-            $this->db->insert('roleaccess', [
-                'roleid'    => $roleid,
-                'menuid'    => $menu_id,
-                'created'   => date('Y-m-d H:i:s'),
-                'createdby' => 1
-            ]);
         }
     }
 
