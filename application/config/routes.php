@@ -97,7 +97,6 @@ $route['picker/save-kurangan-picker'] = 'picker/save_kurangan_picker';
 $route['picker/get-kurangan-picker-data'] = 'picker/get_kurangan_picker_data';
 $route['picker/get-kurangan-picker-data/(:any)'] = 'picker/get_kurangan_picker_data/$1';
 $route['picker/upload-resi-spesial'] = 'picker/upload_resi_spesial';
-$route['picker/resi-spesial-picker'] = 'picker/resi_spesial_picker';
 $route['picker/tambah-resi-spesial-picker'] = 'picker/tambah_resi_spesial_picker';
 $route['picker/keluarkan-resi-spesial-picker'] = 'picker/keluarkan_resi_spesial_picker';
 $route['picker/validasi-upload-resi-spesial'] = 'picker/validasi_upload_resi_spesial';

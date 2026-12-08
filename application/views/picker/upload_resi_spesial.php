@@ -173,6 +173,9 @@
       <div class="combo-list" id="urs_picker_list"></div>
     </div>
     <input type="hidden" id="urs_id_pegawaipicker" value="">
+    <?php if ($boleh_kelola): ?>
+    <button type="button" class="btn btn-ghost" id="urs_btn_kelola" aria-expanded="false" style="padding:6px 0 0;">+ Kelola daftar picker</button>
+    <?php endif; ?>
   </div>
 
   <div class="statusrow">
@@ -207,6 +210,8 @@
   <button class="btn btn-primary btn-block" id="urs_btn_validasi" disabled>Validasi</button>
   <button class="btn btn-ghost btn-block" id="urs_btn_cetak_terakhir" type="button" hidden style="margin-top:8px;"></button>
 </div>
+
+<?php if ($boleh_kelola) { $this->load->view('picker/_kelola_picker_resi_spesial'); } ?>
 
 <div class="card fade-in" id="urs_card_validasi" hidden>
   <div class="card-head">
@@ -366,6 +371,21 @@
     $pickerChosen.removeClass('show');
     $pickerInput.show().val('').focus();
     cekSiap();
+  });
+
+  // ---- daftar picker diubah dari panel kelola ----
+  $('#urs_btn_kelola').on('click', function(){
+    var buka = $('#urs_card_kelola').is('[hidden]');
+    $('#urs_card_kelola').attr('hidden', !buka);
+    $(this).attr('aria-expanded', buka).text(buka ? '\u2212 Tutup daftar picker' : '+ Kelola daftar picker');
+  });
+  $('#urs-page').on('rsp:berubah', function(e, roster){
+    ROSTER = roster;
+    // Picker yang sedang dipilih ikut dikeluarkan: batalkan pilihan & hasil validasi.
+    if (chosen && !$.grep(ROSTER, function(p){ return String(p.id_pegawai) === String(chosen.id_pegawai); }).length) {
+      $('#urs_btn_batal').trigger('click');
+      $('#urs_picker_clear').trigger('click');
+    }
   });
 
   // ---- file ----
