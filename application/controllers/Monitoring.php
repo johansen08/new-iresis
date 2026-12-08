@@ -224,7 +224,7 @@ class Monitoring extends MY_Controller
         }
 
         $grup  = ['KA' => 'Sisa kemarin', 'TA' => 'Semua MP, batas kirim hari ini', 'TB' => 'TikTok 12.00-15.00, batas kirim besok'];
-        $jenis = [1 => '1 Qty', 2 => '>1 Qty', 0 => 'Tanpa rincian SKU'];
+        $jenis = [1 => 'Spesial', 2 => 'Satuan', 3 => 'Kombinasi', 0 => 'Tanpa rincian SKU'];
         $judul = mb_substr(trim((string) $this->input->post('judul')) ?: 'Resi belum selesai', 0, 60);
         $filter = mb_substr(trim((string) $this->input->post('filter')), 0, 300);
 
@@ -261,10 +261,10 @@ class Monitoring extends MY_Controller
             }
             $baris++;
         }
-        foreach ($huruf as $c) {
-            $ws->getColumnDimension($c)->setAutoSize(true);
+        // Lebar tetap: auto-size menghitung lebar setiap sel dan memperlambat unduhan ribuan resi.
+        foreach ([24, 26, 13, 18, 36, 10, 18, 34, 17, 17, 12, 28, 17, 14, 17, 14] as $i => $lebar) {
+            $ws->getColumnDimension($huruf[$i])->setWidth($lebar);
         }
-        $ws->getColumnDimension('A')->setAutoSize(false)->setWidth(24);   // judul di A1 jangan melebarkan kolom resi
         $ws->freezePane('A5');
         $ws->setAutoFilter('A4:P' . ($baris - 1));
 

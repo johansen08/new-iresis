@@ -64,18 +64,22 @@ class Pemenuhan_kirim_fcd extends CI_Model
     const GRUP = ['KA', 'KB', 'TA', 'TB', 'TX', 'TC', 'KX'];
 
     /**
-     * Kategori resi: 0 Spesial, 1 Reguler (keduanya "1 Qty"),
-     * 2 1 SKU Qty 2–9, 3 2–9 SKU Qty ≤ 9, 4 Qty > 9 (ketiganya "> 1 Qty"),
-     * 5 tanpa rincian SKU.
+     * Kategori resi. Tiga bagian di layar:
+     *  Spesial   = 1 SKU dan discan picker dengan status 1_SKU_PICKER  → 0
+     *  Satuan    = 1 SKU, status scan normal (atau belum discan)       → 1 Qty 1, 2 Qty 2–9, 3 Qty > 9
+     *  Kombinasi = lebih dari 1 SKU                                    → 4 Qty ≤ 9, 5 Qty > 9
+     *  6 tanpa rincian SKU.
+     * Satuan dan Kombinasi dipecah per qty hanya untuk perkiraan menit OT
+     * (DETIK_PACKING); di layar tetap dijumlahkan per bagian.
      */
-    const JUMLAH_KATEGORI = 6;
+    const JUMLAH_KATEGORI = 7;
 
     /**
      * Rata-rata detik packing per paket per kategori, dari jeda antar-scan tiap
      * packer 16–23 Sep 2026 (scan SYNC_FROM_PICKER tidak dihitung, jeda > 10 menit
      * dibuang). Hanya dipakai untuk mengubah kelebihan paket menjadi menit OT.
      */
-    const DETIK_PACKING = [0, 38, 43, 50, 218, 0];
+    const DETIK_PACKING = [0, 38, 43, 218, 50, 218, 0];
 
     /** Nilai bawaan bila baris tb_config_operasional belum ada. */
     const SETELAN_BAWAAN = [
@@ -85,7 +89,7 @@ class Pemenuhan_kirim_fcd extends CI_Model
     ];
 
     /** Naikkan bila bentuk hasil snapshot()/daftar_belum() berubah, supaya cache lama tidak terbaca. */
-    const VERSI_CACHE = 9;
+    const VERSI_CACHE = 10;
 
     const ISTIRAHAT_MULAI   = '12:00';
     const ISTIRAHAT_SELESAI = '13:00';
@@ -133,7 +137,7 @@ class Pemenuhan_kirim_fcd extends CI_Model
      * angka kotak (sql_per_resi), jadi resi di daftar = resi yang dihitung
      * "belum". Satu baris per resi, kunci dipendekkan supaya JSON-nya kecil:
      *   id, r no resi, p no pesanan, mp, k kurir,
-     *   sku [[sku, qty]], j jenis (1 = 1 Qty, 2 = >1 Qty, 0 = tanpa rincian),
+     *   sku [[sku, qty]], j jenis (1 = Spesial, 2 = Satuan, 3 = Kombinasi, 0 = tanpa rincian),
      *   g grup, up masuk IRESIS, ps jam pesan, bk batas kirim,
      *   pk jam pick ('' belum, '-' terlewat tapi sudah packing), pn picker, pc jam packing, pcn packer,
      *   st status pesanan MP sekarang (mis. READY_TO_SHIP, SHIPPED) untuk badge di kolom MP —
@@ -178,7 +182,7 @@ class Pemenuhan_kirim_fcd extends CI_Model
                     'mp'  => $r['mp'],
                     'k'   => $r['k'],
                     'sku' => $r['sku'],
-                    'j'   => $kat <= 1 ? 1 : ($kat <= 4 ? 2 : 0),
+                    'j'   => $this->jenis_dari_kategori($kat),
                     'g'   => $z['grup'],
                     'up'  => $jam($z['printed_at']),
                     'ps'  => $jam($z['masuk']),
@@ -198,6 +202,18 @@ class Pemenuhan_kirim_fcd extends CI_Model
                 'rows'          => $rows,
             ];
         });
+    }
+
+    /** Kategori (lihat JUMLAH_KATEGORI) → bagian: 1 Spesial, 2 Satuan, 3 Kombinasi, 0 tanpa rincian. */
+    protected function jenis_dari_kategori($kat)
+    {
+        if ($kat === 0) {
+            return 1;
+        }
+        if ($kat <= 3) {
+            return 2;
+        }
+        return $kat <= 5 ? 3 : 0;
     }
 
     /**
@@ -317,8 +333,12 @@ class Pemenuhan_kirim_fcd extends CI_Model
      * Dipakai hitung_grup() (angka kotak) dan daftar_belum() (popup) supaya
      * keduanya selalu sepakat soal resi mana yang "belum".
      *
-     * Dua hal yang membuatnya cepat (±0,5 dtk, sebelumnya 10 dtk), jangan
+     * Tiga hal yang membuatnya cepat (±1 dtk, sebelumnya 10 dtk), jangan
      * dibongkar tanpa mengukur ulang:
+     *  - LIMIT di subquery "x" memaksa MariaDB menyimpannya dulu, sehingga
+     *    subquery scan picker/packer/HO dihitung sekali per resi. Tanpa itu
+     *    subquery diulang di setiap kolom yang memakainya (diukur 8 Des 2026:
+     *    ±1,85 dtk → ±1,74 dtk untuk rekap tanggal lalu, ±0,95 → ±0,80 dtk hari ini).
      *  - Resi sisa D-7..D-1 disaring lebih dulu lewat status: yang statusnya
      *    sudah keluar/cancel sebelum hari D tidak perlu dicek scan HO-nya.
      *  - Scan HO/packer/picker dibaca lewat subquery skalar per resi (indeks
@@ -341,7 +361,6 @@ class Pemenuhan_kirim_fcd extends CI_Model
         $selesai_lama = $this->daftar_sql(array_merge(self::STATUS_KELUAR, self::STATUS_CANCEL));
 
         $id_pick = $this->id_status_performa('1_SKU_PICKER');
-        $id_pack = $this->id_status_performa('1_SKU_PACKER');
 
         return "
                 SELECT y.*,
@@ -365,16 +384,15 @@ class Pemenuhan_kirim_fcd extends CI_Model
                            ELSE 'TC'
                        END AS grup,
                        CASE
-                           WHEN y.u = 1 AND y.q = 1 THEN
-                               -- Spesial: SKU bertanda Special hari ini, atau resi yang sudah diproses lewat jalur 1 SKU
-                               IF(y.sp = 1
-                                  OR (SELECT COUNT(*) FROM tblresiambilbarang a2 WHERE a2.id_resi = y.id AND a2.status_performa_id = $id_pick) > 0
-                                  OR (SELECT COUNT(*) FROM tblpacking k2 WHERE k2.id_resi = y.id AND k2.status_performa_id = $id_pack AND k2.keterangan = 'SYNC_FROM_PICKER') > 0,
-                                  0, 1)
-                           WHEN y.u = 1 AND y.q BETWEEN 2 AND 9 THEN 2
-                           WHEN y.u BETWEEN 2 AND 9 AND y.q <= 9 THEN 3
-                           WHEN y.q > 9 THEN 4
-                           ELSE 5
+                           WHEN y.u = 0 THEN 6
+                           -- kombinasi: lebih dari 1 SKU
+                           WHEN y.u > 1 THEN IF(y.q <= 9, 4, 5)
+                           -- spesial: 1 SKU dan status scan picker 1_SKU_PICKER (satu scan picker per resi)
+                           WHEN (SELECT COUNT(*) FROM tblresiambilbarang a2 WHERE a2.id_resi = y.id AND a2.status_performa_id = $id_pick) > 0 THEN 0
+                           -- satuan: 1 SKU selebihnya
+                           WHEN y.q <= 1 THEN 1
+                           WHEN y.q <= 9 THEN 2
+                           ELSE 3
                        END AS kat
                 FROM (
                     SELECT x.*,
@@ -411,11 +429,9 @@ class Pemenuhan_kirim_fcd extends CI_Model
                                    -- PROCESSING sejak Feb 2026 tanpa pernah di-scan picker) — dikeluarkan dari semua angka.
                                    IF(MAX(d.no_pesanan LIKE 'SP-%' AND LENGTH(d.no_pesanan) > 17) = 1, 1, 0) AS kilat,
                                    COUNT(DISTINCT d.sku) AS u,
-                                   COALESCE(SUM(d.jumlah), 0) AS q,
-                                   COALESCE(MAX(s.is_special), 0) AS sp
+                                   COALESCE(SUM(d.jumlah), 0) AS q
                             FROM tblprintresi p
                             LEFT JOIN tbldetailprintresi d ON d.id_resi = p.id_printresi
-                            LEFT JOIN tblsku s ON s.id_sku = d.sku
                             WHERE p.tanggal_printresi >= $d7
                               AND p.tanggal_printresi <= $per
                               -- resi sisa yang statusnya sudah keluar/cancel sebelum hari D bukan urusan hari ini
@@ -424,6 +440,7 @@ class Pemenuhan_kirim_fcd extends CI_Model
                                            AND COALESCE(p.modified_at, p.tanggal_printresi) < $d))
                             GROUP BY p.id_printresi
                         ) c
+                        LIMIT 18446744073709551615   -- lihat catatan di atas: subquery scan dihitung sekali
                     ) x
                     -- resi sisa yang sudah di-HO sebelum hari D bukan beban hari ini
                     WHERE x.printed_at >= $d OR x.ho_min IS NULL OR x.ho_min >= $d

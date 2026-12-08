@@ -30,7 +30,7 @@ saat hover, fokus, atau ketuk), bukan paragraf di layar.
   **Lihat detail** (§1.1). Kotak Packer diberi bingkai karena packing adalah
   tahap paling lama.
 - **Detail Belum Selesai** (bisa dilipat): belum picker/packer/HO per
-  **1 Qty** dan **>1 Qty**.
+  **Spesial**, **Satuan**, dan **Kombinasi** (§5).
 - **Detail OT/Perbantuan** (bisa dilipat, hanya tampil untuk hari ini): input
   jumlah packer (bawaan 8) dan batas per packer (bawaan 120). Keduanya bisa
   diubah dan hasilnya langsung dihitung ulang (§6).
@@ -193,22 +193,33 @@ masih PROCESSING) dihapus 24 Sep sore: menurut aturan 24 jam semuanya sudah
 batal di MP. Barang fisik dari resi seperti itu yang sempat dipick tetap perlu
 dikembalikan ke rak (urusan alur paket cancel, `docs/PAKET_CANCEL.md`).
 
-## 5. 1 Qty dan >1 Qty
+## 5. Spesial, Satuan, Kombinasi
 
-- **1 Qty** = 1 SKU, total qty 1: Spesial dan Reguler.
-- **>1 Qty** = 1 SKU qty 2–9, 2–9 SKU qty ≤ 9, dan qty > 9.
-- **Spesial** = SKU bertanda `tblsku.is_special` hari itu, atau resi yang sudah
-  diproses lewat jalur 1 SKU (picking `1_SKU_PICKER` / packing `SYNC_FROM_PICKER`).
-  `is_special` adalah tanda **harian** (di-set dan di-reset tiap hari), jadi untuk
-  tanggal lalu hanya jalur proses yang terbaca. Spesial otomatis ter-pack saat
-  dipick, jadi tidak lewat meja packer.
-- Resi tanpa baris detail (mis. RESELLER) muncul sebagai baris "Tanpa rincian
-  SKU" hanya bila ada.
+Sejak 8 Des 2026 (permintaan user), menggantikan pembagian 1 Qty / >1 Qty:
+
+| Bagian | Syarat |
+|---|---|
+| **Spesial** | 1 resi 1 SKU **dan** status scan picker `1_SKU_PICKER` |
+| **Satuan** | 1 resi 1 SKU, status scan normal (qty berapa pun) |
+| **Kombinasi** | 1 resi lebih dari 1 SKU |
+
+- Resi yang **belum discan picker** belum punya status scan, jadi masuk Satuan
+  atau Kombinasi menurut jumlah SKU-nya. Spesial praktis selalu sudah dipick
+  (statusnya dipasang Upload Resi Spesial).
+- Tanda harian `tblsku.is_special` dan jalur packing `SYNC_FROM_PICKER` tidak lagi
+  menentukan Spesial.
+- **Beda dengan pop-up laporan picker** (`Receipt_fcd::syarat_kategori_picker`):
+  di sana Satuan hanya qty 1, dan 1 SKU qty > 1 masuk Kombinasi.
+- Filter "jenis" di pop-up Lihat detail dan kolom Jenis di Excel memakai tiga
+  bagian yang sama. Resi tanpa baris detail (mis. RESELLER) muncul sebagai
+  "Tanpa rincian SKU" hanya bila ada.
 
 Rata-rata waktu packing per paket dari jeda antar-scan tiap packer 16–23 Sep
-(scan sinkron spesial tidak dihitung, jeda > 10 menit dibuang): Reguler ±38
-detik, 1 SKU 2–9 ±43, 2–9 SKU ±50, Qty > 9 ±218. Angka ini hanya dipakai untuk
-mengubah kelebihan paket menjadi menit OT (`Pemenuhan_kirim_fcd::DETIK_PACKING`).
+(scan sinkron spesial tidak dihitung, jeda > 10 menit dibuang): 1 SKU qty 1 ±38
+detik, 1 SKU 2–9 ±43, beberapa SKU qty ≤ 9 ±50, qty > 9 ±218. Angka ini hanya
+dipakai untuk mengubah kelebihan paket menjadi menit OT
+(`Pemenuhan_kirim_fcd::DETIK_PACKING`), karena itu Satuan dan Kombinasi dipecah
+per qty di dalam model.
 
 ## 6. Hitungan OT / Perbantuan
 
@@ -219,8 +230,8 @@ id="pkh-sec-pack">` disembunyikan (`renderPacking()` keluar lebih awal bila
 
 Model ambang yang diminta user:
 
-- **Harus dikerjakan** = total paket belum dipacking (`belum(W, 2)`): 1 Qty +
-  >1 Qty digabung, tidak ada lagi pemisahan/centang opsional.
+- **Harus dikerjakan** = total paket belum dipacking (`belum(W, 2)`): Spesial +
+  Satuan + Kombinasi digabung, tidak ada lagi pemisahan/centang opsional.
 - **Beban per packer** = ⌈Harus dikerjakan ÷ jumlah packer⌉.
 - **Jumlah packer (bawaan)**: dipasang sekali saat data pertama dimuat dari
   jumlah akun packer **unik** yang terdeteksi scan packing (bukan sinkron
@@ -300,6 +311,12 @@ cepat (sebelumnya 10 detik), jangan dibongkar tanpa mengukur ulang:
   Kunci berkas (`pkh_*.lock`) memastikan hanya satu request yang menghitung;
   layar lain menunggu lalu memakai hasilnya. Jadi berapa pun layar yang membuka
   menu ini, beban DB tetap ±1 detik per menit.
+- Subquery "x" diberi `LIMIT` supaya disimpan dulu oleh MariaDB: subquery scan
+  dihitung sekali per resi. Join ke `tblsku` dibuang sejak 8 Des 2026. Median
+  query utama 8 Des: rekap tanggal lalu 2,36 → 1,74 dtk, hari ini 0,95 → 0,80 dtk.
+- Respons JSON di atas 50 KB dimampatkan gzip oleh
+  `MY_Controller::make_ajax_response()` (daftar pop-up ±1,9 MB → ±200 KB).
+- Excel memakai lebar kolom tetap, bukan auto-size.
 - Driver cache bawaan CI3 sengaja tidak dipakai: di PHP 8.2 ia mencetak
   "Creation of dynamic property CI_Cache::$file is deprecated" di tengah JSON.
 - Controller memanggil `session_write_close()` lebih dulu supaya request lain
@@ -318,7 +335,7 @@ cepat (sebelumnya 10 detik), jangan dibongkar tanpa mengukur ulang:
    NDD hanya menolak `CANCELED`. Pada 23 Sep ada 3 resi REQUEST_CANCEL: 1 sudah
    di-HO, 2 sudah dipacking. Kalau memang harus ditahan, meja scan perlu diberi
    peringatan untuk status ini (perubahan terpisah).
-3. Batas **7 hari** untuk sisa, dan apakah **1 Qty** ikut dihitung secara bawaan.
+3. Batas **7 hari** untuk sisa.
 
 ## 10. Catatan lain
 

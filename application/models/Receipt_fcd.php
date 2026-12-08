@@ -1307,7 +1307,7 @@ class Receipt_fcd extends CI_Model
             $this->db->select('noresi');
             $this->db->from('tblprintresi');
             $this->db->where('status_pesanan', 'COMPLETED');
-            $this->db->where_in('noresi', $chunk);
+            $this->db->where_in('noresi', array_map('strval', $chunk));
             foreach ($this->db->get()->result() as $row) {
                 $completed[] = $row->noresi;
             }
@@ -1332,7 +1332,7 @@ class Receipt_fcd extends CI_Model
         foreach ($chunks as $chunk) {
             $this->db->select('noresi, status_pesanan');
             $this->db->from('tblprintresi');
-            $this->db->where_in('noresi', $chunk);
+            $this->db->where_in('noresi', array_map('strval', $chunk));
             foreach ($this->db->get()->result() as $row) {
                 $map[$row->noresi] = strtoupper(trim($row->status_pesanan ?? ''));
             }
@@ -1400,7 +1400,7 @@ class Receipt_fcd extends CI_Model
     {
         $total = 0;
         foreach (array_chunk(array_values(array_unique($noresi_list)), 1000) as $chunk) {
-            $this->db->where_in('noresi', $chunk);
+            $this->db->where_in('noresi', array_map('strval', $chunk));
             $this->db->update('tblprintresi', ['status_dicek_at' => date('Y-m-d H:i:s')]);
             $total += $this->db->affected_rows();
         }
@@ -1738,7 +1738,7 @@ class Receipt_fcd extends CI_Model
                     $this->db->select('noresi, status_pesanan, id_printresi, tanggal_retur'
                         . ($kol_label !== null ? ', status_label_mp' : ''));
                     $this->db->from('tblprintresi');
-                    $this->db->where_in('noresi', $chunk);
+                    $this->db->where_in('noresi', array_map('strval', $chunk));
                     $existing_result = $this->db->get()->result();
 
                     foreach ($existing_result as $row) {
@@ -2057,7 +2057,7 @@ class Receipt_fcd extends CI_Model
                 foreach ($noresi_chunks as $chunk) {
                     $this->db->select('id_printresi, noresi');
                     $this->db->from('tblprintresi');
-                    $this->db->where_in('noresi', $chunk);
+                    $this->db->where_in('noresi', array_map('strval', $chunk));
                     $headers = $this->db->get()->result();
 
                     foreach ($headers as $h) {

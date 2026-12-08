@@ -176,6 +176,47 @@ class Dashboard_fcd extends CI_Model
         return $this->db->query($sql, [$today_start, $today_end])->result_array();
     }
     /**
+     * get_simple_dashboard_data() disimpan 60 detik di berkas. Query-nya memindai
+     * seluruh tblprintresi (±1,4 juta baris, ±3,6 dtk) dan dipanggil setiap kali
+     * beranda dibuka; layar yang membuka bersamaan menunggu satu hitungan yang sama.
+     */
+    public function get_simple_dashboard_cache($umur = 60)
+    {
+        // Nama database ikut jadi kunci: Mode Arsip membaca DB lain.
+        $dasar = APPPATH . 'cache/beranda_' . md5($this->db->database . '|' . date('Y-m-d'));
+        $baca = function () use ($dasar, $umur) {
+            clearstatcache(true, $dasar . '.json');
+            if (!is_file($dasar . '.json') || (time() - (int) @filemtime($dasar . '.json')) >= $umur) {
+                return null;
+            }
+            $isi = json_decode((string) @file_get_contents($dasar . '.json'), true);
+            return is_array($isi) ? $isi : null;
+        };
+
+        $hasil = $baca();
+        if ($hasil !== null) {
+            return $hasil;
+        }
+
+        $gembok = @fopen($dasar . '.lock', 'c');
+        if ($gembok) {
+            @flock($gembok, LOCK_EX);
+            $hasil = $baca();
+        }
+        if ($hasil === null) {
+            $hasil = $this->get_simple_dashboard_data();
+            if (is_array($hasil)) {
+                @file_put_contents($dasar . '.json', json_encode($hasil), LOCK_EX);
+            }
+        }
+        if ($gembok) {
+            @flock($gembok, LOCK_UN);
+            @fclose($gembok);
+        }
+        return $hasil;
+    }
+
+    /**
      * Get simplified dashboard data (Today + Overdue)
      * OPTIMIZED: Single pass query using LEFT JOIN to avoid slow subqueries
      */

@@ -324,7 +324,7 @@
       <div class="pkh-sum-l">
         <span class="pkh-chev" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         <div>
-          <div class="pkh-sum-title">Detail Belum Selesai<span class="pkh-info" data-tip="<p><b>1 Qty</b> = resi berisi 1 barang, termasuk Spesial yang otomatis ter-pack saat dipick. <b>&gt;1 Qty</b> = semua resi lainnya.</p><p>Rata-rata waktu packing per paket (scan packer 16–23 Sep 2026): 1 Qty ±38 detik, &gt;1 Qty ±53 detik.</p>"></span></div>
+          <div class="pkh-sum-title">Detail Belum Selesai<span class="pkh-info" data-tip="<p><b>Spesial</b> = 1 resi 1 SKU dengan status scan picker 1_SKU_PICKER.</p><p><b>Satuan</b> = 1 resi 1 SKU dengan status scan normal.</p><p><b>Kombinasi</b> = 1 resi lebih dari 1 SKU.</p><p>Resi yang belum discan picker dihitung Satuan atau Kombinasi menurut jumlah SKU-nya.</p>"></span></div>
           <div class="pkh-sum-meta" id="pkh-kat-meta"></div>
         </div>
       </div>
@@ -427,7 +427,7 @@
 
 <script>
 (function () {
-  // Kategori: 0 Spesial, 1 Reguler (keduanya 1 Qty), 2 1 SKU 2–9, 3 2–9 SKU, 4 Qty >9 (ketiganya >1 Qty), 5 tanpa rincian SKU.
+  // Kategori: 0 Spesial; 1, 2, 3 Satuan (qty 1 / 2–9 / >9); 4, 5 Kombinasi (qty ≤9 / >9); 6 tanpa rincian SKU.
   // Grup (standar operasional): wajib keluar = KA (sisa kemarin berbatas kirim hari ini/kemarin)
   //       + TA (semua MP berbatas kirim hari ini) + TB (TikTok 12.00–15.00 berbatas kirim besok);
   //       TX (TikTok pagi yang dibayar sore / batas lusa) dan TC boleh besok; KX lewat > 24 jam (otomatis cancel MP).
@@ -437,7 +437,7 @@
   var IKON_DAFTAR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 4h9M5 8h9M5 12h9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="2" cy="4" r="1" fill="currentColor"/><circle cx="2" cy="8" r="1" fill="currentColor"/><circle cx="2" cy="12" r="1" fill="currentColor"/></svg>';
   var AWAL = <?= json_encode($snapshot) ?>;
   var WAJIB = ['KA', 'TA', 'TB'];
-  var SATU_QTY = [0, 1], LEBIH_QTY = [2, 3, 4], SEMUA = [0, 1, 2, 3, 4, 5];
+  var SPESIAL = [0], SATUAN = [1, 2, 3], KOMBINASI = [4, 5], TANPA_SKU = [6], SEMUA = [0, 1, 2, 3, 4, 5, 6];
   var MEPET = 0.85;
   var BATAS_INPUT = { packer: { min: 1, max: 60, langkah: 1 }, batas: { min: 1, max: 999, langkah: 10 } };
   var TIP_SUB = 'Hari ini diperbarui otomatis tiap 1 menit. Pilih tanggal lain untuk melihat rekap akhir hari tanggal itu.';
@@ -564,10 +564,10 @@
     };
     $id('pkh-t-kat').innerHTML =
       '<thead><tr><th>Jenis resi</th><th>Belum picker</th><th class="col-pack">Belum packer</th><th>Belum HO</th></tr></thead><tbody>' +
-      baris('1 Qty', SATU_QTY) + baris('&gt;1 Qty', LEBIH_QTY) +
-      (total(W, 0, [5]) > 0 ? baris('Tanpa rincian SKU', [5]) : '') +
+      baris('Spesial', SPESIAL) + baris('Satuan', SATUAN) + baris('Kombinasi', KOMBINASI) +
+      (total(W, 0, TANPA_SKU) > 0 ? baris('Tanpa rincian SKU', TANPA_SKU) : '') +
       baris('Total', SEMUA, 'tot') + '</tbody>';
-    $id('pkh-kat-meta').innerHTML = 'Belum dipacking <b>' + fmt(belum(W, 2)) + '</b>: 1 Qty <b>' + fmt(belum(W, 2, SATU_QTY)) + '</b> · &gt;1 Qty <b>' + fmt(belum(W, 2, LEBIH_QTY)) + '</b>';
+    $id('pkh-kat-meta').innerHTML = 'Belum dipacking <b>' + fmt(belum(W, 2)) + '</b>: Spesial <b>' + fmt(belum(W, 2, SPESIAL)) + '</b> · Satuan <b>' + fmt(belum(W, 2, SATUAN)) + '</b> · Kombinasi <b>' + fmt(belum(W, 2, KOMBINASI)) + '</b>';
   }
 
   function renderPacking(W) {
@@ -577,7 +577,7 @@
     $id('pkh-sec-pack').hidden = !d.hari_ini;
     if (!d.hari_ini) return;
 
-    var paket = belum(W, 2);   // total belum packing: 1 Qty + >1 Qty
+    var paket = belum(W, 2);   // total belum packing: Spesial + Satuan + Kombinasi
     var detikRata = paket ? SEMUA.reduce(function (s, k) { return s + belum(W, 2, [k]) * d.detik_kategori[k]; }, 0) / paket : 0;
     var beban = Math.ceil(paket / P);   // paket tidak bisa dibagi pecahan
     var sisa = sisaMenitKerja(d);
@@ -719,7 +719,7 @@
     { nama: 'Belum HO', ket: 'resi wajib keluar yang belum keluar (scan HO)' }
   ];
   var GRUP_M = { KA: 'Sisa kemarin', TA: 'Semua MP, batas kirim hari ini', TB: 'TikTok 12.00–15.00, batas kirim besok' };
-  var JENIS_M = { 1: '1 Qty', 2: '>1 Qty', 0: 'Tanpa rincian SKU' };
+  var JENIS_M = { 1: 'Spesial', 2: 'Satuan', 3: 'Kombinasi', 0: 'Tanpa rincian SKU' };
   var POSISI_M = { belum: 'Belum dipick', pick: 'Sudah dipick, belum packing', pack: 'Sudah packing, belum HO' };
   var URUT_M = { 'masuk': 'Masuk IRESIS terlama', 'masuk-d': 'Masuk IRESIS terbaru', 'batas': 'Batas kirim terdekat', 'resi': 'No resi A–Z' };
   var BLN = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -815,8 +815,8 @@
       if (pop.grup && r.g !== pop.grup) return false;
       if (pop.posisi && posisiM(r) !== pop.posisi) return false;
       if (q) {
-        var teks = (r.r + ' ' + r.p + ' ' + r.pn + ' ' + r.sku.map(function (s) { return s[0]; }).join(' ')).toUpperCase();
-        if (teks.indexOf(q) < 0) return false;
+        if (!r.teks) r.teks = (r.r + ' ' + r.p + ' ' + r.pn + ' ' + r.sku.map(function (s) { return s[0]; }).join(' ')).toUpperCase();
+        if (r.teks.indexOf(q) < 0) return false;
       }
       return true;
     });
