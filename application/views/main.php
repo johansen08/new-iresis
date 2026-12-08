@@ -31,14 +31,15 @@
             position: relative;
             overflow: hidden !important;
             border-radius: 50% !important;
-            display: flex !important;
             align-items: center !important;
             justify-content: center !important;
             background: #eee;
         }
-        
+
         /* Main Sidebar Profile Area */
         .profile-image {
+            display: flex !important;
+            float: none !important; /* tema memakai float:left, margin auto jadi tidak berlaku */
             width: 100px !important;
             height: 100px !important;
             margin: 0 auto !important;
@@ -50,7 +51,24 @@
             width: 32px !important;
             height: 32px !important;
             margin: 10px auto !important;
+            padding: 0 !important;
         }
+        /* Ikon mini hanya tampil saat sidebar diciutkan. Perlu selektor panjang karena
+           tema memaksa ".x-navigation li > a { display:flex !important }". */
+        .x-navigation > li.xn-profile > a.profile-mini {
+            display: none !important;
+        }
+        .x-navigation.x-navigation-minimized > li.xn-profile > a.profile-mini {
+            display: flex !important;
+        }
+
+        /* Lingkaran huruf (pengganti foto) selalu memenuhi bingkai sidebar. */
+        .profile-image .avatar-inisial, .profile-mini .avatar-inisial {
+            width: 100% !important;
+            height: 100% !important;
+        }
+        .profile-image .avatar-inisial { font-size: 46px !important; }
+        .profile-mini .avatar-inisial { font-size: 16px !important; }
 
         /* Image sizing inside frames - Force fit and cover */
         .profile-image img, .profile-mini img {
