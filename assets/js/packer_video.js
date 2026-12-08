@@ -52,7 +52,8 @@
     // Diturunkan lagi ke 20 fps untuk SEMUA PC tanpa kecuali, termasuk PC berkamera
     // 2K/4K (28 Okt 2026). Dipasang sebagai batas `max` di kedua constraint, jadi
     // kamera yang hanya punya mode 30 fps tetap dibatasi 20 fps oleh browser.
-    var FPS_IDEAL        = 20;
+    // Diturunkan ke 18 fps untuk SEMUA PC (8 Des 2026) atas permintaan user.
+    var FPS_IDEAL        = 18;
     // Bitrate dinaikkan jauh di atas minimum hemat-storage (dulu VP9 2,0 Mbps
     // / VP8 2,7 Mbps) karena kualitas sekarang diutamakan, bukan ukuran
     // berkas (keputusan 2026-10-01). Rekaman sudah lossy sejak keluar dari
@@ -81,7 +82,7 @@
 
     // Profil khusus per komputer packer (nama_pk = kolom nama_komputer), diisi
     // main.php lewat window.PACKER_VIDEO_KOMPUTER. PC yang tidak terdaftar di
-    // sini memakai setelan 1080p 20 fps di atas.
+    // sini memakai setelan 1080p 18 fps di atas.
     //
     // Uji penyimpanan 28 Okt 2026 selesai: peta DIKOSONGKAN, semua PC berwebcam
     // memakai 1080p 20 fps 8 Mbps (default di atas). Isi hanya kalau satu PC
@@ -143,7 +144,7 @@
     // encoder sempat menuntaskan antreannya. EKOR_MAKS_MS adalah pagar kalau
     // fps jatuh sangat rendah.
     var EKOR_MIN_MS      = 5000;
-    var EKOR_MIN_FRAME   = 60;      // ±3 detik gerakan pada 20 fps
+    var EKOR_MIN_FRAME   = 60;      // ±3,3 detik gerakan pada 18 fps
     var EKOR_KURAS_MS    = 2000;
     var EKOR_MAKS_MS     = 15000;
     // Pengaman untuk resi yang ditinggalkan, BUKAN batas kerja normal. Packing
