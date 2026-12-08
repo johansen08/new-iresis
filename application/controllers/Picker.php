@@ -519,6 +519,88 @@ class Picker extends MY_Controller
     }
 
     /**
+     * Menu TIM RESI -> "Picker Resi Spesial": kelola pegawai non-PICKER yang
+     * boleh dipilih sebagai Nama Picker di Upload Resi Spesial.
+     */
+    public function resi_spesial_picker()
+    {
+        // Mode Arsip: menu ini hanya mengubah data live, jadi tidak ditampilkan.
+        $arsip = (bool) $this->session->userdata('mode_arsip');
+        $boleh = !$arsip && $this->boleh_kelola_resi_spesial();
+
+        $this->show([
+            'boleh'      => $boleh,
+            'mode_arsip' => $arsip,
+            'daftar'     => $boleh ? $this->picking_fcd->daftar_resi_spesial() : [],
+            'kandidat'   => $boleh ? $this->picking_fcd->kandidat_resi_spesial() : [],
+        ]);
+    }
+
+    public function tambah_resi_spesial_picker()
+    {
+        $this->ubah_resi_spesial_picker(TRUE);
+    }
+
+    public function keluarkan_resi_spesial_picker()
+    {
+        $this->ubah_resi_spesial_picker(FALSE);
+    }
+
+    /** validate() di MY_Controller tidak memeriksa apa pun, jadi dicek di sini. */
+    private function boleh_kelola_resi_spesial()
+    {
+        $n = $this->db->query("SELECT COUNT(*) n FROM roleaccess r JOIN menu m ON m.id = r.menuid
+            WHERE m.uri = 'picker/resi-spesial-picker' AND m.isactive = 1 AND r.roleid = ?",
+            [(int) ($this->data['user']['hakakses'] ?? 0)])->row();
+
+        return $n && (int) $n->n > 0;
+    }
+
+    private function ubah_resi_spesial_picker($tambah)
+    {
+        if ($this->input->method() !== 'post') {
+            $this->make_ajax_response(400, INVALID_REQUEST_METHOD);
+        }
+        if ($this->session->userdata('mode_arsip')) {
+            $this->make_ajax_response(400, 'Mode Arsip hanya untuk membaca. Keluar dari Mode Arsip dulu.');
+        }
+        if (!$this->boleh_kelola_resi_spesial()) {
+            $this->make_ajax_response(403, 'Anda tidak punya akses ke menu Picker Resi Spesial');
+        }
+
+        $id = $this->input->post('id_pegawai');
+        if (!is_string($id) || !ctype_digit($id) || (int) $id <= 0) {
+            $this->make_ajax_response(400, 'Pegawai belum dipilih');
+        }
+
+        if ($tambah) {
+            $status = array_column($this->picking_fcd->kandidat_resi_spesial(), 'status', 'id_pegawai');
+            $alasan = [
+                'SUDAH'        => 'Pegawai ini sudah ada di daftar',
+                'OTOMATIS'     => 'Jabatannya PICKER, sudah muncul otomatis',
+                'BELUM_MASTER' => 'Belum aktif di Master Picker. Daftarkan dulu di Tim Picker -> Master Picker.',
+            ];
+            if (!isset($status[$id])) {
+                $this->make_ajax_response(400, 'Pegawai tidak ditemukan, tidak aktif, atau namanya tanpa no. absen');
+            }
+            if ($status[$id] !== 'BISA') {
+                $this->make_ajax_response(400, $alasan[$status[$id]]);
+            }
+        } elseif (!in_array($id, array_column($this->picking_fcd->daftar_resi_spesial(), 'id_pegawai'))) {
+            $this->make_ajax_response(400, 'Pegawai ini tidak ada di daftar');
+        }
+
+        if (!$this->picking_fcd->set_resi_spesial($id, $tambah, $this->data['user']['id_user'])) {
+            $this->make_ajax_response(500, 'Gagal menyimpan ke database');
+        }
+
+        $this->make_ajax_response(200, $tambah ? 'Pegawai ditambahkan' : 'Pegawai dikeluarkan dari daftar', [
+            'daftar'   => $this->picking_fcd->daftar_resi_spesial(),
+            'kandidat' => $this->picking_fcd->kandidat_resi_spesial(),
+        ]);
+    }
+
+    /**
      * Baca file Excel, cocokkan kolom "No Resi", lalu klasifikasikan tiap
      * No Resi TANPA menulis apa pun ke DB -- supaya admin bisa melihat mana
      * yang valid/tidak sebelum menekan Simpan.

@@ -108,7 +108,7 @@ class MY_Controller extends CI_Controller
      * berkas ini. Itulah satu-satunya pemicu agar blok migrasi dijalankan ulang
      * di server, sekaligus membuang cache pohon menu semua pengguna.
      */
-    const BOOTSTRAP_VERSI = '2026-12-08.1';
+    const BOOTSTRAP_VERSI = '2026-12-08.2';
 
     /**
      * Menjalankan seluruh migrasi + auto-create menu SEKALI saja per versi.
@@ -177,6 +177,7 @@ class MY_Controller extends CI_Controller
         $this->run_pemenuhan_kirim_harian_migration();
         $this->run_penyimpanan_video_migration();
         $this->run_upload_resi_spesial_migration();
+        $this->run_resi_spesial_picker_migration();
         $this->run_laporan_resi_spesial_migration();
         $this->run_bonus_picker_migration();
         $this->run_bonus_packer_migration();
@@ -1931,6 +1932,72 @@ class MY_Controller extends CI_Controller
                     'createdby' => 1
                 ]);
             }
+        }
+    }
+
+    /**
+     * Menu TIM RESI -> "Picker Resi Spesial" (uri `picker/resi-spesial-picker`):
+     * daftar pegawai non-PICKER yang boleh dipilih di Upload Resi Spesial.
+     * Menggantikan array pengecualian di Picking_fcd::roster_picker_aktif().
+     * Hak akses mengikuti menu "Upload Resi Spesial".
+     */
+    protected function run_resi_spesial_picker_migration()
+    {
+        $this->db->query("CREATE TABLE IF NOT EXISTS `tblresi_spesial_picker` (
+          `id_pegawai` int(11) NOT NULL,
+          `aktif` tinyint(1) NOT NULL DEFAULT 1,
+          `created_by` int(11) NOT NULL DEFAULT 0,
+          `created_at` datetime NOT NULL,
+          `updated_by` int(11) NOT NULL DEFAULT 0,
+          `updated_at` datetime NOT NULL,
+          PRIMARY KEY (`id_pegawai`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
+
+        // Isi awal = daftar pengecualian lama. Hanya saat tabel masih kosong;
+        // baris tidak pernah dihapus, jadi yang sudah dikeluarkan tidak kembali.
+        if ($this->db->count_all('tblresi_spesial_picker') == 0) {
+            $lama = ['FADILLAH' => 'QC', 'ENOS' => 'QC', 'SAHRUL' => 'RESI', 'REIHAN' => 'PICK', 'MUSTAQIM' => 'QC', 'JONATHAN' => 'QC', 'ABU' => 'HVN', 'INDRA' => 'PURC'];
+            $sekarang = date('Y-m-d H:i:s');
+            foreach ($this->db->query('SELECT kode_pegawai, nama_pegawai FROM tblpegawai')->result() as $p) {
+                $bagian = array_map('trim', explode('-', $p->nama_pegawai));
+                array_pop($bagian);
+                $nama = strtoupper((string) array_shift($bagian));
+                if (isset($lama[$nama]) && strcasecmp(implode(' - ', $bagian), $lama[$nama]) === 0) {
+                    $this->db->query('INSERT IGNORE INTO tblresi_spesial_picker (id_pegawai, created_at, updated_at) VALUES (?, ?, ?)',
+                        [$p->kode_pegawai, $sekarang, $sekarang]);
+                }
+            }
+        }
+
+        $uri = 'picker/resi-spesial-picker';
+        $menu = $this->db->order_by('id', 'ASC')->limit(1)->get_where('menu', ['uri' => $uri])->row();
+        if ($menu) {
+            // Hak akses hanya diisi saat menu dibuat, supaya pencabutan lewat
+            // halaman Access tidak dibatalkan pada kenaikan versi berikutnya.
+            return;
+        }
+
+        $this->db->insert('menu', [
+            'name'      => 'Picker Resi Spesial',
+            'parentid'  => 6, // TIM RESI
+            'uri'       => $uri,
+            'icon'      => 'fa fa-users',
+            'sortorder' => 12, // setelah "Upload Resi Spesial" (11)
+            'isactive'  => 1,
+            'createdby' => 1,
+            'created'   => date('Y-m-d H:i:s')
+        ]);
+        $menu_id = $this->db->insert_id();
+
+        $asal = $this->db->query("SELECT DISTINCT r.roleid FROM roleaccess r JOIN menu m ON m.id = r.menuid
+            WHERE m.uri = 'picker/upload-resi-spesial'")->result_array();
+        foreach (array_unique(array_merge([1], array_column($asal, 'roleid'))) as $roleid) {
+            $this->db->insert('roleaccess', [
+                'roleid'    => $roleid,
+                'menuid'    => $menu_id,
+                'created'   => date('Y-m-d H:i:s'),
+                'createdby' => 1
+            ]);
         }
     }
 

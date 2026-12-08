@@ -220,46 +220,125 @@ class Picking_fcd extends CI_Model
     }
 
     /**
+     * Pecah nama pegawai "NAMA - JABATAN - NOABSEN". Null kalau tidak berakhiran
+     * no. absen -- pegawai seperti itu tidak pernah muncul di Upload Resi Spesial.
+     */
+    private function urai_nama_pegawai($nama_pegawai)
+    {
+        $bagian = array_map('trim', explode('-', (string) $nama_pegawai));
+        $absen  = array_pop($bagian);
+        if (count($bagian) < 1 || !ctype_digit($absen) || (int) $absen <= 0) {
+            return null;
+        }
+        $nama = array_shift($bagian);
+
+        return [
+            'no_absen' => sprintf('%04d', (int) $absen),
+            'nama'     => $nama,
+            'role'     => $bagian ? implode(' - ', $bagian) : '-',
+        ];
+    }
+
+    /**
+     * SELECT ke tblresi_spesial_picker. Hasil kosong kalau tabelnya belum ada
+     * (Mode Arsip sebelum sinkron malam pertama). Sengaja tidak memakai
+     * table_exists(): daftar tabelnya di-cache CI sehingga tabel yang baru
+     * dibuat bootstrap di request yang sama dianggap belum ada.
+     */
+    private function baris_resi_spesial($sql)
+    {
+        $debug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        try {
+            // PHP 7.4 mengembalikan FALSE, PHP 8.1+ melempar mysqli_sql_exception.
+            $q = $this->db->query($sql);
+        } catch (Throwable $e) {
+            log_message('error', 'Daftar picker resi spesial tidak terbaca: ' . $e->getMessage());
+            $q = FALSE;
+        }
+        $this->db->db_debug = $debug;
+
+        return $q ? $q->result_array() : [];
+    }
+
+    /** id_pegawai tambahan yang aktif (menu TIM RESI -> Picker Resi Spesial). */
+    private function id_tambahan_resi_spesial()
+    {
+        $rows = $this->baris_resi_spesial('SELECT id_pegawai FROM tblresi_spesial_picker WHERE aktif = 1');
+
+        return array_flip(array_column($rows, 'id_pegawai'));
+    }
+
+    /**
      * Saran "Nama Picker" untuk menu Upload Resi Spesial: dari Master Picker
      * aktif (himpunan yang sama dengan dropdown Scan Resi Picker,
      * get_picker('AKTIF')) -- tapi disaring HANYA yang jabatannya "PICKER" di
      * nama ("NAMA - JABATAN - NOABSEN"). Master Picker ikut diisi pegawai
      * dari departemen lain (QC, INB, HVN, HO, dll, lihat SELECT manual 6 Okt
      * 2026) yang pernah dipakai sebagai cadangan picker -- saran di menu ini
-     * sengaja tidak menampilkan mereka, kecuali yang ada di $pengecualian. Format hasil sama dengan roster lost
+     * sengaja tidak menampilkan mereka, kecuali yang ditambahkan lewat menu
+     * Picker Resi Spesial (tblresi_spesial_picker). Format hasil sama dengan roster lost
      * scan (Scan_paket_ndd_new_fcd::roster_picker()) supaya pola ketik-no-
      * absen/nama-nya konsisten di seluruh aplikasi.
      */
     function roster_picker_aktif()
     {
-        $rows = $this->get_picker('AKTIF')->result_array();
+        $rows     = $this->get_picker('AKTIF')->result_array();
+        $tambahan = $this->id_tambahan_resi_spesial();
 
         $hasil = [];
         foreach ($rows as $r) {
-            $bagian = array_map('trim', explode('-', (string) $r['nama_pegawai']));
-            $absen  = array_pop($bagian);
-            if (count($bagian) < 1 || !ctype_digit($absen) || (int) $absen <= 0) {
+            $p = $this->urai_nama_pegawai($r['nama_pegawai']);
+            if ($p === null) {
                 continue;
             }
-            $nama = array_shift($bagian);
-            $role = $bagian ? implode(' - ', $bagian) : '-';
-
-            // Pengecualian: FADILLAH (QC), ENOS (QC), SAHRUL (RESI), REIHAN (PICK), dan
-            // MUSTAQIM (QC), JONATHAN (QC), ABU (HVN), dan INDRA (PURC) boleh dipilih di Upload Resi Spesial walau jabatannya bukan PICKER.
-            $pengecualian = ['FADILLAH' => 'QC', 'ENOS' => 'QC', 'SAHRUL' => 'RESI', 'REIHAN' => 'PICK', 'MUSTAQIM' => 'QC', 'JONATHAN' => 'QC', 'ABU' => 'HVN', 'INDRA' => 'PURC'];
-            $diizinkan = isset($pengecualian[strtoupper($nama)])
-                && strcasecmp($role, $pengecualian[strtoupper($nama)]) === 0;
-
-            if (strcasecmp($role, 'PICKER') !== 0 && !$diizinkan) {
+            if (strcasecmp($p['role'], 'PICKER') !== 0 && !isset($tambahan[$r['id_pegawai']])) {
                 continue;
             }
 
-            $hasil[] = [
-                'no_absen'     => sprintf('%04d', (int) $absen),
-                'nama'         => $nama,
-                'role'         => $role,
-                'id_pegawai'   => $r['id_pegawai'],
-            ];
+            $p['id_pegawai'] = $r['id_pegawai'];
+            $hasil[$r['id_pegawai']] = $p;
+        }
+
+        $hasil = array_values($hasil);
+        usort($hasil, function ($a, $b) {
+            return strcmp($a['no_absen'], $b['no_absen']);
+        });
+
+        return $hasil;
+    }
+
+    /**
+     * Semua pegawai aktif ber-no. absen beserta kelayakannya untuk ditambahkan:
+     * BISA, SUDAH (sudah di daftar tambahan), OTOMATIS (jabatan PICKER, muncul
+     * tanpa ditambahkan), BELUM_MASTER (belum aktif di Master Picker, jadi
+     * tidak akan muncul walau ditambahkan).
+     */
+    function kandidat_resi_spesial()
+    {
+        $tambahan = $this->id_tambahan_resi_spesial();
+        $master   = array_flip(array_column($this->get_picker('AKTIF')->result_array(), 'id_pegawai'));
+        $rows     = $this->db->query("SELECT kode_pegawai, nama_pegawai FROM tblpegawai WHERE status_aktif = 'AKTIF'")->result_array();
+
+        $hasil = [];
+        foreach ($rows as $r) {
+            $p = $this->urai_nama_pegawai($r['nama_pegawai']);
+            if ($p === null) {
+                continue;
+            }
+            $id = $r['kode_pegawai'];
+            if (!isset($master[$id])) {
+                $status = 'BELUM_MASTER';
+            } elseif (strcasecmp($p['role'], 'PICKER') === 0) {
+                $status = 'OTOMATIS';
+            } elseif (isset($tambahan[$id])) {
+                $status = 'SUDAH';
+            } else {
+                $status = 'BISA';
+            }
+            $p['id_pegawai'] = $id;
+            $p['status']     = $status;
+            $hasil[] = $p;
         }
 
         usort($hasil, function ($a, $b) {
@@ -267,6 +346,64 @@ class Picking_fcd extends CI_Model
         });
 
         return $hasil;
+    }
+
+    /** Daftar tambahan yang aktif, untuk tabel di menu Picker Resi Spesial. */
+    function daftar_resi_spesial()
+    {
+        $master = array_flip(array_column($this->get_picker('AKTIF')->result_array(), 'id_pegawai'));
+        $rows = $this->baris_resi_spesial("
+            SELECT s.id_pegawai, s.updated_at, u.username AS oleh, p.nama_pegawai
+            FROM tblresi_spesial_picker s
+            LEFT JOIN tblpegawai p ON p.kode_pegawai = s.id_pegawai
+            LEFT JOIN tbluser u ON u.id_user = s.updated_by
+            WHERE s.aktif = 1
+        ");
+
+        $hasil = [];
+        foreach ($rows as $r) {
+            $p = $this->urai_nama_pegawai($r['nama_pegawai'])
+                ?: ['no_absen' => '-', 'nama' => (string) $r['nama_pegawai'], 'role' => '-'];
+            $p['id_pegawai'] = $r['id_pegawai'];
+            $p['oleh']       = $r['oleh'] ?: 'bawaan';
+            $p['waktu']      = date('d/m/Y H:i', strtotime($r['updated_at']));
+            // Master Picker aktif sudah mensyaratkan pegawai aktif.
+            $p['tampil']     = $p['no_absen'] !== '-' && isset($master[$r['id_pegawai']]);
+            $hasil[] = $p;
+        }
+
+        usort($hasil, function ($a, $b) {
+            return strcmp($a['no_absen'], $b['no_absen']);
+        });
+
+        return $hasil;
+    }
+
+    /**
+     * Tambah (aktif = 1) atau keluarkan (aktif = 0) dari daftar tambahan.
+     * Baris tidak pernah dihapus, hanya ditandai.
+     */
+    function set_resi_spesial($id_pegawai, $aktif, $id_user)
+    {
+        $debug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+
+        $sekarang = date('Y-m-d H:i:s');
+        try {
+            $ok = $this->db->query(
+                'INSERT INTO tblresi_spesial_picker (id_pegawai, aktif, created_by, created_at, updated_by, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE aktif = VALUES(aktif), updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)',
+                [(int) $id_pegawai, $aktif ? 1 : 0, (int) $id_user, $sekarang, (int) $id_user, $sekarang]
+            );
+        } catch (Throwable $e) {
+            log_message('error', 'Gagal menyimpan picker resi spesial: ' . $e->getMessage());
+            $ok = FALSE;
+        }
+
+        $this->db->db_debug = $debug;
+
+        return (bool) $ok;
     }
 
     /**
