@@ -1007,6 +1007,8 @@
     .page-sidebar .x-navigation:not(.x-navigation-minimized) > li.xn-logo { height: 0; min-height: 0; overflow: hidden; margin: 0; padding: 0; }
     .page-sidebar .x-navigation:not(.x-navigation-minimized) > li.xn-profile .profile { display: flex; align-items: center; float: none; padding: 8px 12px; margin-bottom: 4px; border-bottom-right-radius: 12px; }
     .page-sidebar .x-navigation:not(.x-navigation-minimized) > li.xn-profile .profile-image { float: none; width: 40px !important; height: 40px !important; margin: 0 10px 0 0 !important; border-width: 2px !important; flex: 0 0 auto; }
+    /* Huruf pengganti foto mengikuti ukuran bingkai (tanpa ini 46px dan terpotong) */
+    .page-sidebar .x-navigation:not(.x-navigation-minimized) > li.xn-profile .profile-image .avatar-inisial { font-size: 18px !important; }
     .page-sidebar .x-navigation:not(.x-navigation-minimized) > li.xn-profile .profile-image img { border-width: 0; box-shadow: none; }
     .page-sidebar .x-navigation:not(.x-navigation-minimized) > li.xn-profile > a.profile-mini { display: none !important; }
     .page-sidebar .x-navigation:not(.x-navigation-minimized) > li.xn-profile .profile-data { float: none; width: auto; min-width: 0; text-align: left; }
@@ -1043,6 +1045,7 @@
         .page-sidebar .x-navigation li li.xn-openable::before { top: 1px; height: 35px; line-height: 35px; font-size: 14px; right: 14px; }
         .page-sidebar .xn-menu-cari input { font-size: 15px; padding: 7px 10px; }
         .page-sidebar .x-navigation:not(.x-navigation-minimized) > li.xn-profile .profile-image { width: 48px !important; height: 48px !important; }
+        .page-sidebar .x-navigation:not(.x-navigation-minimized) > li.xn-profile .profile-image .avatar-inisial { font-size: 22px !important; }
         .page-sidebar .x-navigation:not(.x-navigation-minimized) > li.xn-profile .profile-data-name { font-size: 16px; }
         .page-sidebar .x-navigation:not(.x-navigation-minimized) > li.xn-profile .profile-data-title { font-size: 12px; }
     }
@@ -1057,6 +1060,7 @@
         .page-sidebar .x-navigation li li.xn-openable::before { top: 1px; height: 42px; line-height: 42px; font-size: 16px; right: 18px; }
         .page-sidebar .xn-menu-cari input { font-size: 17px; padding: 9px 12px; }
         .page-sidebar .x-navigation:not(.x-navigation-minimized) > li.xn-profile .profile-image { width: 56px !important; height: 56px !important; }
+        .page-sidebar .x-navigation:not(.x-navigation-minimized) > li.xn-profile .profile-image .avatar-inisial { font-size: 26px !important; }
         .page-sidebar .x-navigation:not(.x-navigation-minimized) > li.xn-profile .profile-data-name { font-size: 19px; }
         .page-sidebar .x-navigation:not(.x-navigation-minimized) > li.xn-profile .profile-data-title { font-size: 14px; }
     }
