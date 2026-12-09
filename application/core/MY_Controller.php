@@ -3220,12 +3220,12 @@ class MY_Controller extends CI_Controller
     }
 
     /**
-     * Pilihan komputer GB-01 s/d GB-10 di dropdown "Select Computer" halaman login
+     * Pilihan komputer GB-01 s/d GB-25 di dropdown "Select Computer" halaman login
      * (daftar dibaca dari tblpk). Idempoten: hanya menambah yang belum ada.
      */
     protected function run_pk_gb_migration()
     {
-        for ($i = 1; $i <= 10; $i++) {
+        for ($i = 1; $i <= 25; $i++) {
             $nama = sprintf('GB-%02d', $i);
             $ada = $this->db->query('SELECT 1 FROM tblpk WHERE nama_pk = ? LIMIT 1', array($nama))->row();
             if (!$ada) {
