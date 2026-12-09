@@ -47,7 +47,7 @@ thead{display:table-header-group}tr{page-break-inside:avoid}
 .c{text-align:center}
 .fit{width:1%;white-space:nowrap;padding-left:9px;padding-right:9px}
 .real{min-width:17mm}
-.ttd{display:flex;justify-content:space-around;margin-top:16px;page-break-inside:avoid}
+.ttd{display:flex;justify-content:space-around;margin-top:16px;page-break-inside:avoid;break-before:avoid}
 .ttd > div{width:44%;text-align:center;font-size:10pt}
 .ttd .ttl{font-weight:bold;letter-spacing:.5px}
 .ttd .sp{height:20mm;border-bottom:1px solid #111;margin:4px 0}
@@ -56,6 +56,21 @@ thead{display:table-header-group}tr{page-break-inside:avoid}
 </style>
 </head>
 <body>
+<?php // Blok tanda tangan dipakai di setiap halaman blok (tiap blok bisa diserahkan terpisah).
+ob_start(); ?>
+<div class="ttd">
+    <div>
+        <div class="ttl">RETUR</div>
+        <div class="sp"></div>
+        <div class="nm"><?= $petugas !== '' ? html_escape($petugas) : '&nbsp;' ?></div>
+    </div>
+    <div>
+        <div class="ttl">RESTOK</div>
+        <div class="sp"></div>
+        <div class="nm">&nbsp;</div>
+    </div>
+</div>
+<?php $ttd = ob_get_clean(); ?>
 <?php if (empty($det)): ?>
 <div class="head">
     <h1><?= $judul ?><?php if (!empty($ulang)): ?> <span style="font-size:11pt;border:2px solid #111;padding:1px 6px;margin-left:6px;">CETAK ULANG</span><?php endif; ?></h1>
@@ -63,6 +78,7 @@ thead{display:table-header-group}tr{page-break-inside:avoid}
 </div>
 <div class="sub"><?= html_escape($sub) ?></div>
 <div class="kosong">Tidak ada barang yang perlu diserahterimakan pada filter ini.</div>
+<?= $ttd ?>
 <?php else: ?>
 <?php $gi = 0; foreach ($grup as $kunci => $baris): $gi++; ?>
 <div<?= $gi > 1 ? ' style="page-break-before:always"' : '' ?>>
@@ -73,6 +89,10 @@ thead{display:table-header-group}tr{page-break-inside:avoid}
 <div class="sub"><?= html_escape($sub) ?></div>
 <table>
     <thead>
+    <?php // Blok lebih dari 37 baris tidak muat satu lembar: nama blok ikut diulang di kepala tabel lembar lanjutan. ?>
+    <?php if ($per_blok && count($baris) > 37): ?>
+        <tr><th colspan="6"><?= $kunci === 'LAINNYA' ? 'LAINNYA' : 'BLOK ' . html_escape($kunci) ?></th></tr>
+    <?php endif; ?>
         <tr><th class="fit">No</th><th class="fit">No. Rak</th><th class="fit">SKU</th><th class="fit">Qty</th><th class="fit real">Qty Real</th><th>Ket</th></tr>
     </thead>
     <tbody>
@@ -88,21 +108,10 @@ thead{display:table-header-group}tr{page-break-inside:avoid}
     <?php endforeach; ?>
     </tbody>
 </table>
+<?= $ttd ?>
 </div>
 <?php endforeach; ?>
 <?php endif; ?>
-<div class="ttd">
-    <div>
-        <div class="ttl">RETUR</div>
-        <div class="sp"></div>
-        <div class="nm"><?= $petugas !== '' ? html_escape($petugas) : '&nbsp;' ?></div>
-    </div>
-    <div>
-        <div class="ttl">RESTOK</div>
-        <div class="sp"></div>
-        <div class="nm">&nbsp;</div>
-    </div>
-</div>
 <script>window.onload = function () { window.print(); };</script>
 </body>
 </html>
