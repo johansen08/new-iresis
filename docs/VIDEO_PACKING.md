@@ -224,8 +224,8 @@ permintaan unggah berjalan bersamaan dari satu PC:
 | Setelan | Nilai | Keterangan |
 |---|---|---|
 | Resolusi | 1920×1080 (1080p), dipaksa lewat constraint `min`+`ideal` | Jatuh ke mode terbaik webcam (ditandai oranye di panel) kalau webcam tidak sanggup 1080p |
-| Profil per PC | Peta `PROFIL_KOMPUTER` di `packer_video.js` (kunci = `nama_pk`, diteruskan `main.php` lewat `window.PACKER_VIDEO_KOMPUTER`) **kosong sejak 28 Okt 2026**: semua PC berwebcam memakai 1080p 18 fps 8 Mbps. Isi hanya untuk PC yang perlu setelan khusus | Uji penyimpanan 28 Okt 2026 (F19-04/11/13/16/05) selesai; hasil dibaca dari berkas (ffprobe), bukan dari fps yang diminta |
-| Frame rate | 18 fps untuk SEMUA PC (8 Des 2026; sebelumnya 20 fps sejak 28 Okt 2026, 24 fps `exact`, 27 Okt 30 fps `exact`, sebelum itu 24 fps `ideal`, sebelum 12 Okt 15 fps). Dikunci lewat `frameRate: {ideal, max}` | `max` membatasi walau kamera aslinya 30 fps. Panel menampilkan fps terukur dari frame yang benar-benar tiba |
+| Profil per PC | Peta `PROFIL_KOMPUTER` di `packer_video.js` (kunci = `nama_pk`, diteruskan `main.php` lewat `window.PACKER_VIDEO_KOMPUTER`) **kosong sejak 28 Okt 2026**: semua PC berwebcam memakai 1080p 16 fps 8 Mbps. Isi hanya untuk PC yang perlu setelan khusus | Uji penyimpanan 28 Okt 2026 (F19-04/11/13/16/05) selesai; hasil dibaca dari berkas (ffprobe), bukan dari fps yang diminta |
+| Frame rate | 16 fps untuk SEMUA PC (9 Des 2026; sebelumnya 18 fps sejak 8 Des 2026, 20 fps sejak 28 Okt 2026, 24 fps `exact`, 27 Okt 30 fps `exact`, sebelum itu 24 fps `ideal`, sebelum 12 Okt 15 fps). Dikunci lewat `frameRate: {ideal, max}` | `max` membatasi walau kamera aslinya 30 fps. Panel menampilkan fps terukur dari frame yang benar-benar tiba |
 | Codec | Dipilih per PC: yang punya encoder GPU dulu (VP9 → H.264 → VP8); tanpa GPU: H.264 → VP8 → VP9 | Lihat §4.1. Tercatat di `tblvideopacking.mime_type` (`video/webm;codecs=…`) |
 | Bitrate | VP9 8 Mbps / H.264 8 Mbps / VP8 8 Mbps untuk semua PC (sejak 28 Okt 2026; sebelumnya 16 / 20 / 20, sebelum 27 Okt 12,8 / 16 / 16, sebelum 12 Okt 8 / 10 / 10) | Terukur di 1080p 20 fps: ±0,5 MB/s (F19-04, ±16 fps) sampai ±0,65 MB/s (F19-11, ±20 fps), ±1,8–2,3 GB per jam rekam |
 | Ekor setelah scan kedua | Adaptif (sejak 27 Okt 2026; sebelumnya 3 detik tetap): minimal 5 detik **dan** 60 frame dari kamera, lalu 2 detik kuras encoder, maksimal 15 detik | `recorder.stop()` membuang frame yang masih antre di encoder; di PC ber-fps rendah 3 detik tetap tidak cukup untuk memunculkan scan kedua |
@@ -415,6 +415,7 @@ terbaca. Isi `video_packing_sisa_min_gb` dengan angka sangat besar (rekaman baru
 | 2 Okt 2026 | 1920×1080 (tetap) | Encoder GPU didahulukan (VP9/H.264/VP8), H.264 10,0 Mbps; ekor 3 detik | Ujung rekaman terpotong karena encoder CPU tidak sanggup 1080p VP9 (§4.1) |
 | 28 Okt 2026 | 1920×1080, 20 fps | VP9 / VP8 / H.264 8 Mbps untuk semua PC | Hasil uji penyimpanan: ±0,5–0,65 MB/s per video (±1,8–2,3 GB/jam); bitrate lama 16–20 Mbps ±2,5× lebih besar |
 | 8 Des 2026 | 1920×1080, 18 fps | Tetap 8 Mbps | Frame rate diturunkan atas permintaan user |
+| 9 Des 2026 | 1920×1080, 16 fps | Tetap 8 Mbps | Frame rate diturunkan atas permintaan user |
 
 Detail lengkap tiap rilis (termasuk estimasi kapasitas disk) ada di
 `docs/PANDUAN_PULL_PRODUKSI.md` bagian **B.6**, **E**, dan **N**.
