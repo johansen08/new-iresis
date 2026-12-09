@@ -31,6 +31,10 @@ resi per kali cetak (riwayat tidak ditimpa; layar memakai yang terakhir): `no_re
 yang dicentang di tab Sudah Buka (termasuk yang tidak punya barang KE_DISPLAY sehingga tidak muncul di kertas). Masuk `keluarga_resi` di `config/arsip.php`,
 jadi ikut arsip/purna bersama resinya.
 
+Kertas cetak dipisah **per blok** rak (halaman terpisah: BLOK A, BLOK B, BLOK C, BLOK D, LAINNYA; blok kosong tidak dicetak).
+Blok = huruf depan No. Rak yang diikuti angka / spasi / `-` (mis. `C5-1-3` = BLOK C). Selain itu — rak kosong, `CABUT`, `HVN`,
+`KR-..`, `GB-..`, dan format lama berawalan angka (`2A-B1-4`) — masuk LAINNYA.
+
 ## Catatan data lama
 
 - **Serah terima sebelum 20 Nov 2026**: alurnya belum ada dan cetak tidak pernah disimpan. Keputusan: **dikosongkan dan diberi

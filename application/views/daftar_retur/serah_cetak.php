@@ -5,23 +5,21 @@ $bulan = array('', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli
 $t = strtotime($tanggal);
 $tgl_indo = date('d', $t) . ' ' . $bulan[(int) date('n', $t)] . ' ' . date('Y', $t);
 
-// Per lantai (digit pertama No. Rak). Rak kosong / berawalan huruf = LAINNYA. Satu dokumen, tiap lantai mulai halaman baru.
-$per_lantai = !empty($per_lantai);
+// Per blok (huruf depan No. Rak: A/B/C/D, mis. "C5-1-3"). Huruf blok harus diikuti angka, spasi, '-', atau habis, supaya
+// penanda seperti "CABUT" tidak masuk BLOK C. Rak kosong / lainnya = LAINNYA. Satu dokumen, tiap blok mulai halaman baru.
+$per_blok = !empty($per_blok);
 $grup = array();
-if ($per_lantai) {
+if ($per_blok) {
     foreach ($det as $x) {
-        $k = (isset($x['rak'][0]) && ctype_digit($x['rak'][0])) ? $x['rak'][0] : 'LAINNYA';
+        $k = preg_match('/^\s*([A-D])(?![A-Z])/i', (string) $x['rak'], $m) ? strtoupper($m[1]) : 'LAINNYA';
         $grup[$k][] = $x;
     }
-    uksort($grup, function ($a, $b) {
-        if ($a === 'LAINNYA') return $b === 'LAINNYA' ? 0 : 1;
-        if ($b === 'LAINNYA') return -1;
-        return (int) $a - (int) $b;
-    });
+    // Urutan halaman tetap: A, B, C, D, LAINNYA. Blok tanpa barang tidak dicetak.
+    $grup = array_replace(array_intersect_key(array_flip(array('A', 'B', 'C', 'D', 'LAINNYA')), $grup), $grup);
 } else {
     $grup[''] = $det;
 }
-$judul = $per_lantai ? 'PENGEMBALIAN BARANG (RETUR KE RESTOK)' : 'PENGEMBALIAN BARANG (DARI RETUR KE RESTOK)';
+$judul = $per_blok ? 'PENGEMBALIAN BARANG (RETUR KE RESTOK)' : 'PENGEMBALIAN BARANG (DARI RETUR KE RESTOK)';
 
 // Tinggi baris & huruf menyesuaikan jumlah baris terbanyak per halaman supaya muat satu halaman
 $n = 1;
@@ -69,7 +67,7 @@ thead{display:table-header-group}tr{page-break-inside:avoid}
 <?php $gi = 0; foreach ($grup as $kunci => $baris): $gi++; ?>
 <div<?= $gi > 1 ? ' style="page-break-before:always"' : '' ?>>
 <div class="head">
-    <h1><?= $judul ?><?php if ($per_lantai): ?> <?= $kunci === 'LAINNYA' ? 'LAINNYA' : 'LANTAI ' . html_escape($kunci) ?><?php endif; ?><?php if (!empty($ulang)): ?> <span style="font-size:11pt;border:2px solid #111;padding:1px 6px;margin-left:6px;">CETAK ULANG</span><?php endif; ?></h1>
+    <h1><?= $judul ?><?php if ($per_blok): ?> <?= $kunci === 'LAINNYA' ? 'LAINNYA' : 'BLOK ' . html_escape($kunci) ?><?php endif; ?><?php if (!empty($ulang)): ?> <span style="font-size:11pt;border:2px solid #111;padding:1px 6px;margin-left:6px;">CETAK ULANG</span><?php endif; ?></h1>
     <b><?= html_escape($tgl_indo) ?></b>
 </div>
 <div class="sub"><?= html_escape($sub) ?></div>
