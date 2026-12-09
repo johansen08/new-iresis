@@ -32,6 +32,7 @@ yang dicentang di tab Sudah Buka (termasuk yang tidak punya barang KE_DISPLAY se
 jadi ikut arsip/purna bersama resinya.
 
 Kertas cetak dipisah **per blok** rak (halaman terpisah: BLOK A, BLOK B, BLOK C, BLOK D, LAINNYA; blok kosong tidak dicetak).
+Tiap halaman blok punya kolom tanda tangan RETUR / RESTOK sendiri.
 Blok = huruf depan No. Rak yang diikuti angka / spasi / `-` (mis. `C5-1-3` = BLOK C). Selain itu — rak kosong, `CABUT`, `HVN`,
 `KR-..`, `GB-..`, dan format lama berawalan angka (`2A-B1-4`) — masuk LAINNYA.
 
