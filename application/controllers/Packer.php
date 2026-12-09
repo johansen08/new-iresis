@@ -90,7 +90,61 @@ class Packer extends MY_Controller
         $this->load->model('receipt_fcd');
         $this->load->model('problemtype_fcd');
         $this->load->model('video_packing_fcd');
+
+        $this->pasang_catatan_waktu();
 	}
+
+    /**
+     * Catatan waktu respons endpoint packer webcam (Tahap 0 optimasi, docs/RANCANGAN_OPTIMASI_PACKER_WEBCAM.md).
+     * Mati secara bawaan; nyalakan dengan 'waktu_packer_aktif' => TRUE di secrets.php. Satu baris per
+     * request di application/logs/waktu_packer.log:
+     *   tanggal jam PC endpoint total_ms boot_ms mem_mb query=N http=KODE
+     * boot_ms = waktu dari request diterima sampai constructor selesai (bootstrap CI + model); selisihnya
+     * dengan total_ms = kerja endpoint itu sendiri. Gagal menulis log tidak boleh mengganggu apa pun.
+     */
+    /** Penanda fase di dalam satu request (hanya terisi bila catatan waktu aktif): [nama => ms sejak request]. */
+    private $fase_waktu = [];
+
+    private function tandai_fase($nama)
+    {
+        if (iresis_secret('waktu_packer_aktif', FALSE)) {
+            $this->fase_waktu[$nama] = round((microtime(TRUE) - (isset($_SERVER['REQUEST_TIME_FLOAT']) ? (float) $_SERVER['REQUEST_TIME_FLOAT'] : microtime(TRUE))) * 1000, 1);
+        }
+    }
+
+    private function pasang_catatan_waktu()
+    {
+        if (!iresis_secret('waktu_packer_aktif', FALSE)) {
+            return;
+        }
+
+        $metode = $this->router->method;
+        if (!in_array($metode, ['scan_packer_webcam', 'upload_video_packing', 'izin_unggah_video',
+            'get_scan_packer_data', 'save_packer_webcam', 'batal_scan', 'catat_kejadian_video'], TRUE)) {
+            return;
+        }
+
+        $awal = isset($_SERVER['REQUEST_TIME_FLOAT']) ? (float) $_SERVER['REQUEST_TIME_FLOAT'] : microtime(TRUE);
+        $boot = (microtime(TRUE) - $awal) * 1000;
+        $pc   = isset($this->data['nama_pk']) ? $this->data['nama_pk'] : '-';
+        $ci   = $this;
+
+        register_shutdown_function(function () use ($awal, $boot, $pc, $metode, $ci) {
+            $q = (isset($ci->db) && isset($ci->db->query_count)) ? (int) $ci->db->query_count : 0;
+            @file_put_contents(
+                APPPATH . 'logs/waktu_packer.log',
+                date('Y-m-d H:i:s') . ' ' . $pc . ' ' . $metode
+                    . ' total_ms=' . round((microtime(TRUE) - $awal) * 1000, 1)
+                    . ' boot_ms=' . round($boot, 1)
+                    . ' mem_mb=' . round(memory_get_peak_usage(TRUE) / 1048576, 1)
+                    . ' query=' . $q
+                    . ' http=' . http_response_code()
+                    . ($ci->fase_waktu ? ' fase=' . implode(',', array_map(function ($k, $v) { return $k . ':' . $v; }, array_keys($ci->fase_waktu), $ci->fase_waktu)) : '')
+                    . PHP_EOL,
+                FILE_APPEND | LOCK_EX
+            );
+        });
+    }
 
     public function scan_packer_nonsubmit()
     {
@@ -1088,7 +1142,9 @@ class Packer extends MY_Controller
             $this->make_ajax_response(500, 'Server masih menyimpan potongan sebelumnya, coba lagi.');
         }
 
+        $this->tandai_fase('kunci');
         $sesi = $this->video_packing_fcd->get_by_kode_sesi($kode_sesi);
+        $this->tandai_fase('sesi');
 
         // Nisan dari batalkan_video_packing(): potongan yang masih di jalan saat
         // pembatalan tidak boleh menghidupkan lagi berkas yang sudah dihapus.
@@ -1206,6 +1262,7 @@ class Packer extends MY_Controller
             $path, $kode_sesi, $seq, $_FILES['chunk']['tmp_name'], $terakhir, $durasi, (bool) $sesi
         );
         $tulis_ok = ($hasil['hasil'] !== 'gagal');
+        $this->tandai_fase('tulis');
 
         if ($hasil['hasil'] === 'duplikat' || $hasil['hasil'] === 'ditunda') {
             $this->tulis_log_kejadian($noresi, $durasi, $hasil['hasil'] === 'duplikat' ? 'potongan_duplikat' : 'potongan_tertunda',
@@ -1222,6 +1279,7 @@ class Packer extends MY_Controller
             });
         }
 
+        $this->tandai_fase('slot');
         if (!$tulis_ok) {
             $this->make_ajax_response(500, 'Gagal menulis berkas video ke server.');
         }
@@ -1286,12 +1344,14 @@ class Packer extends MY_Controller
             $this->video_packing_fcd->update_sesi($kode_sesi, $update);
         }
 
+        $this->tandai_fase('db');
         // Sesi lengkap: status urutan dan sisa spool tidak diperlukan lagi.
         if ($selesai) {
             $this->video_packing_fcd->hapus_spool($kode_sesi);
         }
 
         $this->video_packing_fcd->lepas_kunci_sesi($kode_sesi);
+        $this->tandai_fase('akhir');
 
         $this->make_ajax_response(201, SUCCESS_SAVE_DATA, [
             'kode_sesi' => $kode_sesi,
