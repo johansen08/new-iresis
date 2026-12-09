@@ -1221,7 +1221,8 @@ class Retur_fcd extends CI_Model
                 ELSE CONCAT(IFNULL(s.nama_bundle, \'\'), \' \', IFNULL(s.variasi, \'\')) 
             END) as nama_sku,
             s.link_foto,
-            s.foto_lokal
+            s.foto_lokal,
+            s.bundle
         ');
         $this->db->from('tblprintresi pr');
         $this->db->join('tbldetailprintresi dr', 'dr.id_resi = pr.id_printresi', 'left');
@@ -1245,6 +1246,41 @@ class Retur_fcd extends CI_Model
         $query = $this->db->get();
 
         return $query->result();
+    }
+
+    /**
+     * Isi satu SKU bundling beserta no rak tiap komponennya, untuk tabel Buka Retur (SKU bundling tidak punya rak
+     * sendiri). Komposisi dari Jubelio (Jubelio_stok::komponen, di-cache 6 jam), rak dari tblsku. Baca-saja.
+     *
+     * @return array|null daftar {sku, qty (per 1 bundle), no_rak}; null bila isi bundle tidak bisa dibaca
+     */
+    function rak_komponen_bundle($sku)
+    {
+        try {
+            $this->load->library('jubelio_stok');
+            $isi = $this->jubelio_stok->komponen($sku);
+        } catch (Exception $e) {
+            log_message('error', 'Buka Retur: isi bundle ' . $sku . ' gagal dibaca: ' . $e->getMessage());
+            return null;
+        }
+        if (empty($isi)) {
+            return null;
+        }
+
+        $rak = [];
+        foreach ($this->db->select('id_sku, no_rak')->where_in('id_sku', array_column($isi, 'sku'))->get('tblsku')->result() as $r) {
+            $rak[strtoupper(trim($r->id_sku))] = trim((string) $r->no_rak);
+        }
+
+        $out = [];
+        foreach ($isi as $k) {
+            $out[] = [
+                'sku'    => $k['sku'],
+                'qty'    => (int) $k['qty'],
+                'no_rak' => $rak[strtoupper($k['sku'])] ?? '',
+            ];
+        }
+        return $out;
     }
 
     // ==================== DASHBOARD TIM RETUR ====================
