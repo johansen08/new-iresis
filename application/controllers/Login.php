@@ -15,9 +15,47 @@ class Login extends CI_Controller
         }
     }
 
+    /**
+     * Pilihan "Select Computer" di halaman login: tanpa F19-/F16-, urut GB, HO, RESI, ADM, SRV
+     * (lainnya di akhir). Baris tblpk tidak dihapus karena riwayat data masih memakai namanya.
+     */
+    private function urutkan_pk(array $daftar)
+    {
+        $urutan = array('GB-', 'HO-', 'RESI-', 'ADM-', 'SRV-');
+        $hasil = array();
+        foreach ($daftar as $pk) {
+            $nama = (string) $pk['nama_pk'];
+            if (strpos($nama, 'F19-') === 0 || strpos($nama, 'F16-') === 0) {
+                continue;
+            }
+            $rank = count($urutan);
+            foreach ($urutan as $i => $awalan) {
+                if (strpos($nama, $awalan) === 0) {
+                    $rank = $i;
+                    break;
+                }
+            }
+            $hasil[] = array($rank, $nama, $pk);
+        }
+        usort($hasil, function ($a, $b) {
+            return $a[0] <=> $b[0] ?: strnatcasecmp($a[1], $b[1]);
+        });
+        return array_map(function ($x) {
+            return $x[2];
+        }, $hasil);
+    }
+
     public function index()
     {
         $this->load->model('kpi_fcd');
+
+        // GB-01..GB-25 harus sudah ada di tblpk sebelum login pertama (idempoten, sama dengan MY_Controller).
+        for ($i = 1; $i <= 25; $i++) {
+            $nama = sprintf('GB-%02d', $i);
+            if (!$this->db->query('SELECT 1 FROM tblpk WHERE nama_pk = ? LIMIT 1', array($nama))->row()) {
+                $this->db->insert('tblpk', array('nama_pk' => $nama));
+            }
+        }
 
         // Hanya ambil data status performa untuk PACKER saja
         $list_status_performa_raw = $this->kpi_fcd->get_status_performa_by_kategori('PACKER')->result_array();
@@ -38,7 +76,7 @@ class Login extends CI_Controller
         $data = array(
             'message' => $message,
             'machine_name' => $this->input->get('machine_name'),
-            'list_pk' => $this->login_fcd->get_pk()->result_array(),
+            'list_pk' => $this->urutkan_pk($this->login_fcd->get_pk()->result_array()),
             'list_status_performa' => $grouped_status_performa
         );
 
