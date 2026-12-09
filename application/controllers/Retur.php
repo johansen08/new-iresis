@@ -618,7 +618,11 @@ class Retur extends MY_Controller
                 $id        = $row->id_printresi ?? '';
                 $nr        = $row->noresi ?? $noresi;
 
+                $is_bundle = strtoupper(trim((string) ($row->bundle ?? ''))) === 'TRUE';
+
                 $result[] = array(
+                    'is_bundle'    => $is_bundle,
+                    'komponen'     => $is_bundle ? $this->retur_fcd->rak_komponen_bundle($sku) : null,
                     'nomor'        => ($i + 1) . '.',
                     'id_printresi' => $id,
                     'noresi'       => $nr,

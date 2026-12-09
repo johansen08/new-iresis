@@ -483,6 +483,22 @@ $(document).ready(function() {
         }
     });
 
+    // ==================== NO. RAK (termasuk isi SKU bundling) ====================
+    // SKU bundling tidak punya rak sendiri: tampilkan rak tiap SKU isinya.
+    function htmlNoRak(item) {
+        var aman = function(t) { return $('<div>').text(t).html(); };
+        if (!item.is_bundle) {
+            return aman(item.no_rak || '-');
+        }
+        if (!item.komponen) {
+            return '<span class="text-danger">Bundling: isi belum bisa dibaca dari Jubelio, scan ulang</span>';
+        }
+        return $.map(item.komponen, function(k) {
+            return '<div style="white-space: nowrap;">' + aman(k.sku) + ' &times;' + k.qty +
+                ' : <strong>' + aman(k.no_rak || '-') + '</strong></div>';
+        }).join('');
+    }
+
     // ==================== BUKA RETUR AJAX MECHANISM ====================
     $("#form-scan-buka-retur").on('submit', function(e) {
         e.preventDefault();
@@ -523,7 +539,6 @@ $(document).ready(function() {
                                 ' data-nama="' + (item.nama_barang || '') + '"' +
                                 ' data-foto="' + (item.link_foto || '') + '"' +
                                 ' data-foto-lokal="' + (item.foto_lokal || '') + '"' +
-                                ' data-norak="' + (item.no_rak || '') + '"' +
                                 ' >Proses Buka Retur</button>';
                         }
 
@@ -538,7 +553,7 @@ $(document).ready(function() {
                             '<td class="text-center">' + item.html_foto + '</td>' +
                             '<td class="text-center">' + item.nama_barang + '</td>' +
                             '<td class="text-center">' + (item.sku || '-') + '</td>' +
-                            '<td class="text-center">' + (item.no_rak || '-') + '</td>' +
+                            '<td class="text-center kolom-rak">' + htmlNoRak(item) + '</td>' +
                             '<td class="text-center">' + (item.jumlah || 0) + '</td>' +
                             '<td class="text-center">' + btnAction + '</td>' +
                             '</tr>';
@@ -629,13 +644,12 @@ $(document).ready(function() {
         var qty = currentBukaReturBtn.data("qty");
         var nama = currentBukaReturBtn.data("nama");
         var foto = currentBukaReturBtn.data("foto");
-        var norak = currentBukaReturBtn.data("norak");
 
         $('#modal_id_printresi').val(idPrintResi);
         $('#modal_noresi').val(noresi);
         $('#modal_sku').val(sku);
         $('#modal_sku_text').text(sku || '-');
-        $('#modal_norak_text').text(norak || '-');
+        $('#modal_norak_text').html(currentBukaReturBtn.closest('tr').find('td.kolom-rak').html());
         $('#modal_nama_barang').text(nama || '-');
         
         if (foto && foto !== '') {
