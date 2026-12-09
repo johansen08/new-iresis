@@ -409,7 +409,7 @@ class Daftar_retur extends MY_Controller
         $this->load->view('daftar_retur/serah_cetak', array(
             'det' => $this->stok_retur_buka_fcd->baris_serah_terima($stok['rows']),
             'ulang' => $ulang,
-            'per_lantai' => true,
+            'per_blok' => true,
             'sub' => ($ulang ? 'CETAK ULANG · ' : '') . 'HANYA RETUR EKSPEDISI · ' . count($resi) . ' resi dicentang · ' . $masuk . ' resi ikut serah terima'
                 . (count($resi) > $masuk ? ' (' . (count($resi) - $masuk) . ' dilewati: tanpa barang KE_DISPLAY / sudah di-ACC accounting / hanya berisi barang komplain)' : '')
                 . ' · ' . count($stok['rows']) . ' SKU',
