@@ -219,6 +219,23 @@ permintaan unggah berjalan bersamaan dari satu PC:
   potongan menggantung di tengah aliran paralel pulih.
 - **Berlaku di PC packer setelah halaman dimuat ulang** (F5 atau login ulang).
 
+### 3.6 Unggah ringan, izin adaptif, update baris berkala (Tahap 1 optimasi, Des 2026)
+
+Rancangan dan angka: `docs/RANCANGAN_OPTIMASI_PACKER_WEBCAM.md`, `docs/OPTIMASI_PACKER_WEBCAM_TAHAP1.md`.
+
+- **Controller `Video_unggah`** (`application/controllers/Video_unggah.php`) melayani `packer/upload-video-packing`,
+  `packer/izin-unggah-video`, `packer/catat-kejadian-video` (routes.php; alamat lama tidak berubah). Turunan
+  `CI_Controller`, bukan `MY_Controller`: tanpa bootstrap migrasi, menu, mode arsip, dan lima model. Session
+  dilepas segera. `batalkan-video-packing` tetap di `Packer`.
+- **Update baris `tblvideopacking` tidak lagi tiap potongan**: hanya potongan pertama (INSERT), tiap
+  `POTONGAN_PER_UPDATE_DB` (10) potongan, dan potongan penutup. Progres per potongan ada di `_spool/<kode>/status.json`.
+  Akibatnya `ukuran_byte`/`durasi_detik` baris `MEREKAM` bisa tertinggal sampai 10 potongan (±20 dtk); cron finalisasi
+  menulis ulang keduanya dari ffprobe untuk `SELESAI`/`TERPUTUS`.
+- **Izin unggah adaptif** (`PAKAI_IZIN_ADAPTIF` di `packer_video.js`): izin hanya diminta setelah satu unggahan > 3 dtk
+  atau ada percobaan ulang, dimatikan lagi setelah 10 unggahan cepat beruntun. Dicatat di `kejadian_video.log` sebagai
+  `izin_aktif` / `izin_dimatikan`. Isi `false` untuk selalu minta izin seperti dulu.
+- **Catatan waktu** (`waktu_packer_aktif` di secrets.php, mati bawaan): `application/helpers/waktu_packer_helper.php`.
+
 ## 4. Spesifikasi teknis rekaman
 
 | Setelan | Nilai | Keterangan |
@@ -426,7 +443,8 @@ Detail lengkap tiap rilis (termasuk estimasi kapasitas disk) ada di
 |---|---|
 | Perekam sisi browser (kamera, `MediaRecorder`, unggah bertahap) | [assets/js/packer_video.js](../assets/js/packer_video.js) |
 | View menu packer | [application/views/packer/scan_packer_webcam.php](../application/views/packer/scan_packer_webcam.php) |
-| Controller packer (double-scan, upload, batal, batas durasi) | [application/controllers/Packer.php](../application/controllers/Packer.php) |
+| Controller packer (double-scan, batal, batas durasi) | [application/controllers/Packer.php](../application/controllers/Packer.php) |
+| Unggah potongan, izin, catat kejadian (ringan) | [application/controllers/Video_unggah.php](../application/controllers/Video_unggah.php) |
 | Model metadata rekaman | [application/models/Video_packing_fcd.php](../application/models/Video_packing_fcd.php) |
 | Pembungkus ffmpeg (remux + konversi MP4) | [application/libraries/Video_ffmpeg.php](../application/libraries/Video_ffmpeg.php) |
 | Controller CS (cari, putar, minta MP4, unduh) | [application/controllers/Cs.php](../application/controllers/Cs.php) |

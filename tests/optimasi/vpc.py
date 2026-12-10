@@ -25,8 +25,8 @@ ap.add_argument('--keluar', default='C:/uji-video/log/vpc_%d.csv' % int(time.tim
 ap.add_argument('--folder-hasil', default='C:/uji-video/ssd/')
 ap.add_argument('--tanpa-izin', action='store_true')
 a = ap.parse_args()
-if ':8090' not in a.url:
-    sys.exit('Hanya server uji :8090')
+if ':809' not in a.url:
+    sys.exit('Hanya server uji :809x')
 
 klip = open(a.klip, 'rb').read()
 ukuran = len(klip) // a.potongan

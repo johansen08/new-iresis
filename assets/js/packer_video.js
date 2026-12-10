@@ -177,6 +177,15 @@
     // yang sama dikirim ulang dari awal.
     var JEDA_PANTAU_UNGGAH_MS = 5000;
     var BATAS_MACET_MS        = 90000;
+    // Izin giliran unggah (izin-unggah-video) adaptif, Tahap 1c: sebelumnya SETIAP potongan membuka
+    // satu request izin dulu (di produksi unggah_slot_maks = 20, jadi hampir selalu langsung diberi) --
+    // hampir separuh seluruh request video. Sekarang izin hanya diminta setelah server terasa lambat
+    // (satu unggahan > BATAS_LAMBAT_IZIN_MS atau ada percobaan ulang) dan dimatikan lagi setelah
+    // CEPAT_UNTUK_LEPAS_IZIN unggahan cepat beruntun. Isi PAKAI_IZIN_ADAPTIF = false untuk selalu
+    // minta izin seperti dulu.
+    var PAKAI_IZIN_ADAPTIF       = true;
+    var BATAS_LAMBAT_IZIN_MS     = 3000;
+    var CEPAT_UNTUK_LEPAS_IZIN   = 10;
     var MAKS_ANTRIAN     = 60;      // potongan menunggu (~2 menit video, ~30-40 MB)
     // Banyak permintaan unggah yang boleh berjalan bersamaan dari satu PC. Satu
     // koneksi TCP di jalur yang jauh/berloss (mis. 100.x lewat internet antar-ISP)
@@ -250,6 +259,8 @@
     var penutup = {};
     var statUnggah = { n: 0, ms: 0, maks: 0, ulang: 0 };   // ringkasan per rekaman
     var antreanMaks = 0;
+    var perluIzin = !PAKAI_IZIN_ADAPTIF;   // true = minta izin giliran sebelum tiap unggahan utama
+    var cepatBeruntun = 0;
     var sudahLaporUlang = {}; // kode_sesi yang percobaan ulang pertamanya sudah dicatat
 
     /**
@@ -927,6 +938,26 @@
         }
     }
 
+    /** Perbarui mode izin dari hasil satu unggahan (ms, atau lambat=true bila gagal/ulang). */
+    function catatKecepatanUnggah(ms, lambat) {
+        if (!PAKAI_IZIN_ADAPTIF) return;
+
+        if (lambat || ms > BATAS_LAMBAT_IZIN_MS) {
+            cepatBeruntun = 0;
+            if (!perluIzin) {
+                perluIzin = true;
+                laporKejadian('izin_aktif', 'unggah ' + (lambat ? 'bermasalah' : Math.round(ms) + 'ms'));
+            }
+            return;
+        }
+
+        if (perluIzin && ++cepatBeruntun >= CEPAT_UNTUK_LEPAS_IZIN) {
+            perluIzin = false;
+            cepatBeruntun = 0;
+            laporKejadian('izin_dimatikan', 'unggah cepat beruntun');
+        }
+    }
+
     /**
      * Kirim satu potongan, dengan percobaan ulang untuk gangguan sesaat
      * (jaringan putus, server sibuk). Penolakan 4xx tidak diulang karena itu
@@ -935,8 +966,9 @@
     function kirimPotongan(item, percobaan, g) {
         if (!aktif[g]) return;
 
-        // Aliran tambahan (unggah paralel) langsung kirim tanpa izin giliran.
-        if (!aktif[g].utama) {
+        // Aliran tambahan (unggah paralel) dan mode izin mati (lihat PAKAI_IZIN_ADAPTIF) langsung
+        // kirim tanpa izin giliran.
+        if (!aktif[g].utama || !perluIzin) {
             kirimPotonganLangsung(item, percobaan, '', g);
             return;
         }
@@ -1026,6 +1058,7 @@
             if (!aktif[g]) return;
 
             statUnggah.ulang++;
+            catatKecepatanUnggah(0, true);
 
             // Percobaan ulang pertama tiap rekaman dicatat ke server (alasannya,
             // termasuk "waktu habis"); mencatat semuanya terlalu ramai di jalur
@@ -1078,6 +1111,7 @@
                 statUnggah.n++;
                 statUnggah.ms += ms;
                 if (ms > statUnggah.maks) statUnggah.maks = ms;
+                catatKecepatanUnggah(ms, false);
 
                 // Baru di sinilah videonya benar-benar aman di server: server
                 // menjawab semua potongan sampai penutup sudah tersambung. Scan
