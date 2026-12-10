@@ -618,11 +618,17 @@ class Retur extends MY_Controller
                 $id        = $row->id_printresi ?? '';
                 $nr        = $row->noresi ?? $noresi;
 
-                $is_bundle = strtoupper(trim((string) ($row->bundle ?? ''))) === 'TRUE';
+                // Penanda bundling di tblsku ada dua ejaan ('True' dan 'Ya'). SKU yang tidak punya rak sendiri tapi
+                // penandanya kosong/salah tetap dicek ke Jubelio: kalau ternyata punya isi bundle, tampilkan isinya.
+                $flag_bundle = in_array(strtoupper(trim((string) ($row->bundle ?? ''))), array('TRUE', 'YA'), true);
+                $rak_sendiri = trim((string) ($row->no_rak ?? ''));
+                $tanpa_rak   = ($rak_sendiri === '' || $rak_sendiri === '-');
+                $komponen    = ($flag_bundle || $tanpa_rak) ? $this->retur_fcd->rak_komponen_bundle($sku) : null;
+                $is_bundle   = $flag_bundle || !empty($komponen);
 
                 $result[] = array(
                     'is_bundle'    => $is_bundle,
-                    'komponen'     => $is_bundle ? $this->retur_fcd->rak_komponen_bundle($sku) : null,
+                    'komponen'     => $komponen,
                     'nomor'        => ($i + 1) . '.',
                     'id_printresi' => $id,
                     'noresi'       => $nr,
