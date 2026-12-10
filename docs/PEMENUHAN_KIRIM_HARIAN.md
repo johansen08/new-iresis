@@ -230,8 +230,10 @@ id="pkh-sec-pack">` disembunyikan (`renderPacking()` keluar lebih awal bila
 
 Model ambang yang diminta user:
 
-- **Harus dikerjakan** = total paket belum dipacking (`belum(W, 2)`): Spesial +
-  Satuan + Kombinasi digabung, tidak ada lagi pemisahan/centang opsional.
+- **Harus dikerjakan** = paket belum dipacking (Satuan + Kombinasi + tanpa
+  rincian) **ditambah Spesial yang belum HO** (sejak 10 Des 2026): Spesial
+  otomatis ter-pack saat dipick, sisa kerjanya tinggal scan HO. Spesial belum
+  packer tidak dihitung dobel (Spesial dihitung sekali lewat belum HO).
 - **Beban per packer** = ⌈Harus dikerjakan ÷ jumlah packer⌉.
 - **Jumlah packer (bawaan)**: dipasang sekali saat data pertama dimuat dari
   jumlah akun packer **unik** yang terdeteksi scan packing (bukan sinkron
