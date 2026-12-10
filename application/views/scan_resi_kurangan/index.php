@@ -36,6 +36,12 @@ if (!empty($akses_ditolak)): ?>
   .rk-search input { width: 100%; height: 36px; padding: 0 12px 0 32px; border: 1px solid var(--line); border-radius: 8px; font-size: 13.5px; box-sizing: border-box; }
   .rk-search input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
 
+  .rk-periode { display: inline-flex; align-items: center; gap: 8px; height: 36px; margin: 0; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; }
+  .rk-periode:hover { border-color: var(--primary); }
+  .rk-periode input { width: 190px; border: 0; background: transparent; font-size: 13.5px; font-weight: 600; color: var(--txt); cursor: pointer; padding: 0; }
+  .rk-periode input:focus { outline: none; }
+  .rk-periode .fa-calendar { color: #94a3b8; }
+  .rk-periode a { color: #94a3b8; } .rk-periode a:hover { color: #dc2626; }
   .rk-wrap { border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; background: #fff; }
   table.rk-table { width: 100% !important; margin: 0 !important; border-collapse: separate; border-spacing: 0; }
   .rk-table > thead > tr > th { padding: 10px 14px; background: var(--slate); border-bottom: 1px solid var(--line); border-top: 0; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
@@ -91,7 +97,8 @@ if (!empty($akses_ditolak)): ?>
         <span class="rk-chip">Hari ini <b id="rk-n-hari">&ndash;</b></span>
         <span class="rk-chip">Total <b id="rk-n-total">&ndash;</b></span>
       </div>
-      <button type="button" class="rk-btn rk-btn-s" id="rk-export" title="Unduh daftar (sesuai pencarian yang aktif) sebagai Excel"><i class="fa fa-file-excel-o"></i> Export Excel</button>
+      <button type="button" class="rk-btn rk-btn-s" id="rk-export" title="Unduh daftar (sesuai periode & pencarian yang aktif) sebagai Excel"><i class="fa fa-file-excel-o"></i> Export Excel</button>
+      <label class="rk-periode" title="Filter tanggal scan"><i class="fa fa-calendar"></i><input type="text" id="rk-periode" readonly placeholder="Semua tanggal"><a href="javascript:void(0)" id="rk-periode-reset" title="Hapus filter tanggal" style="display:none"><i class="fa fa-times"></i></a></label>
       <div class="rk-search"><i class="fa fa-search"></i><input type="text" id="rk-cari" placeholder="Cari resi atau nama scanner…" autocomplete="off"></div>
     </div>
     <div class="rk-card-b">
@@ -156,7 +163,7 @@ if (!empty($akses_ditolak)): ?>
     var tabel = $('#rk-table').DataTable({
         processing: true,
         serverSide: true,
-        ajax: {url: URL_DATA, type: 'POST', dataSrc: function (j) {
+        ajax: {url: URL_DATA, type: 'POST', data: function (d) { d.periode = $('#rk-periode').val(); }, dataSrc: function (j) {
             if (j && typeof j.hari_ini !== 'undefined') {
                 $('#rk-n-hari').text(angka(j.hari_ini));
                 $('#rk-n-total').text(angka(j.recordsTotal));
@@ -261,10 +268,40 @@ if (!empty($akses_ditolak)): ?>
     });
 
     // ---------------------------------------------------------------- edit
+    // Filter tanggal (tanpa jam). Kosong = semua tanggal; terisi hanya setelah user memilih periode.
+    function setPeriode(awal, akhir) {
+        $('#rk-periode').val(awal ? awal.format('YYYY-MM-DD') + ' - ' + akhir.format('YYYY-MM-DD') : '');
+        $('#rk-periode-reset').toggle(!!awal);
+        tabel.ajax.reload();
+    }
+    $('#rk-periode').daterangepicker({
+        locale: {format: 'YYYY-MM-DD', applyLabel: 'Terapkan', cancelLabel: 'Batal', customRangeLabel: 'Pilih Tanggal'},
+        autoUpdateInput: false,
+        opens: 'left',
+        showDropdowns: true,
+        startDate: moment().startOf('day'),
+        endDate: moment().endOf('day'),
+        maxDate: moment().endOf('day'),
+        ranges: {
+            'Semua Tanggal': [moment('2000-01-01'), moment()],
+            'Hari Ini': [moment(), moment()],
+            'Kemarin': [moment().subtract(1, 'days'), moment().subtract(1, 'days')],
+            '7 Hari Terakhir': [moment().subtract(6, 'days'), moment()],
+            '30 Hari Terakhir': [moment().subtract(29, 'days'), moment()],
+            'Bulan Ini': [moment().startOf('month'), moment().endOf('month')],
+            'Bulan Lalu': [moment().subtract(1, 'month').startOf('month'), moment().subtract(1, 'month').endOf('month')]
+        }
+    });
+    $('#rk-periode').on('apply.daterangepicker', function (ev, picker) {
+        if (picker.chosenLabel === 'Semua Tanggal') { setPeriode(null); } else { setPeriode(picker.startDate, picker.endDate); }
+    });
+    $('#rk-periode-reset').on('click', function (e) { e.stopPropagation(); e.preventDefault(); setPeriode(null); fokus(); });
+
     // Export: form tersembunyi ke iframe, halaman SPA tidak ikut berpindah. Class "nojs" supaya tidak dibajak plugins.js.
     $('#rk-export').on('click', function () {
         var $f = $('<form method="post" class="nojs" action="' + URL_EXPORT + '" target="rk-unduh" style="display:none"></form>');
         $f.append($('<input type="hidden" name="search_text">').val($('#rk-cari').val()));
+        $f.append($('<input type="hidden" name="periode">').val($('#rk-periode').val()));
         if (!$('#rk-unduh').length) { $('body').append('<iframe name="rk-unduh" id="rk-unduh" style="display:none"></iframe>'); }
         $f.appendTo('body').submit();
         setTimeout(function () { $f.remove(); }, 1000);
