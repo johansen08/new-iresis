@@ -167,7 +167,7 @@
     // Batas waktu SATU permintaan, termasuk membaca jawabannya. Tanpa ini, satu
     // permintaan yang menggantung (jalur jaringan macet, koneksi setengah mati,
     // tanpa error dan tanpa jawaban) menahan antrean unggah selamanya: tidak ada
-    // potongan terkirim, antrean menumpuk sampai MAKS_ANTRIAN, dan SETIAP rekaman
+    // potongan terkirim, antrean menumpuk sampai batas byte (MAKS_BYTE_*), dan SETIAP rekaman
     // berikutnya langsung terpotong sampai halaman dimuat ulang (F5). Aman
     // mengulang karena server menolak potongan duplikat (hasil=duplikat).
     var TIMEOUT_IZIN_MS   = 8000;
@@ -186,7 +186,25 @@
     var PAKAI_IZIN_ADAPTIF       = true;
     var BATAS_LAMBAT_IZIN_MS     = 3000;
     var CEPAT_UNTUK_LEPAS_IZIN   = 10;
-    var MAKS_ANTRIAN     = 60;      // potongan menunggu (~2 menit video, ~30-40 MB)
+    // Penyangga disk (Tahap 2a/2b, docs/OPTIMASI_PACKER_WEBCAM_TAHAP2.md): setiap potongan ditulis ke
+    // IndexedDB SEBELUM dikirim dan dihapus setelah server mengakuinya. Potongan yang gagal terkirim
+    // ditahan dan dicoba lagi (bukan dibuang), dan sisa penyangga dikirim ulang saat halaman dibuka lagi
+    // (tab mati, listrik padam) -- server menyambung menurut seq dan menolak duplikat. Antrean dibatasi
+    // BYTE, bukan jumlah potongan: selama disk lokal muat, server lambat tidak menghentikan rekaman.
+    // Isi PENYANGGA_DISK = false untuk kembali ke antrean memori saja (batas MAKS_BYTE_MEMORI).
+    var PENYANGGA_DISK         = true;
+    var NAMA_DB_PENYANGGA      = 'iresis_packer_video';
+    var NAMA_STORE_PENYANGGA   = 'potongan';
+    var MAKS_BYTE_MEMORI       = 80 * 1048576;     // setara batas lama 60 potongan
+    var MAKS_BYTE_DISK_BAWAAN  = 1536 * 1048576;   // ±25 menit rekaman 8 Mbps; dikecilkan menurut kuota
+    var MAKS_UMUR_PENYANGGA_MS = 6 * 3600 * 1000;  // sisa lebih tua dibuang (sama dengan spool server)
+    var MAKS_UMUR_TAHAN_MS     = 100 * 60 * 1000;  // sesi di server hangus ±105 menit
+    var JEDA_TAHAN_MS          = [10000, 20000, 40000, 60000];
+    var UMUR_PULIH_MIN_MS      = 5000;             // potongan yang baru ditulis (mungkin milik tab lain yang hidup) dilewati
+    var JEDA_PULIH_ULANG_MS    = 45000;            // sekali lagi setelah halaman dimuat, menjemput yang tadi dilewati
+    // Unggah paralel adaptif (AIMD): mulai 1 aliran, naik 1 tiap 2 sukses beruntun selagi ada antrean,
+    // dibagi dua tiap percobaan ulang, turun 1 saat antrean kosong. Batas atasnya MAKS_PARALEL.
+    var SUKSES_UNTUK_NAIK_PARALEL = 2;
     // Banyak permintaan unggah yang boleh berjalan bersamaan dari satu PC. Satu
     // koneksi TCP di jalur yang jauh/berloss (mis. 100.x lewat internet antar-ISP)
     // sering hanya mencapai sebagian kecil kapasitas jalur: PC 100.x hanya
@@ -196,6 +214,10 @@
     // Aman karena server menyambung potongan menurut seq dan menolak duplikat
     // (lihat docs/VIDEO_PACKING.md §3.3). Isi 1 untuk mematikan paralel.
     var MAKS_PARALEL     = 3;
+    // Pemeriksa versi JS (Tahap 2d): server menyertakan js_versi di balasan unggah; kalau berbeda dengan ?v= skrip ini
+    // dan PC sedang tidak merekam, halaman dimuat ulang sendiri supaya tidak tertinggal di JS lama.
+    var JEDA_CEK_VERSI_MS  = 5000;
+    var IDLE_UNTUK_MUAT_ULANG_MS = 20000;
     var KUNCI_KAMERA     = 'packer_video_device_id';
     // URI menu Scan Resi Packer (Webcam) di tabel menu; dititipkan di hash
     // #menu=... saat halaman dialihkan dari http ke https (dibaca plugins.js).
@@ -242,6 +264,16 @@
     var recorder = null;
     var sesi = null;          // { kode, noresi, mulai, seq }
     var antrian = [];         // potongan yang menunggu giliran unggah
+    var byteAntrian = 0;      // total ukuran potongan yang belum diakui server (antrean + berjalan + tertahan)
+    var byteMemori  = 0;      // bagian yang blob-nya masih dipegang di memori
+    var paralel = 1;          // jumlah aliran unggah saat ini (1..MAKS_PARALEL), diatur AIMD
+    var suksesBeruntun = 0;
+    var dbPenyangga = null;   // IDBDatabase, null = tidak tersedia
+    var maksByteDisk = MAKS_BYTE_DISK_BAWAAN;
+    var versiJsKlien = '';
+    var versiJsBaru = '';
+    var terakhirAktif = Date.now();
+    var dikenal = {};         // id potongan yang sedang ditangani tab ini (supaya pemulihan tidak menggandakan)
     var sesiRusak = {};       // kode_sesi yang sudah kehilangan potongan
     // Unggahan yang sedang berjalan (maksimal MAKS_PARALEL). Tiap potongan yang
     // diambil dari antrean mendapat nomor (idUnggah); setiap callback permintaan
@@ -752,6 +784,239 @@
 
     // -------------------------------------------------------------- unggah
 
+
+    // ------------------------------------------------------ penyangga disk
+
+    function bukaPenyangga() {
+        try {
+            if (!PENYANGGA_DISK || !window.indexedDB) return Promise.resolve(null);
+            if (navigator.storage) {
+                if (navigator.storage.persist) navigator.storage.persist();
+                if (navigator.storage.estimate) {
+                    navigator.storage.estimate().then(function (e) {
+                        if (e && e.quota) {
+                            maksByteDisk = Math.max(0, Math.min(MAKS_BYTE_DISK_BAWAAN, Math.floor((e.quota - (e.usage || 0)) * 0.5)));
+                        }
+                    }, function () {});
+                }
+            }
+        } catch (e) { return Promise.resolve(null); }
+
+        return new Promise(function (resolve) {
+            try {
+                var rq = indexedDB.open(NAMA_DB_PENYANGGA, 1);
+                rq.onupgradeneeded = function () { rq.result.createObjectStore(NAMA_STORE_PENYANGGA, { keyPath: 'id' }); };
+                rq.onsuccess = function () {
+                    var db = rq.result;
+                    db.onversionchange = function () { db.close(); dbPenyangga = null; };
+                    resolve(db);
+                };
+                rq.onerror = rq.onblocked = function () { resolve(null); };
+            } catch (e) { resolve(null); }
+        });
+    }
+
+    function idPotongan(item) { return item.kode + ':' + item.seq; }
+
+    /** Tulis potongan ke disk. item.simpan = Promise<boolean>; item.disk = berhasil. */
+    function simpanKePenyangga(item) {
+        if (!dbPenyangga) { item.simpan = Promise.resolve(false); return; }
+
+        item.simpan = new Promise(function (resolve) {
+            try {
+                var tx = dbPenyangga.transaction(NAMA_STORE_PENYANGGA, 'readwrite');
+                tx.objectStore(NAMA_STORE_PENYANGGA).put({
+                    id: idPotongan(item), kode: item.kode, seq: item.seq, noresi: item.noresi,
+                    jenis: item.jenis || '', mime: item.mime || '', terakhir: item.terakhir,
+                    durasi: item.durasi, ts: item.ts, blob: item.blob
+                });
+                tx.oncomplete = function () { resolve(true); };
+                tx.onerror = tx.onabort = function () { resolve(false); };
+            } catch (e) { resolve(false); }
+        }).then(function (ok) {
+            item.disk = ok;
+            // Sudah aman di disk: kalau memori terisi melebihi batas, lepas blob-nya
+            // (dibaca lagi dari disk saat giliran kirim).
+            if (ok && !item.kirim && item.blob && byteMemori > MAKS_BYTE_MEMORI) {
+                item.blob = null;
+                if (item.dalamMemori) { byteMemori -= item.ukuran; item.dalamMemori = false; }
+            }
+            return ok;
+        });
+    }
+
+    function hapusDariPenyangga(item) {
+        if (!dbPenyangga || !item.simpan) return;
+        item.simpan.then(function (ok) {
+            if (!ok || !dbPenyangga) return;
+            try {
+                dbPenyangga.transaction(NAMA_STORE_PENYANGGA, 'readwrite').objectStore(NAMA_STORE_PENYANGGA).delete(idPotongan(item));
+            } catch (e) { /* sisa dibersihkan oleh pemulihan berumur */ }
+        });
+    }
+
+    /** Potongan tidak perlu dikirim lagi (diakui server, ditolak, atau sesinya rusak). Aman dipanggil berulang. */
+    function selesaiItem(item) {
+        if (item.beres) return;
+        item.beres = true;
+        delete dikenal[idPotongan(item)];
+        byteAntrian -= item.ukuran;
+        if (item.dalamMemori) { byteMemori -= item.ukuran; item.dalamMemori = false; }
+        item.blob = null;
+        hapusDariPenyangga(item);
+    }
+
+    /** Pastikan blob potongan ada di memori (baca dari disk bila sudah dilepas). */
+    function muatBlob(item) {
+        if (item.blob) return Promise.resolve(item.blob);
+
+        return new Promise(function (resolve) {
+            try {
+                var rq = dbPenyangga.transaction(NAMA_STORE_PENYANGGA, 'readonly').objectStore(NAMA_STORE_PENYANGGA).get(idPotongan(item));
+                rq.onsuccess = function () {
+                    var b = rq.result && rq.result.blob ? rq.result.blob : null;
+                    if (b) { item.blob = b; item.dalamMemori = true; byteMemori += item.ukuran; }
+                    resolve(b);
+                };
+                rq.onerror = function () { resolve(null); };
+            } catch (e) { resolve(null); }
+        });
+    }
+
+    /**
+     * Potongan gagal terkirim setelah semua percobaan. Kalau sudah aman di disk dan belum terlalu tua,
+     * TAHAN dan coba lagi nanti (rekaman jalan terus) alih-alih menandai video terpotong.
+     * @return boolean true bila ditahan
+     */
+    function tahanPotongan(item, alasan, g) {
+        if (!item.disk || Date.now() - item.ts > MAKS_UMUR_TAHAN_MS) return false;
+
+        item.tahan = (item.tahan || 0) + 1;
+
+        if (item.tahan === 1) {
+            laporKejadian('potongan_ditahan', 'seq=' + item.seq + ' ' + alasan, item.noresi);
+        }
+
+        setInfo('Koneksi bermasalah. Potongan ke-' + item.seq + ' disimpan di PC dan dikirim ulang otomatis.');
+
+        // Lepas memori selama menunggu; dibaca lagi dari disk saat dicoba.
+        if (item.blob) {
+            item.blob = null;
+            if (item.dalamMemori) { byteMemori -= item.ukuran; item.dalamMemori = false; }
+        }
+        item.kirim = false;
+
+        selesaiUnggah(g);
+
+        window.setTimeout(function () {
+            if (item.beres) return;
+            if (sesiRusak[item.kode]) { selesaiItem(item); return; }
+            antrian.unshift(item);
+            prosesAntrian();
+        }, JEDA_TAHAN_MS[Math.min(item.tahan - 1, JEDA_TAHAN_MS.length - 1)]);
+
+        return true;
+    }
+
+    /**
+     * Saat halaman dimuat: kirim sisa penyangga milik sesi yang terputus (tab mati, listrik padam).
+     * Potongan yang lebih tua dari MAKS_UMUR_PENYANGGA_MS dibuang; yang sangat baru dilewati
+     * (bisa milik tab lain yang masih hidup; duplikat pun aman karena server idempoten).
+     */
+    var pesanPulih = '';
+
+    function bangunkanPulih() {
+        if (!uploadUrl || !antrian.length) return;
+        if (pesanPulih) { laporKejadian('penyangga_dipulihkan', pesanPulih, ''); pesanPulih = ''; }
+        prosesAntrian();
+    }
+
+    function pulihkanSisaPenyangga() {
+        if (!dbPenyangga) return;
+
+        var sisa = [];
+        var rq;
+        try {
+            rq = dbPenyangga.transaction(NAMA_STORE_PENYANGGA, 'readonly').objectStore(NAMA_STORE_PENYANGGA).openCursor();
+        } catch (e) { return; }
+
+        rq.onsuccess = function () {
+            var c = rq.result;
+            if (c) { sisa.push(c.value); c.continue(); return; }
+
+            var sekarang = Date.now(), n = 0;
+            sisa.sort(function (a, b) { return a.kode < b.kode ? -1 : a.kode > b.kode ? 1 : a.seq - b.seq; });
+
+            sisa.forEach(function (r) {
+                var item = {
+                    blob: r.blob, terakhir: !!r.terakhir, kode: r.kode, noresi: r.noresi, jenis: r.jenis || '',
+                    mime: r.mime || '', seq: r.seq, durasi: r.durasi, ts: r.ts || 0, ukuran: r.blob ? r.blob.size : 0,
+                    pulih: true, disk: true, simpan: Promise.resolve(true)
+                };
+
+                if (!r.blob || !item.ts || sekarang - item.ts > MAKS_UMUR_PENYANGGA_MS) {
+                    hapusDariPenyangga(item);
+                    return;
+                }
+                if (sekarang - item.ts < UMUR_PULIH_MIN_MS || dikenal[idPotongan(item)]) return;
+
+                dikenal[idPotongan(item)] = true;
+
+                byteAntrian += item.ukuran;
+                antrian.push(item);
+                n++;
+            });
+
+            if (n) {
+                // uploadUrl baru diketahui saat sinkron() pertama; log dan kirim menunggu sampai itu.
+                pesanPulih = 'potongan=' + n + ' kb=' + Math.round(byteAntrian / 1024);
+                bangunkanPulih();
+            }
+        };
+    }
+
+    // ------------------------------------------------------ versi JS
+
+    function bacaVersiJsKlien() {
+        try {
+            var tag = document.querySelector('script[src*="packer_video.js"]');
+            var m = tag && /[?&]v=([^&]+)/.exec(tag.getAttribute('src') || '');
+            versiJsKlien = m ? m[1] : '';
+        } catch (e) { versiJsKlien = ''; }
+    }
+
+    /** Dipanggil dengan isi `data` balasan server. */
+    function periksaVersiJs(d) {
+        var v = d && d.js_versi ? String(d.js_versi) : '';
+        if (!v || !versiJsKlien || v === versiJsKlien || v === versiJsBaru) return;
+
+        versiJsBaru = v;
+        laporKejadian('versi_js_berbeda', 'klien=' + versiJsKlien + ' server=' + v, '');
+        setInfo('Pembaruan program tersedia. Halaman dimuat ulang otomatis begitu tidak sedang merekam.');
+    }
+
+    function pantauVersiJs() {
+        window.setInterval(function () {
+            var sibuk = sedangMerekam() || !!sesi || !!resiMenyiapkan || jumlahAktif > 0 || antrian.length > 0;
+
+            if (sibuk) { terakhirAktif = Date.now(); return; }
+            if (!versiJsBaru || Date.now() - terakhirAktif < IDLE_UNTUK_MUAT_ULANG_MS) return;
+
+            // Jangan membuang ketikan resi yang belum di-scan.
+            var kolom = document.getElementById('noresi');
+            if (kolom && kolom.value) return;
+
+            // Satu muat ulang per versi: kalau cache menahan JS lama, jangan berulang tanpa henti.
+            try {
+                if (window.sessionStorage.getItem('pv_muat_ulang') === versiJsBaru) return;
+                window.sessionStorage.setItem('pv_muat_ulang', versiJsBaru);
+            } catch (e) { /* tanpa sessionStorage: tetap muat ulang sekali per halaman */ }
+
+            laporKejadian('muat_ulang_versi', 'ke=' + versiJsBaru, '');
+            window.location.reload();
+        }, JEDA_CEK_VERSI_MS);
+    }
+
     /**
      * Sesi dioper sebagai argumen, bukan dibaca dari variabel modul: potongan
      * terakhir baru sampai ke sini setelah recorder.stop(), saat sesi yang aktif
@@ -765,11 +1030,16 @@
         // event potongan menggunung. Dibiarkan, potongan menumpuk di memori
         // tanpa batas. Lebih baik rekamannya dihentikan di sini: berkas yang
         // sudah naik tetap utuh dan bisa diputar.
-        if (antrian.length >= MAKS_ANTRIAN) {
+        var ukuran = blob && blob.size ? blob.size : 0;
+        var batas  = dbPenyangga ? Math.max(maksByteDisk, MAKS_BYTE_MEMORI) : MAKS_BYTE_MEMORI;
+
+        if (byteAntrian + ukuran > batas) {
             // Dibedakan di log: "diam" besar = unggahan macet (tidak ada potongan
             // yang lolos); kecil = unggahan jalan tapi lebih lambat dari rekaman.
             laporKejadian('antrean_penuh',
-                'antrean=' + antrian.length + ' aktif=' + jumlahAktif + ' diam=' + (jumlahAktif ? diamTerlama() + 'dtk' : 'tidak_unggah') +
+                'antrean=' + antrian.length + ' byte=' + Math.round(byteAntrian / 1048576) + 'MB/' + Math.round(batas / 1048576) +
+                'MB disk=' + (dbPenyangga ? 'ya' : 'tidak') +
+                ' aktif=' + jumlahAktif + ' diam=' + (jumlahAktif ? diamTerlama() + 'dtk' : 'tidak_unggah') +
                 ' rata=' + (statUnggah.n ? Math.round(statUnggah.ms / statUnggah.n) + 'ms' : '-'),
                 sesiRef.noresi);
 
@@ -782,7 +1052,7 @@
             return;
         }
 
-        antrian.push({
+        var butir = {
             blob: blob,
             terakhir: !!terakhir,
             kode: sesiRef.kode,
@@ -790,13 +1060,21 @@
             jenis: sesiRef.jenis,
             mime: sesiRef.mime,
             seq: sesiRef.seq++,
-            durasi: Math.round((Date.now() - sesiRef.mulai) / 1000)
-        });
+            durasi: Math.round((Date.now() - sesiRef.mulai) / 1000),
+            ukuran: ukuran,
+            ts: Date.now(),
+            dalamMemori: true
+        };
+        byteAntrian += ukuran;
+        byteMemori  += ukuran;
+        dikenal[idPotongan(butir)] = true;
+        simpanKePenyangga(butir);
+        antrian.push(butir);
 
         if (antrian.length > antreanMaks) antreanMaks = antrian.length;
 
         if (terakhir) {
-            penutup[sesiRef.kode] = { noresi: sesiRef.noresi, durasi: antrian[antrian.length - 1].durasi };
+            penutup[sesiRef.kode] = { noresi: sesiRef.noresi, durasi: butir.durasi };
         }
 
         prosesAntrian();
@@ -810,7 +1088,7 @@
      * satu aliran.
      */
     function prosesAntrian() {
-        while (jumlahAktif < MAKS_PARALEL && antrian.length && uploadUrl) {
+        while (jumlahAktif < paralel && antrian.length && uploadUrl) {
             var item = antrian.shift();
 
             // Begitu satu potongan hilang, sisa potongan sesi itu tidak ikut
@@ -818,6 +1096,7 @@
             // di titik itu dan barisnya tetap MEREKAM supaya CS melihat tanda
             // "rekaman terputus".
             if (sesiRusak[item.kode]) {
+                selesaiItem(item);
                 continue;
             }
 
@@ -827,9 +1106,29 @@
             // PC yang sedang tertinggal.
             aktif[g] = { item: item, ctrl: null, progres: Date.now(), utama: jumlahAktif === 0 };
             jumlahAktif++;
+            item.kirim = true;
 
-            kirimPotongan(item, 1, g);
+            // Blob mungkin sudah dilepas dari memori (ada di disk): baca dulu.
+            if (item.blob) {
+                kirimPotongan(item, 1, g);
+            } else {
+                mulaiDariDisk(item, g);
+            }
         }
+    }
+
+    function mulaiDariDisk(item, g) {
+        muatBlob(item).then(function (b) {
+            if (!aktif[g]) return;
+            if (!b) {
+                // Hilang dari disk (dibersihkan browser): tidak ada yang bisa dikirim.
+                tandaiRusak(item.kode, item.noresi, item.seq, 'potongan hilang dari penyangga disk');
+                selesaiItem(item);
+                selesaiUnggah(g);
+                return;
+            }
+            kirimPotongan(item, 1, g);
+        });
     }
 
     /** Unggahan g selesai (berhasil atau menyerah): lepas tempatnya dan ambil berikutnya. */
@@ -1059,6 +1358,8 @@
 
             statUnggah.ulang++;
             catatKecepatanUnggah(0, true);
+            paralel = Math.max(1, Math.floor(paralel / 2));
+            suksesBeruntun = 0;
 
             // Percobaan ulang pertama tiap rekaman dicatat ke server (alasannya,
             // termasuk "waktu habis"); mencatat semuanya terlalu ramai di jalur
@@ -1069,7 +1370,11 @@
             }
 
             if (percobaan >= MAKS_PERCOBAAN) {
-                tandaiRusak(item.kode, item.noresi, item.seq, alasan);
+                // Ada penyangga disk: tahan dan coba lagi nanti, jangan menandai video terpotong.
+                if (tahanPotongan(item, alasan, g)) return;
+
+                if (!item.pulih) tandaiRusak(item.kode, item.noresi, item.seq, alasan);
+                selesaiItem(item);
                 selesaiUnggah(g);
                 return;
             }
@@ -1098,11 +1403,18 @@
                 }
 
                 if (kode >= 400) {
-                    tandaiRusak(item.kode, item.noresi, item.seq,
-                        (res && res.message) || 'ditolak server');
+                    if (item.pulih) {
+                        laporKejadian('penyangga_ditolak', 'seq=' + item.seq + ' ' + ((res && res.message) || 'ditolak server'), item.noresi);
+                    } else {
+                        tandaiRusak(item.kode, item.noresi, item.seq,
+                            (res && res.message) || 'ditolak server');
+                    }
+                    selesaiItem(item);
                     selesaiUnggah(g);
                     return;
                 }
+
+                periksaVersiJs(res && res.data);
 
                 // Waktu unggah tiap potongan, dirangkum per rekaman. Hanya
                 // rekaman yang bermasalah (lambat atau ada percobaan ulang) yang
@@ -1112,6 +1424,18 @@
                 statUnggah.ms += ms;
                 if (ms > statUnggah.maks) statUnggah.maks = ms;
                 catatKecepatanUnggah(ms, false);
+
+                // AIMD: tambah satu aliran tiap SUKSES_UNTUK_NAIK_PARALEL sukses beruntun selagi antrean
+                // menumpuk; kurangi satu saat antrean kosong.
+                if (antrian.length >= 2) {
+                    if (paralel < MAKS_PARALEL && ++suksesBeruntun >= SUKSES_UNTUK_NAIK_PARALEL) { paralel++; suksesBeruntun = 0; }
+                } else if (antrian.length === 0 && paralel > 1) {
+                    paralel--;
+                    suksesBeruntun = 0;
+                }
+
+                // Server mengakui potongan ini: penyangga disk boleh melepasnya.
+                selesaiItem(item);
 
                 // Baru di sinilah videonya benar-benar aman di server: server
                 // menjawab semua potongan sampai penutup sudah tersambung. Scan
@@ -1554,6 +1878,7 @@
 
             uploadUrl = opsi.uploadUrl || uploadUrl;
             izinUrl = opsi.izinUrl || izinUrl;
+            bangunkanPulih();
 
             if (typeof opsi.pemberitahu === 'function') {
                 pemberitahu = opsi.pemberitahu;
@@ -1675,6 +2000,14 @@
 
     pantauHalaman();
     pantauUnggahMacet();
+    bacaVersiJsKlien();
+    pantauVersiJs();
+
+    bukaPenyangga().then(function (db) {
+        dbPenyangga = db;
+        pulihkanSisaPenyangga();
+        window.setTimeout(pulihkanSisaPenyangga, JEDA_PULIH_ULANG_MS);
+    });
 
     // Tutup rapi saat tab ditinggalkan; potongan yang sudah terkirim tetap aman
     // walau potongan terakhir belum sempat naik.
