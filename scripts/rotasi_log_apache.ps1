@@ -40,21 +40,33 @@ if ($retur -and $retur.State -eq 'Running') {
     Write-Host 'Task Upload retur penjualan masih berjalan. Tunggu selesai, lalu ulangi.' -ForegroundColor Red; exit 4
 }
 
-# 1. cadangan
-New-Item -ItemType Directory -Path $cad | Out-Null
-Copy-Item $conf "$cad\httpd.conf"; Copy-Item $ssl "$cad\httpd-ssl.conf"
-Write-Host "Cadangan konfigurasi: $cad"
-
-# 2. ubah konfigurasi (hanya dua baris CustomLog)
+# 1. cadangan. Bila konfigurasi SUDAH berisi rotatelogs (jalan sebelumnya berhenti sebelum restart),
+#    pakai cadangan tertua sebagai asli dan lewati pengubahan.
 $a = Get-Content $conf -Raw
 $b = Get-Content $ssl -Raw
+$sudah = ($a -match 'rotatelogs') -and ($b -match 'rotatelogs')
+if ($sudah) {
+    $lama = Get-ChildItem "$apache\conf" -Directory -Filter 'backup-rotasi-*' | Sort-Object Name | Select-Object -First 1
+    if (-not $lama) { Write-Host 'Konfigurasi sudah rotatelogs tetapi cadangan asli tidak ada; dibatalkan.' -ForegroundColor Red; exit 5 }
+    $cad = $lama.FullName
+    Write-Host "Konfigurasi sudah berisi rotatelogs; memakai cadangan asli: $cad"
+} else {
+    New-Item -ItemType Directory -Path $cad | Out-Null
+    Copy-Item $conf "$cad\httpd.conf"; Copy-Item $ssl "$cad\httpd-ssl.conf"
+    Write-Host "Cadangan konfigurasi: $cad"
+}
+
+# 2. ubah konfigurasi (hanya dua baris CustomLog)
 $a2 = $a.Replace('CustomLog "logs/access.log" combined', 'CustomLog "|bin/rotatelogs.exe -l logs/access-%Y-%m-%d.log 86400" combined')
 $b2 = $b.Replace('CustomLog "C:/xampp/apache/logs/ssl_request.log" \', 'CustomLog "|C:/xampp/apache/bin/rotatelogs.exe -l C:/xampp/apache/logs/ssl_request-%Y-%m-%d.log 86400" \')
-if ($a2 -eq $a -or $b2 -eq $b) { Write-Host 'Baris CustomLog tidak ditemukan persis; dibatalkan, tidak ada yang diubah.' -ForegroundColor Red; exit 5 }
-[IO.File]::WriteAllText($conf, $a2, (New-Object Text.UTF8Encoding $false))
-[IO.File]::WriteAllText($ssl,  $b2, (New-Object Text.UTF8Encoding $false))
+if (-not $sudah) {
+    if ($a2 -eq $a -or $b2 -eq $b) { Write-Host 'Baris CustomLog tidak ditemukan persis; dibatalkan, tidak ada yang diubah.' -ForegroundColor Red; exit 5 }
+    [IO.File]::WriteAllText($conf, $a2, (New-Object Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText($ssl,  $b2, (New-Object Text.UTF8Encoding $false))
+}
 
-$uji = & "$apache\bin\httpd.exe" -t 2>&1 | Out-String
+# httpd -t menulis "Syntax OK" ke stderr; lewat cmd supaya PowerShell tidak menganggapnya error (jalan 12.10 mati di sini).
+$uji = cmd /c "`"$apache\bin\httpd.exe`" -t 2>&1" | Out-String
 if ($uji -notmatch 'Syntax OK') { Write-Host $uji; Pulihkan; Write-Host 'Sintaks gagal; dipulihkan, Apache tidak disentuh.' -ForegroundColor Red; exit 6 }
 Write-Host 'Sintaks konfigurasi baru OK.'
 
