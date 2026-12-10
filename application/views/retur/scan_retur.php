@@ -81,21 +81,31 @@
                 </div>
                 <?php endif; ?>
 
+                <style>
+                  #result-info-buka .info-resi { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 24px; padding:10px 16px; margin:0 0 12px; background:#f5f7fa; border:1px solid #e1e5eb; border-radius:4px; }
+                  #result-info-buka .info-resi .label-resi { color:#6b7480; font-weight:600; margin-right:6px; }
+                  #result-info-buka .info-resi .nilai-resi { color:#000; font-weight:700; font-size:16px; word-break:break-all; }
+                  .datatable-buka-retur { table-layout:fixed; margin-bottom:0; min-width:900px; }
+                  .datatable-buka-retur th { text-align:center; vertical-align:middle !important; white-space:nowrap; background:#f5f7fa; }
+                  .datatable-buka-retur td { text-align:center; vertical-align:middle !important; word-wrap:break-word; }
+                  .datatable-buka-retur td.kolom-nama { text-align:left; }
+                  .datatable-buka-retur td.kolom-rak { text-align:left; }
+                  .datatable-buka-retur .foto-preview { width:72px; height:72px; object-fit:contain; background:#fff; }
+                  .datatable-buka-retur .rak-satu { display:inline-block; min-width:70px; padding:3px 10px; font-weight:700; background:#eef2f7; border-radius:3px; text-align:center; }
+                  .rak-bundle { display:table; width:100%; border-collapse:collapse; }
+                  .rak-bundle .rak-baris { display:table-row; }
+                  .rak-bundle .rak-baris > span { display:table-cell; padding:3px 6px; border-bottom:1px dotted #d5dae1; vertical-align:middle; }
+                  .rak-bundle .rak-baris:last-child > span { border-bottom:0; }
+                  .rak-bundle .rak-sku { overflow-wrap:anywhere; min-width:90px; }
+                  .rak-bundle .rak-qty { white-space:nowrap; color:#6b7480; text-align:center; }
+                  .rak-bundle .rak-nomor { white-space:nowrap; text-align:right; font-weight:700; }
+                  .rak-bundle-judul { font-size:11px; text-transform:uppercase; letter-spacing:.4px; color:#6b7480; margin-bottom:2px; }
+                  .datatable-buka-retur .badge-qty { display:inline-block; min-width:32px; padding:3px 10px; font-weight:700; font-size:14px; background:#eef2f7; border-radius:12px; }
+                </style>
                 <div class="col-md-12" id="result-info-buka" style="display: <?= isset($noresi_buka) ? 'block' : 'none' ?>;">
-                  <div class="row">
-                    <div class="col-md-12 text-center" style="margin-bottom: 10px;">
-                      <div><strong>Total scan resi Anda hari ini: <span id="total_scan_buka"><?= isset($total_scan_buka) ? $total_scan_buka : 0 ?></span></strong></div>
-                    </div>
-                  </div>
-                  <div class="row justify-content-center">
-                    <div class="col-md-3">
-                    </div>
-                    <div class="col-md-6" style="text-align: center;">
-                        <span style="color: black; font-weight: bold;">No Resi: </span>
-                        <span style="color: black; font-weight: bold;" id="display_noresi_buka"><?= isset($noresi_buka) ? $noresi_buka : '' ?></span>
-                    </div>
-                    <div class="col-md-3">
-                    </div>
+                  <div class="info-resi">
+                    <div><span class="label-resi">No Resi:</span><span class="nilai-resi" id="display_noresi_buka"><?= isset($noresi_buka) ? $noresi_buka : '' ?></span></div>
+                    <div><span class="label-resi">Total scan resi Anda hari ini:</span><span class="nilai-resi" id="total_scan_buka"><?= isset($total_scan_buka) ? $total_scan_buka : 0 ?></span></div>
                   </div>
                 </div>
                 <div class="panel-body" id="table-buka-retur-container" style="display: <?= isset($noresi_buka) ? 'block' : 'none' ?>;">
@@ -104,15 +114,19 @@
                       <i class="fa fa-check-square-o"></i> Proses Buka Retur Terpilih (<span id="bulk-select-count">0</span>)
                     </button>
                   </div>
-                  <table class="table table-striped datatable-buka-retur" style="width: 100%;">
+                  <div class="table-responsive" style="border:0;">
+                  <table class="table table-striped table-bordered datatable-buka-retur" style="width: 100%;">
+                    <colgroup>
+                      <col style="width:4%;"><col style="width:9%;"><col style="width:25%;"><col style="width:13%;"><col style="width:24%;"><col style="width:8%;"><col style="width:17%;">
+                    </colgroup>
                     <thead>
                       <tr>
-                        <th class="text-center" style="width: 5%;"><input type="checkbox" id="check-all-buka" /></th>
+                        <th><input type="checkbox" id="check-all-buka" /></th>
                         <th>Foto</th>
                         <th>Nama Barang</th>
                         <th>SKU</th>
                         <th>No. Rak</th>
-                        <th>Quantity</th>
+                        <th>Qty</th>
                         <th>Aksi</th>
                       </tr>
                     </thead>
@@ -122,6 +136,7 @@
                       </tr>
                     </tbody>
                   </table>
+                  </div>
                 </div>
 
               </div>
@@ -166,7 +181,7 @@
             <div class="col-md-9">
               <h4 id="modal_nama_barang" style="font-weight: bold; margin-top: 0; line-height: 1.4; font-size: 16px;"></h4>
               <p style="margin-bottom: 5px; font-size: 14px;">SKU: <span id="modal_sku_text" style="font-weight:bold;color:#333;"></span></p>
-              <p style="margin-bottom: 5px; font-size: 14px;">No. Rak: <span id="modal_norak_text" style="font-weight:bold;color:#333;"></span></p>
+              <div style="margin-bottom: 5px; font-size: 14px;">No. Rak: <div id="modal_norak_text" style="font-weight:bold;color:#333; display:inline-block; vertical-align:top; min-width:60%;"></div></div>
               <input type="hidden" id="modal_sku" name="sku" />
             </div>
           </div>
@@ -488,15 +503,17 @@ $(document).ready(function() {
     function htmlNoRak(item) {
         var aman = function(t) { return $('<div>').text(t).html(); };
         if (!item.is_bundle) {
-            return aman(item.no_rak || '-');
+            return '<div class="text-center"><span class="rak-satu">' + aman(item.no_rak || '-') + '</span></div>';
         }
         if (!item.komponen) {
             return '<span class="text-danger">Bundling: isi belum bisa dibaca dari Jubelio, scan ulang</span>';
         }
-        return $.map(item.komponen, function(k) {
-            return '<div style="white-space: nowrap;">' + aman(k.sku) + ' &times;' + k.qty +
-                ' : <strong>' + aman(k.no_rak || '-') + '</strong></div>';
-        }).join('');
+        return '<div class="rak-bundle-judul">Isi bundling (SKU &times; qty : rak)</div><div class="rak-bundle">' +
+            $.map(item.komponen, function(k) {
+                return '<div class="rak-baris"><span class="rak-sku">' + aman(k.sku) + '</span>' +
+                    '<span class="rak-qty">&times;' + k.qty + '</span>' +
+                    '<span class="rak-nomor">' + aman(k.no_rak || '-') + '</span></div>';
+            }).join('') + '</div>';
     }
 
     // ==================== BUKA RETUR AJAX MECHANISM ====================
@@ -551,10 +568,10 @@ $(document).ready(function() {
                         var row = '<tr>' +
                             '<td class="text-center">' + checkbox + '</td>' +
                             '<td class="text-center">' + item.html_foto + '</td>' +
-                            '<td class="text-center">' + item.nama_barang + '</td>' +
-                            '<td class="text-center">' + (item.sku || '-') + '</td>' +
+                            '<td class="kolom-nama">' + item.nama_barang + '</td>' +
+                            '<td>' + (item.sku || '-') + '</td>' +
                             '<td class="text-center kolom-rak">' + htmlNoRak(item) + '</td>' +
-                            '<td class="text-center">' + (item.jumlah || 0) + '</td>' +
+                            '<td><span class="badge-qty">' + (item.jumlah || 0) + '</span></td>' +
                             '<td class="text-center">' + btnAction + '</td>' +
                             '</tr>';
                         $tbody.append(row);
