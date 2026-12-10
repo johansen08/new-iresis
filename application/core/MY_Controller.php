@@ -108,7 +108,7 @@ class MY_Controller extends CI_Controller
      * berkas ini. Itulah satu-satunya pemicu agar blok migrasi dijalankan ulang
      * di server, sekaligus membuang cache pohon menu semua pengguna.
      */
-    const BOOTSTRAP_VERSI = '2026-12-10.3';
+    const BOOTSTRAP_VERSI = '2026-12-10.4';
 
     /**
      * Menjalankan seluruh migrasi + auto-create menu SEKALI saja per versi.
@@ -4250,6 +4250,8 @@ class MY_Controller extends CI_Controller
                 'cs/stok-top-level' => 64, 'cs/input-top-level' => 65, 'cs/daftar-transfer-top-level' => 66,
                 // 2026-12-10.3: Kesalahan List/Input persis di bawah Daftar Transfer; Komplain CS New bergeser ke 68.
                 'cs/kesalahan-top-level' => 67, 'cs-new/complain-management' => 68,
+                // 2026-12-10.4: Komplain CS New (68), Video Packing (69), Fake Video Packing (70) berurutan.
+                'cs/video-packing' => 69, 'fake-video-packing' => 70,
             );
             foreach ($urutan as $uri => $urut) {
                 $this->db->where(array('uri' => $uri, 'parentid' => $cs->id, 'sortorder <>' => $urut))
