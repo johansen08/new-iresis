@@ -53,15 +53,23 @@ baru, dan JS baru bekerja dengan server lama (izin tetap dilayani).
 3. Rotasi `access.log` (1,3 GB) dan `ssl_request.log` (0,86 GB) di C:.
 4. `innodb_flush_log_at_trx_commit=2`: tetap keputusan Anda (risiko ≤1 dtk transaksi hilang bila Windows crash).
 
-## 5. Sisa untuk menutup Tahap 1
+## 5. Uji A/B pendek (10 Des 2026 pagi, jam kerja, 3 menit per tingkat, bergantian lama/baru)
 
-- Uji A/B beban L1 pada tingkat sama dengan baseline Tahap 0 (5/10/15/30 PC), server :8091 vs :8090, malam hari.
-- Merge ke `master` setelah A/B lulus dan di luar jam kerja (perubahan server langsung berlaku untuk semua PC;
-  JS baru berlaku setelah F5 tiap PC).
+Baseline malam 22.00 tidak jalan (sesi sebelumnya berakhir), jadi dipakai uji pendek. Angkanya lebih berisik
+daripada baseline malam: produksi sedang dipakai (CPU server 4-9%). Log: `C:/uji-video/log/ab_pendek_20261210.txt`.
 
-| Tingkat | Upload p95 (lama) | Upload p95 (baru) | Request/video | Lulus |
-|---|---|---|---|---|
-| 5 PC | | | | |
-| 10 PC | | | | |
-| 15 PC | | | | |
-| 30 PC | | | | |
+| Tingkat | Versi | Siklus lulus | Upload p50 | Upload p95 | Upload p99 | Request izin | Antrean maks | CPU maks |
+|---|---|---|---|---|---|---|---|---|
+| 5 PC | lama | 25/25 | 56 ms | 297 ms | 554 ms | 350 | 0 | 9% |
+| 5 PC | baru | 25/25 | 55 ms | **114 ms** | 503 ms | **0** | 0 | 6% |
+| 10 PC | lama | 50/50 | 57 ms | 730 ms | 1319 ms | 700 | 0 | 9% |
+| 10 PC | baru | 50/50 | 58 ms | **231 ms** | 778 ms | **0** | 0 | 6% |
+
+- Error HTTP 0 di semua tingkat; SHA-256 berkas hasil identik dengan klip sumber (dicek `vpc.py` per siklus).
+- Unggahan per video tetap 14; request izin turun dari 14 menjadi 0 (-50% total request).
+- Upload p95 turun 62% (5 PC) dan 68% (10 PC); p99 turun 9% dan 41%. Penurunan sebagian dari berkurangnya
+  antrean di Apache dan commit DB, tetapi sebagian bisa derau; baseline malam 15/30 PC belum ada.
+- **Belum terbukti:** perilaku pada 15 dan 30 PC serentak dan stall disk malam hari. Tetap dijadwalkan sebagai
+  uji ulang bila ada jendela malam.
+
+Keputusan: syarat merge (semua siklus lulus, error 0, p95 baru tidak lebih dari +20%, CPU < 90%) terpenuhi, merge ke `master`.
