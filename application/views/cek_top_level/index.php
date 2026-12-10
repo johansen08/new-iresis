@@ -77,11 +77,19 @@ $this->load->view('top_level/_dasar'); ?>
       var ket = '';
       if (it.dari && it.dari.length) ket += '<span class="tlj-mut" style="display:block;font-size:12px">Isi bundle ' + T.esc(it.dari.join(', ')) + '</span>';
       if (it.bundle_gagal) ket += '<span class="tlj-mut" style="display:block;font-size:12px;color:#b45309">SKU bundle, isinya belum bisa dibaca dari Jubelio (data tidak tersedia, kemungkinan jaringan internet mati)</span>';
-      h += '<div class="tlc-row"><div class="tlc-rm"><div><span class="lbl">SKU</span><span class="sk">' + T.esc(it.sku) + '</span>' + ket + '</div>' +
+      h += '<div class="tlc-row"><div class="tlc-rm"><div class="tlc-sku">' + fotoSku(it, i) + '<div><span class="lbl">SKU</span><span class="sk">' + T.esc(it.sku) + '</span>' + ket + '</div></div>' +
         '<div class="rkw"><span class="lbl">Rak display</span>' + rak + '</div><div class="ac">' + ac + '</div></div>' +
         (buka === i ? hasilCek(i) : '') + '</div>';
     });
     $h.html(h);
+  }
+
+  /** Foto kecil SKU + tombol mata untuk melihat foto penuh. Tanpa foto: kotak kosong bertanda "Tanpa foto". */
+  function fotoSku(it, i) {
+    if (!it.foto) return '<div class="tlc-foto none" title="Tanpa foto">' + T.ic('file', 20) + '</div>';
+    var asli = it.foto_asli ? ' data-foto-lokal="' + T.esc(it.foto) + '" data-foto-asli="' + T.esc(it.foto_asli) + '"' : '';
+    return '<div class="tlc-foto"><img src="' + T.esc(it.foto) + '"' + asli + ' alt="' + T.esc(it.sku) + '" loading="lazy">' +
+      '<button type="button" class="tlc-eye" data-foto="' + i + '" title="Lihat foto penuh" aria-label="Lihat foto penuh ' + T.esc(it.sku) + '"><i class="fa fa-eye"></i></button></div>';
   }
 
   function hasilCek(i) {
@@ -290,6 +298,14 @@ $this->load->view('top_level/_dasar'); ?>
   $r.on('click', '[data-muat]', function () {
     var i = +$(this).data('muat');
     if (buka === i) muatJubelio(i, true);
+  });
+  $r.on('click', '[data-foto]', function () {
+    var it = resi && resi.items[+$(this).data('foto')];
+    if (!it || !it.foto) return;
+    var asli = it.foto_asli ? ' data-foto-lokal="' + T.esc(it.foto) + '" data-foto-asli="' + T.esc(it.foto_asli) + '"' : '';
+    T.modal({ judul: 'Foto SKU ' + it.sku, wide: true,
+      body: '<div class="tlc-full"><img src="' + T.esc(it.foto) + '"' + asli + ' alt="' + T.esc(it.sku) + '"></div>' +
+        '<div class="tl-df"><button type="button" class="tl-btn" data-tl-tutup>Tutup</button></div>' });
   });
   $r.on('click', '[data-ajukan]', function () { konfirmAjukan(+$(this).data('ajukan')); });
   $r.on('click', '[data-gabung]', function () {

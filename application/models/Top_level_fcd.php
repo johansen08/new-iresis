@@ -843,7 +843,40 @@ class Top_level_fcd extends CI_Model
         }
         unset($it);
 
+        $items = $this->sisipkan_foto($items);
+
         return array('noresi' => $resi['noresi'], 'mp' => (string) $resi['nama_marketplace'], 'items' => $items);
+    }
+
+    /**
+     * Foto produk tiap SKU (tblsku.link_foto / foto_lokal): `foto` = salinan lokal bila ada, selain itu URL asli;
+     * `foto_asli` = URL asli sebagai cadangan bila berkas lokal gagal dimuat (kosong bila sama/tak ada). Kosong = tanpa foto.
+     */
+    private function sisipkan_foto(array $items)
+    {
+        $this->load->helper('foto_sku');
+        $skus = array();
+        foreach ($items as $it) {
+            $skus[$it['sku']] = true;
+        }
+        $foto = array();
+        if ($skus) {
+            $rows = $this->db->query(
+                'SELECT id_sku, link_foto, foto_lokal FROM tblsku WHERE id_sku IN (' . implode(',', array_fill(0, count($skus), '?')) . ')',
+                array_keys($skus)
+            )->result_array();
+            foreach ($rows as $r) {
+                $foto[$r['id_sku']] = $r;
+            }
+        }
+        foreach ($items as &$it) {
+            $url = isset($foto[$it['sku']]) ? trim((string) $foto[$it['sku']]['link_foto']) : '';
+            $lokal = isset($foto[$it['sku']]) ? foto_sku_lokal_url($url, $foto[$it['sku']]['foto_lokal']) : '';
+            $it['foto'] = $lokal !== '' ? $lokal : $url;
+            $it['foto_asli'] = ($lokal !== '' && $url !== '') ? $url : '';
+        }
+        unset($it);
+        return $items;
     }
 
     /**
