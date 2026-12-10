@@ -204,7 +204,10 @@ if (!empty($akses_ditolak)): ?>
 
     function muatUlang() {   // balik ke halaman 1 supaya resi baru (urut terbaru) langsung kelihatan
         clearTimeout(reloadTunda);
-        reloadTunda = setTimeout(function () { if (hidup()) { tabel.ajax.reload(null, true); } }, 120);
+        reloadTunda = setTimeout(function () { if (!hidup()) { return; }
+            // Filter tanggal yang berakhir sebelum hari ini tidak akan menampilkan resi yang baru discan: lepas filternya.
+            var akhir = ($('#rk-periode').val() || '').split(' - ')[1];
+            if (akhir && akhir < moment().format('YYYY-MM-DD')) { setPeriode(null); } else { tabel.ajax.reload(null, true); } }, 120);
     }
 
     // ---------------------------------------------------------------- banner
@@ -294,6 +297,10 @@ if (!empty($akses_ditolak)): ?>
     });
     $('#rk-periode').on('apply.daterangepicker', function (ev, picker) {
         if (picker.chosenLabel === 'Semua Tanggal') { setPeriode(null); } else { setPeriode(picker.startDate, picker.endDate); }
+    });
+    // Popup picker bisa mendorong body bergeser ke samping di layar sempit: kembalikan ke posisi awal.
+    $('#rk-periode').on('show.daterangepicker hide.daterangepicker apply.daterangepicker', function () {
+        setTimeout(function () { document.body.scrollLeft = 0; document.documentElement.scrollLeft = 0; }, 0);
     });
     $('#rk-periode-reset').on('click', function (e) { e.stopPropagation(); e.preventDefault(); setPeriode(null); fokus(); });
 

@@ -134,7 +134,7 @@ class Scan_resi_kurangan extends MY_Controller
             $sheet->setCellValue('A' . $r, $no++);
             // Resi sebagai teks: jangan dibaca Excel sebagai angka / notasi ilmiah
             $sheet->setCellValueExplicit('B' . $r, (string) $b->noresi, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
-            $sheet->setCellValue('C' . $r, \PhpOffice\PhpSpreadsheet\Shared\Date::PHPToExcel($t));
+            $sheet->setCellValue('C' . $r, \PhpOffice\PhpSpreadsheet\Shared\Date::PHPToExcel(new \DateTime(date('Y-m-d', $t)))  /* objek lokal: timestamp int dibaca UTC dan menggeser tanggal untuk jam 00-07 WIB */);
             $sheet->setCellValue('D' . $r, ($t - strtotime(date('Y-m-d', $t))) / 86400);
             $sheet->setCellValueExplicit('E' . $r, (string) $b->no_absen_input, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $sheet->setCellValue('F' . $r, mb_strtoupper((string) $b->nama_penginput));

@@ -16,6 +16,16 @@ atau dihapus dari daftar.
   dari nama akun (`Cs_new::_pecah_nama_user`, salinannya di model).
 - Aksi: **Edit** (ganti nomor resi lewat modal; waktu & scanner tetap) dan **Hapus** (konfirmasi dulu).
 
+## Filter tanggal
+
+Pemilih rentang di kepala tabel (Semua Tanggal, Hari Ini, Kemarin, 7/30 Hari Terakhir, Bulan Ini/Lalu, atau kustom;
+tanggal masa depan dikunci). Kosong = semua tanggal. Mengirim `periode` = `YYYY-MM-DD - YYYY-MM-DD` (tanggal saja)
+dan memfilter `scan_at` dengan rentang setengah terbuka `>= dari 00:00:00` dan `< sampai+1 hari` (jadi 23:59:59 ikut,
+index `is_deleted, scan_at` terpakai). Mengikuti filter: tabel, kartu **Total** (jumlah pada periode; kartu *Hari ini*
+selalu hari ini), dan **Export Excel** (keterangan Periode tercetak di file). Nilai tidak valid (format salah, 2026-02-31)
+diabaikan = semua tanggal; rentang terbalik ditukar (`Scan_resi_kurangan_fcd::parse_periode`). Kalau resi baru discan
+saat filter berakhir sebelum hari ini, filter dilepas otomatis supaya resi barunya terlihat.
+
 ## Export Excel
 
 Tombol **Export Excel** di kepala tabel mengunduh `Resi_Kurangan_<tanggal>.xlsx` sesuai **kata kunci pencarian
