@@ -114,6 +114,7 @@ class Penyimpanan_video_fcd extends CI_Model
             'wajib_hapus'    => $drive_ok && $sisa <= self::BATAS_WAJIB_HAPUS_BYTE,
             'batas_wajib_hapus' => self::BATAS_WAJIB_HAPUS_BYTE,
             'macet'          => ['jumlah' => $macet_n, 'byte' => $macet_byte, 'menit' => self::MACET_MENIT],
+            'peringatan'     => $this->peringatan_dini(),
             'hari_perkiraan' => self::HARI_PERKIRAAN,
             'hari'           => array_reverse($hari), // terbaru di atas
             'dihitung_pada'  => date('Y-m-d H:i:s'),
@@ -144,5 +145,19 @@ class Penyimpanan_video_fcd extends CI_Model
         // Pembagi = hari kalender dari data pertama di jendela sampai kemarin (hari tanpa rekaman ikut dihitung).
         $pembagi = (int) round((strtotime(date('Y-m-d', strtotime('-1 day'))) - strtotime($pertama)) / 86400) + 1;
         return (int) floor($jumlah / max(1, $pembagi));
+    }
+
+    /** Peringatan dini Tahap 4 (Audit_video_fcd); kegagalan membacanya tidak boleh merusak halaman. */
+    private function peringatan_dini()
+    {
+        try {
+            $this->load->model('audit_video_fcd');
+
+            return $this->audit_video_fcd->peringatan();
+        } catch (Throwable $e) {
+            log_message('error', 'peringatan video gagal: ' . $e->getMessage());
+
+            return [];
+        }
     }
 }

@@ -110,6 +110,7 @@ if (!empty($akses_ditolak)) : ?>
   <div class="pv-wajib" id="pv_wajib" role="alert" hidden></div>
   <div class="pv-alert" id="pv_alert" role="alert" hidden></div>
   <div class="pv-alert waspada" id="pv_macet" role="alert" hidden></div>
+  <div id="pv_peringatan"></div>
 
   <div class="pv-cards">
     <div class="pv-card" id="pv_c_total">
@@ -237,6 +238,20 @@ if (!empty($akses_ditolak)) : ?>
     a.innerHTML = '<i class="fa fa-exclamation-circle"></i><span><b>' + nf(m.jumlah) + ' rekaman macet</b> (status Merekam lebih dari ' + (m.menit / 60) + ' jam, belum pernah ditutup) memakai <b>' + ukuran(m.byte) + '</b>. Rekaman macet ikut menaikkan rata-rata harian dan mempercepat estimasi penuh; lihat kolom Macet di tabel.</span>';
   }
 
+  // Peringatan dini (Audit_video_fcd::peringatan): sisa SSD, rekaman putus, kejadian browser, audit, pemindahan.
+  function isiPeringatan(d) {
+    var w = $e('pv_peringatan'), p = d.peringatan || [];
+    if (!p.length) {
+      w.innerHTML = '<div class="pv-alert aman"><i class="fa fa-check-circle"></i><span>Tidak ada peringatan video hari ini: SSD, rekaman, audit, dan pemindahan normal.</span></div>';
+      return;
+    }
+    var ikon = { bahaya: 'fa-exclamation-triangle', waspada: 'fa-exclamation-circle', info: 'fa-info-circle' };
+    w.innerHTML = p.map(function (x) {
+      var kelas = x.level === 'info' ? 'tidak_tahu' : x.level;
+      return '<div class="pv-alert ' + kelas + '"><i class="fa ' + (ikon[x.level] || 'fa-info-circle') + '"></i><span><b>' + esc(x.judul) + '</b> &mdash; ' + esc(x.detail) + '</span></div>';
+    }).join('');
+  }
+
   function isiTabel(d) {
     var baris = d.hari.map(function (h) {
       return [h.tanggal, h.total_video, h.byte_total, h.total_video ? h.byte_total / h.total_video : 0, [h.n_macet, h.byte_macet], h.kumulatif];
@@ -297,14 +312,14 @@ if (!empty($akses_ditolak)) : ?>
     $('#pv_muat').on('click', function () {
       var $b = $(this).prop('disabled', true);
       $.ajax({ url: URL_DATA, dataType: 'json', timeout: 120000 }).done(function (r) {
-        if (r && r.code == 200 && r.data) { isiKartu(r.data); isiWajibHapus(r.data); isiMacet(r.data); isiTabel(r.data); }
+        if (r && r.code == 200 && r.data) { isiKartu(r.data); isiWajibHapus(r.data); isiMacet(r.data); isiPeringatan(r.data); isiTabel(r.data); }
         else { banner('bahaya', 'fa-exclamation-triangle', (r && r.message) || 'Data gagal dimuat.'); }
       }).fail(function (x) {
         banner('bahaya', 'fa-exclamation-triangle', 'Data gagal dimuat (' + (x.status || 'tidak ada respon') + '). Coba lagi.');
       }).always(function () { $b.prop('disabled', false); });
     });
 
-    if (DATA) { isiKartu(DATA); isiWajibHapus(DATA); isiMacet(DATA); isiTabel(DATA); }
+    if (DATA) { isiKartu(DATA); isiWajibHapus(DATA); isiMacet(DATA); isiPeringatan(DATA); isiTabel(DATA); }
     else { banner('bahaya', 'fa-exclamation-triangle', 'Data penyimpanan gagal dihitung. Klik Muat ulang.'); }
   }
 

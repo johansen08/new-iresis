@@ -476,6 +476,41 @@ class Cron extends CI_Controller
         ]);
     }
 
+    /**
+     * Audit kelengkapan video packing satu hari (Tahap 4 optimasi webcam). Baca-saja: tidak
+     * mengubah database maupun berkas video. Hasil: logs/audit_video/audit_YYYY-MM-DD.json,
+     * ditampilkan sebagai peringatan di menu Penyimpanan Video.
+     *
+     *   php index.php cron audit_video                 (kemarin, 200 berkas sampel)
+     *   php index.php cron audit_video 2026-12-09 500  (tanggal dan jumlah sampel)
+     */
+    public function audit_video($tanggal = '', $sampel = 200)
+    {
+        set_time_limit(0);
+        $this->load->model('audit_video_fcd');
+
+        $t = DateTime::createFromFormat('!Y-m-d', (string) $tanggal);
+        if (!$t || $t->format('Y-m-d') !== (string) $tanggal || (string) $tanggal >= date('Y-m-d')) {
+            $tanggal = date('Y-m-d', strtotime('-1 day'));
+        }
+
+        $mulai = microtime(TRUE);
+        $hasil = $this->audit_video_fcd->jalankan($tanggal, max(0, min(2000, (int) $sampel)));
+        $ring  = isset($hasil['ringkasan']) ? $hasil['ringkasan'] : [];
+
+        $this->_log('cron_audit_video', [
+            'success'   => !empty($hasil['success']),
+            'tanggal'   => $tanggal,
+            'pesan'     => isset($hasil['pesan']) ? $hasil['pesan'] : 'selesai',
+            'total'     => isset($ring['total']) ? $ring['total'] : 0,
+            'dinilai'   => isset($ring['dinilai']) ? $ring['dinilai'] : 0,
+            'terpotong' => isset($ring['terpotong']) ? $ring['terpotong'] : 0,
+            'terputus'  => isset($ring['terputus']) ? $ring['terputus'] : 0,
+            'hilang'    => isset($hasil['disk']['hilang']) ? $hasil['disk']['hilang'] : 0,
+            'detik'     => round(microtime(TRUE) - $mulai, 1),
+        ], FALSE);
+    }
+
     /** Jendela pemindahan video ke HDD: 03.00 sampai 07.00. */
     const PINDAH_JAM_MULAI = 3;
     const PINDAH_JAM_SELESAI = 7;
