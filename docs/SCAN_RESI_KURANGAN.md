@@ -16,6 +16,15 @@ atau dihapus dari daftar.
   dari nama akun (`Cs_new::_pecah_nama_user`, salinannya di model).
 - Aksi: **Edit** (ganti nomor resi lewat modal; waktu & scanner tetap) dan **Hapus** (konfirmasi dulu).
 
+## Export Excel
+
+Tombol **Export Excel** di kepala tabel mengunduh `Resi_Kurangan_<tanggal>.xlsx` sesuai **kata kunci pencarian
+yang sedang aktif** (kosong = semua, maks. 50.000 baris, terbaru dulu). Isi: judul + keterangan (pengunduh, jumlah,
+pencarian), kolom No / No. Resi (teks, tidak diubah Excel jadi angka) / Tanggal Scan / Jam Scan (nilai tanggal & waktu
+asli) / No. Absen / Scan By. Styling: header ungu, border tipis, zebra, kolom rata, freeze pane, autofilter, tanpa
+gridline, A4 dengan header diulang tiap halaman. Endpoint `POST scan-resi-kurangan/export` (cek akses sama seperti
+endpoint lain); dipicu lewat form tersembunyi ke iframe supaya halaman SPA tidak berpindah.
+
 ## Data
 
 Tabel `tblresi_kurangan` (dibuat `MY_Controller::run_scan_resi_kurangan_migration`, `BOOTSTRAP_VERSI` 2026-12-10.1):

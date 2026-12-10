@@ -725,3 +725,4 @@ $route['scan-resi-kurangan/scan']     = 'scan_resi_kurangan/scan';
 $route['scan-resi-kurangan/get-data'] = 'scan_resi_kurangan/get_data';
 $route['scan-resi-kurangan/edit']     = 'scan_resi_kurangan/edit';
 $route['scan-resi-kurangan/hapus']    = 'scan_resi_kurangan/hapus';
+$route['scan-resi-kurangan/export']    = 'scan_resi_kurangan/export';
