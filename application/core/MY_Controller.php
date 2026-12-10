@@ -108,7 +108,7 @@ class MY_Controller extends CI_Controller
      * berkas ini. Itulah satu-satunya pemicu agar blok migrasi dijalankan ulang
      * di server, sekaligus membuang cache pohon menu semua pengguna.
      */
-    const BOOTSTRAP_VERSI = '2026-12-10.1';
+    const BOOTSTRAP_VERSI = '2026-12-10.2';
 
     /**
      * Menjalankan seluruh migrasi + auto-create menu SEKALI saja per versi.
@@ -2924,7 +2924,7 @@ class MY_Controller extends CI_Controller
                 'parentid'    => $induk ? $induk->parentid : 51,
                 'uri'         => $uri,
                 'icon'        => 'fa fa-barcode',
-                'sortorder'   => 68,
+                'sortorder'   => 60,
                 'description' => 'Scan resi paket kurangan; daftar bisa diedit atau dihapus kalau salah scan.',
                 'isactive'    => 1,
                 'createdby'   => 1,
@@ -2934,6 +2934,15 @@ class MY_Controller extends CI_Controller
         } else {
             $menu_id = $menu->id;
         }
+
+        // 2026-12-10.2: Scan Resi Kurangan persis di atas Cek Top Level (61). Manajemen Komplain (sebelumnya 60)
+        // digeser ke 59 supaya tiap menu punya urutan sendiri. Hanya sortorder yang berubah, dan hanya bila belum
+        // sesuai (aman dijalankan berulang).
+        $tgl = date('Y-m-d H:i:s');
+        $this->db->where(array('uri' => 'cs/complain-management', 'sortorder' => 60))
+            ->update('menu', array('sortorder' => 59, 'updatedby' => 1, 'updated' => $tgl));
+        $this->db->where(array('id' => $menu_id, 'sortorder <>' => 60))
+            ->update('menu', array('sortorder' => 60, 'updatedby' => 1, 'updated' => $tgl));
 
         $role_boleh = [1, 2];
         if ($induk) {
