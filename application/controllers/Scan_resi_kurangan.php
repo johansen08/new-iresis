@@ -102,8 +102,10 @@ class Scan_resi_kurangan extends MY_Controller
         ini_set('memory_limit', '1024M');
         set_time_limit(0);
 
-        $cari  = trim((string) $this->input->post('search_text'));
-        $baris = $this->scan_resi_kurangan_fcd->untuk_export($cari);
+        $cari    = trim((string) $this->input->post('search_text'));
+        $periode = (string) $this->input->post('periode');
+        $baris   = $this->scan_resi_kurangan_fcd->untuk_export($cari, 50000, $periode);
+        $rentang = Scan_resi_kurangan_fcd::parse_periode($periode);
 
         $xl    = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
         $sheet = $xl->getActiveSheet();
@@ -117,6 +119,7 @@ class Scan_resi_kurangan extends MY_Controller
         $sheet->mergeCells('A1:' . $kolom_akhir . '1');
         $nama_pengunduh = isset($this->data['user']['name']) ? $this->data['user']['name'] : '-';
         $ket = 'Diunduh ' . date('d/m/Y H:i') . ' oleh ' . $nama_pengunduh . ' | Jumlah: ' . count($baris) . ' resi'
+            . ($rentang ? ' | Periode: ' . date('d/m/Y', strtotime($rentang['dari'])) . ' - ' . date('d/m/Y', strtotime($rentang['sampai'])) : ' | Periode: semua tanggal')
             . ($cari !== '' ? ' | Pencarian: "' . $cari . '"' : '');
         $sheet->setCellValue('A2', $ket);
         $sheet->mergeCells('A2:' . $kolom_akhir . '2');
@@ -131,7 +134,7 @@ class Scan_resi_kurangan extends MY_Controller
             $sheet->setCellValue('A' . $r, $no++);
             // Resi sebagai teks: jangan dibaca Excel sebagai angka / notasi ilmiah
             $sheet->setCellValueExplicit('B' . $r, (string) $b->noresi, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
-            $sheet->setCellValue('C' . $r, \PhpOffice\PhpSpreadsheet\Shared\Date::PHPToExcel($t));
+            $sheet->setCellValue('C' . $r, \PhpOffice\PhpSpreadsheet\Shared\Date::PHPToExcel(new \DateTime(date('Y-m-d', $t)))  /* objek lokal: timestamp int dibaca UTC dan menggeser tanggal untuk jam 00-07 WIB */);
             $sheet->setCellValue('D' . $r, ($t - strtotime(date('Y-m-d', $t))) / 86400);
             $sheet->setCellValueExplicit('E' . $r, (string) $b->no_absen_input, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $sheet->setCellValue('F' . $r, mb_strtoupper((string) $b->nama_penginput));
@@ -234,7 +237,7 @@ class Scan_resi_kurangan extends MY_Controller
             $panjang = 25;
         }
 
-        $d = $this->scan_resi_kurangan_fcd->daftar($cari, $kolom, $arah, $mulai, $panjang);
+        $d = $this->scan_resi_kurangan_fcd->daftar($cari, $kolom, $arah, $mulai, $panjang, (string) $this->input->post('periode'));
 
         $h = function ($s) {
             return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');

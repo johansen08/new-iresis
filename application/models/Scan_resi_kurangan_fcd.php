@@ -205,18 +205,20 @@ class Scan_resi_kurangan_fcd extends CI_Model
      * Data DataTables server-side. Kolom: 0 resi, 1 waktu scan, 2 scan by.
      * @return array ['total', 'terfilter', 'baris' => [object...], 'hari_ini']
      */
-    public function daftar($cari, $kolom_urut, $arah, $mulai, $panjang)
+    public function daftar($cari, $kolom_urut, $arah, $mulai, $panjang, $periode = '')
     {
-        $total = (int) $this->db->where('is_deleted', 0)->count_all_results(self::TABEL);
+        // Total = jumlah resi pada periode terpilih (tanpa pencarian); kosong = semua tanggal
+        $this->_filter('', $periode);
+        $total = (int) $this->db->count_all_results(self::TABEL);
 
-        $this->_filter($cari);
+        $this->_filter($cari, $periode);
         $terfilter = (int) $this->db->count_all_results(self::TABEL);
 
         $urut = [0 => 'noresi', 1 => 'scan_at', 2 => 'nama_penginput'];
         $kolom = isset($urut[$kolom_urut]) ? $urut[$kolom_urut] : 'scan_at';
         $arah  = strtolower($arah) === 'asc' ? 'ASC' : 'DESC';
 
-        $this->_filter($cari);
+        $this->_filter($cari, $periode);
         $this->db->order_by($kolom, $arah)->order_by('id_kurangan', $arah);
         if ($panjang > 0) {
             $this->db->limit($panjang, max(0, $mulai));
@@ -229,17 +231,48 @@ class Scan_resi_kurangan_fcd extends CI_Model
     }
 
     /** Semua baris aktif sesuai pencarian (terbaru dulu) untuk export; dibatasi supaya memori aman. */
-    public function untuk_export($cari, $batas = 50000)
+    public function untuk_export($cari, $batas = 50000, $periode = '')
     {
-        $this->_filter($cari);
+        $this->_filter($cari, $periode);
         $this->db->order_by('scan_at', 'DESC')->order_by('id_kurangan', 'DESC')->limit((int) $batas);
 
         return $this->db->get(self::TABEL)->result();
     }
 
-    private function _filter($cari)
+    /**
+     * "YYYY-MM-DD - YYYY-MM-DD" -> ['dari' => 'YYYY-MM-DD', 'sampai' => 'YYYY-MM-DD'], atau NULL kalau kosong/tidak valid.
+     * Tanggal yang terbalik ditukar; tanggal yang tidak ada di kalender (mis. 2026-02-31) ditolak.
+     */
+    public static function parse_periode($teks)
+    {
+        $bagian = explode(' - ', trim((string) $teks));
+        if (count($bagian) !== 2) {
+            return NULL;
+        }
+        $hasil = [];
+        foreach ($bagian as $b) {
+            $b = trim($b);
+            $d = DateTime::createFromFormat('Y-m-d', $b);
+            if (!$d || $d->format('Y-m-d') !== $b) {
+                return NULL;
+            }
+            $hasil[] = $b;
+        }
+        if ($hasil[0] > $hasil[1]) {
+            $hasil = [$hasil[1], $hasil[0]];
+        }
+        return ['dari' => $hasil[0], 'sampai' => $hasil[1]];
+    }
+
+    private function _filter($cari, $periode = '')
     {
         $this->db->where('is_deleted', 0);
+        $p = self::parse_periode($periode);
+        if ($p) {
+            // Rentang setengah terbuka supaya index (is_deleted, scan_at) terpakai dan detik 23:59:59 ikut masuk
+            $this->db->where('scan_at >=', $p['dari'] . ' 00:00:00');
+            $this->db->where('scan_at <', date('Y-m-d', strtotime($p['sampai'] . ' +1 day')) . ' 00:00:00');
+        }
         $cari = trim((string) $cari);
         if ($cari !== '') {
             $this->db->group_start()
