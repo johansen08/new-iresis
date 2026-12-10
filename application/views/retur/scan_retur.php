@@ -97,7 +97,8 @@
                   .rak-bundle .rak-baris > span { display:table-cell; padding:3px 6px; border-bottom:1px dotted #d5dae1; vertical-align:middle; }
                   .rak-bundle .rak-baris:last-child > span { border-bottom:0; }
                   .rak-bundle .rak-sku { overflow-wrap:anywhere; min-width:90px; }
-                  .rak-bundle .rak-qty { white-space:nowrap; color:#6b7480; text-align:center; }
+                  .rak-bundle .rak-qty { white-space:nowrap; text-align:center; width:48px; }
+                  .rak-bundle .rak-qty b { display:inline-block; min-width:34px; padding:1px 6px; color:#000; font-weight:700; background:#e3e8ef; border-radius:10px; }
                   .rak-bundle .rak-nomor { white-space:nowrap; text-align:right; font-weight:700; }
                   .rak-bundle-judul { font-size:11px; text-transform:uppercase; letter-spacing:.4px; color:#6b7480; margin-bottom:2px; }
                   .datatable-buka-retur .badge-qty { display:inline-block; min-width:32px; padding:3px 10px; font-weight:700; font-size:14px; background:#eef2f7; border-radius:12px; }
@@ -511,7 +512,7 @@ $(document).ready(function() {
         return '<div class="rak-bundle-judul">Isi bundling (SKU &times; qty : rak)</div><div class="rak-bundle">' +
             $.map(item.komponen, function(k) {
                 return '<div class="rak-baris"><span class="rak-sku">' + aman(k.sku) + '</span>' +
-                    '<span class="rak-qty">&times;' + k.qty + '</span>' +
+                    '<span class="rak-qty"><b>&times;' + k.qty + '</b></span>' +
                     '<span class="rak-nomor">' + aman(k.no_rak || '-') + '</span></div>';
             }).join('') + '</div>';
     }
