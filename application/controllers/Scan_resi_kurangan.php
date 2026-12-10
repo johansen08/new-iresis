@@ -86,6 +86,127 @@ class Scan_resi_kurangan extends MY_Controller
         $this->make_ajax_response($h['ok'] ? 200 : 400, $h['message']);
     }
 
+    /**
+     * POST (form tersembunyi dari tombol Export) -> berkas .xlsx daftar resi kurangan
+     * sesuai kata kunci pencarian yang sedang aktif di layar.
+     */
+    public function export()
+    {
+        if ($this->input->method() !== 'post' || !$this->boleh()) {
+            $this->make_ajax_response(403, 'Anda tidak punya akses ke menu ini.');
+        }
+        if ($this->session->userdata('mode_arsip')) {
+            $this->make_ajax_response(200, 'Mode Arsip aktif: data resi kurangan tidak tersedia.');
+        }
+
+        ini_set('memory_limit', '1024M');
+        set_time_limit(0);
+
+        $cari  = trim((string) $this->input->post('search_text'));
+        $baris = $this->scan_resi_kurangan_fcd->untuk_export($cari);
+
+        $xl    = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $xl->getActiveSheet();
+        $sheet->setTitle('Resi Kurangan');
+
+        $kolom_akhir = 'F';
+        $judul_kolom = ['No', 'No. Resi', 'Tanggal Scan', 'Jam Scan', 'No. Absen', 'Scan By'];
+
+        // Judul + keterangan
+        $sheet->setCellValue('A1', 'DAFTAR RESI KURANGAN');
+        $sheet->mergeCells('A1:' . $kolom_akhir . '1');
+        $nama_pengunduh = isset($this->data['user']['name']) ? $this->data['user']['name'] : '-';
+        $ket = 'Diunduh ' . date('d/m/Y H:i') . ' oleh ' . $nama_pengunduh . ' | Jumlah: ' . count($baris) . ' resi'
+            . ($cari !== '' ? ' | Pencarian: "' . $cari . '"' : '');
+        $sheet->setCellValue('A2', $ket);
+        $sheet->mergeCells('A2:' . $kolom_akhir . '2');
+
+        $hdr = 4;
+        $sheet->fromArray($judul_kolom, null, 'A' . $hdr);
+
+        $r  = $hdr + 1;
+        $no = 1;
+        foreach ($baris as $b) {
+            $t = strtotime($b->scan_at);
+            $sheet->setCellValue('A' . $r, $no++);
+            // Resi sebagai teks: jangan dibaca Excel sebagai angka / notasi ilmiah
+            $sheet->setCellValueExplicit('B' . $r, (string) $b->noresi, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValue('C' . $r, \PhpOffice\PhpSpreadsheet\Shared\Date::PHPToExcel($t));
+            $sheet->setCellValue('D' . $r, ($t - strtotime(date('Y-m-d', $t))) / 86400);
+            $sheet->setCellValueExplicit('E' . $r, (string) $b->no_absen_input, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValue('F' . $r, mb_strtoupper((string) $b->nama_penginput));
+            $r++;
+        }
+        $akhir = max($r - 1, $hdr);
+
+        // ---- styling ----
+        $thin = ['borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, 'color' => ['rgb' => 'E2E8F0']];
+        $tengah = \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER;
+        $sheet->getStyle('A1')->applyFromArray(['font' => ['bold' => true, 'size' => 16, 'color' => ['rgb' => '0F172A']]]);
+        $sheet->getStyle('A2')->applyFromArray(['font' => ['italic' => true, 'size' => 10, 'color' => ['rgb' => '64748B']]]);
+        $sheet->getRowDimension(1)->setRowHeight(26);
+        $sheet->getStyle('A1:A2')->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER);
+
+        $sheet->getStyle('A' . $hdr . ':' . $kolom_akhir . $hdr)->applyFromArray([
+            'font'      => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill'      => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '4F46E5']],
+            'alignment' => ['horizontal' => $tengah, 'vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER],
+            'borders'   => ['allBorders' => $thin],
+        ]);
+        $sheet->getRowDimension($hdr)->setRowHeight(22);
+
+        if ($r > $hdr + 1) {
+            $isi = 'A' . ($hdr + 1) . ':' . $kolom_akhir . $akhir;
+            $sheet->getStyle($isi)->applyFromArray([
+                'borders'   => ['allBorders' => $thin],
+                'alignment' => ['vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER],
+            ]);
+            // Zebra
+            for ($i = $hdr + 2; $i <= $akhir; $i += 2) {
+                $sheet->getStyle('A' . $i . ':' . $kolom_akhir . $i)->getFill()
+                    ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('F8FAFC');
+            }
+            foreach (['A', 'C', 'D', 'E'] as $k) {
+                $sheet->getStyle($k . ($hdr + 1) . ':' . $k . $akhir)->getAlignment()->setHorizontal($tengah);
+            }
+            $sheet->getStyle('B' . ($hdr + 1) . ':B' . $akhir)->getFont()->setBold(true);
+            $sheet->getStyle('B' . ($hdr + 1) . ':B' . $akhir)->getAlignment()->setWrapText(true);
+            $sheet->getStyle('C' . ($hdr + 1) . ':C' . $akhir)->getNumberFormat()->setFormatCode('dd/mm/yyyy');
+            $sheet->getStyle('D' . ($hdr + 1) . ':D' . $akhir)->getNumberFormat()->setFormatCode('hh:mm:ss');
+        } else {
+            $sheet->setCellValue('A' . ($hdr + 1), 'Tidak ada data resi kurangan.');
+            $sheet->mergeCells('A' . ($hdr + 1) . ':' . $kolom_akhir . ($hdr + 1));
+            $sheet->getStyle('A' . ($hdr + 1))->applyFromArray([
+                'font'      => ['italic' => true, 'color' => ['rgb' => '64748B']],
+                'alignment' => ['horizontal' => $tengah],
+            ]);
+        }
+
+        foreach (['A' => 7, 'B' => 34, 'C' => 15, 'D' => 12, 'E' => 12, 'F' => 30] as $k => $lebar) {
+            $sheet->getColumnDimension($k)->setWidth($lebar);
+        }
+        $sheet->freezePane('A' . ($hdr + 1));
+        $sheet->setAutoFilter('A' . $hdr . ':' . $kolom_akhir . $akhir);
+
+        // Siap cetak: A4 portrait, judul tabel diulang tiap halaman
+        $ps = $sheet->getPageSetup();
+        $ps->setOrientation(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_PORTRAIT);
+        $ps->setPaperSize(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::PAPERSIZE_A4);
+        $ps->setFitToWidth(1);
+        $ps->setFitToHeight(0);
+        $ps->setRowsToRepeatAtTopByStartAndEnd($hdr, $hdr);
+        $sheet->setShowGridlines(false);
+
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="Resi_Kurangan_' . date('Ymd_His') . '.xlsx"');
+        header('Cache-Control: max-age=0');
+        (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($xl))->save('php://output');
+        exit;
+    }
+
     /** DataTables server-side: baris berupa array string HTML (konvensi proyek). */
     public function get_data()
     {

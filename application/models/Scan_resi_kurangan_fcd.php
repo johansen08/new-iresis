@@ -228,6 +228,15 @@ class Scan_resi_kurangan_fcd extends CI_Model
         return ['total' => $total, 'terfilter' => $terfilter, 'baris' => $baris, 'hari_ini' => $hari_ini];
     }
 
+    /** Semua baris aktif sesuai pencarian (terbaru dulu) untuk export; dibatasi supaya memori aman. */
+    public function untuk_export($cari, $batas = 50000)
+    {
+        $this->_filter($cari);
+        $this->db->order_by('scan_at', 'DESC')->order_by('id_kurangan', 'DESC')->limit((int) $batas);
+
+        return $this->db->get(self::TABEL)->result();
+    }
+
     private function _filter($cari)
     {
         $this->db->where('is_deleted', 0);

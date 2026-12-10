@@ -91,6 +91,7 @@ if (!empty($akses_ditolak)): ?>
         <span class="rk-chip">Hari ini <b id="rk-n-hari">&ndash;</b></span>
         <span class="rk-chip">Total <b id="rk-n-total">&ndash;</b></span>
       </div>
+      <button type="button" class="rk-btn rk-btn-s" id="rk-export" title="Unduh daftar (sesuai pencarian yang aktif) sebagai Excel"><i class="fa fa-file-excel-o"></i> Export Excel</button>
       <div class="rk-search"><i class="fa fa-search"></i><input type="text" id="rk-cari" placeholder="Cari resi atau nama scanner…" autocomplete="off"></div>
     </div>
     <div class="rk-card-b">
@@ -130,6 +131,7 @@ if (!empty($akses_ditolak)): ?>
     var URL_SCAN = '<?= base_url('scan-resi-kurangan/scan') ?>';
     var URL_DATA = '<?= base_url('scan-resi-kurangan/get-data') ?>';
     var URL_EDIT = '<?= base_url('scan-resi-kurangan/edit') ?>';
+    var URL_EXPORT = '<?= base_url('scan-resi-kurangan/export') ?>';
     var URL_HAPUS = '<?= base_url('scan-resi-kurangan/hapus') ?>';
 
     var SUARA = {ok: 'audio-alexis', 'double': 'audio-sudah-scan', kosong: 'audio-wrong', gagal: 'audio-wrong', ditolak: 'audio-wrong'};
@@ -259,6 +261,18 @@ if (!empty($akses_ditolak)): ?>
     });
 
     // ---------------------------------------------------------------- edit
+    // Export: form tersembunyi ke iframe, halaman SPA tidak ikut berpindah. Class "nojs" supaya tidak dibajak plugins.js.
+    $('#rk-export').on('click', function () {
+        var $f = $('<form method="post" class="nojs" action="' + URL_EXPORT + '" target="rk-unduh" style="display:none"></form>');
+        $f.append($('<input type="hidden" name="search_text">').val($('#rk-cari').val()));
+        if (!$('#rk-unduh').length) { $('body').append('<iframe name="rk-unduh" id="rk-unduh" style="display:none"></iframe>'); }
+        $f.appendTo('body').submit();
+        setTimeout(function () { $f.remove(); }, 1000);
+        noty_('Menyiapkan file Excel…', 'information');
+        fokus();
+    });
+
+    // Edit: buka modal
     $(document).on('click' + NS, '#rk-table .rk-edit', function () {
         $('#rk-edit-id').val($(this).data('id'));
         $('#rk-edit-resi').val($(this).attr('data-noresi'));
