@@ -1,0 +1,336 @@
+<?php
+// TIM CS > Scan Resi Kurangan. Aturan dan data: docs/SCAN_RESI_KURANGAN.md
+if (!empty($akses_ditolak)): ?>
+<div class="alert alert-danger" style="margin:20px">Anda tidak punya akses ke menu Scan Resi Kurangan.</div>
+<?php return; endif; ?>
+<style>
+  .rk { --primary: #4f46e5; --primary-light: rgba(79,70,229,.1); --slate: #f8fafc; --line: #e2e8f0; --txt: #334155; --muted: #64748b;
+        font-family: 'Inter', 'Segoe UI', sans-serif; color: #1e293b; }
+  .rk-card { background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,.05); margin-bottom: 18px; }
+  .rk-card-h { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+  .rk-card-h h2 { margin: 0; font-size: 16px; font-weight: 700; color: #0f172a; font-family: 'Outfit', 'Inter', sans-serif; }
+  .rk-card-b { padding: 18px 20px; }
+
+  .rk-scan { width: 100%; height: 56px; padding: 0 16px; font-size: 22px; font-weight: 600; letter-spacing: .02em; border: 2px solid var(--primary); border-radius: 10px; color: #0f172a; background: #fff; box-sizing: border-box; }
+  .rk-scan:focus { outline: none; box-shadow: 0 0 0 4px var(--primary-light); }
+  .rk-lock { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .rk-lock i { color: var(--primary); }
+
+  .rk-res { display: flex; align-items: center; gap: 14px; margin-top: 14px; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--slate); min-height: 64px; }
+  .rk-dot { flex: none; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; color: #fff; background: #94a3b8; }
+  .rk-tt { font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .rk-rn { font-size: 18px; font-weight: 700; color: #0f172a; word-break: break-all; }
+  .rk-msg { font-size: 13px; color: var(--txt); margin-top: 1px; }
+  .rk-res.ok  { background: #ecfdf5; border-color: #6ee7b7; } .rk-res.ok .rk-dot { background: #10b981; } .rk-res.ok .rk-tt { color: #047857; }
+  .rk-res.dbl { background: #fffbeb; border-color: #fcd34d; } .rk-res.dbl .rk-dot { background: #f59e0b; } .rk-res.dbl .rk-tt { color: #b45309; }
+  .rk-res.err { background: #fef2f2; border-color: #fca5a5; } .rk-res.err .rk-dot { background: #ef4444; } .rk-res.err .rk-tt { color: #b91c1c; }
+  .rk-res.wait .rk-dot { background: #6366f1; }
+  .rk-res.pop { animation: rkpop .35s ease; }
+  @keyframes rkpop { 0% { transform: scale(.97); } 60% { transform: scale(1.015); } 100% { transform: scale(1); } }
+
+  .rk-stat { display: flex; gap: 8px; flex-wrap: wrap; }
+  .rk-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: var(--slate); border: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+  .rk-chip b { color: #0f172a; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .rk-search { position: relative; width: 280px; max-width: 100%; }
+  .rk-search i { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: #94a3b8; }
+  .rk-search input { width: 100%; height: 36px; padding: 0 12px 0 32px; border: 1px solid var(--line); border-radius: 8px; font-size: 13.5px; box-sizing: border-box; }
+  .rk-search input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
+
+  .rk-wrap { border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; background: #fff; }
+  table.rk-table { width: 100% !important; margin: 0 !important; border-collapse: separate; border-spacing: 0; }
+  .rk-table > thead > tr > th { padding: 10px 14px; background: var(--slate); border-bottom: 1px solid var(--line); border-top: 0; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+  .rk-table > tbody > tr > td { padding: 10px 14px; border-top: 0; border-bottom: 1px solid #f1f5f9; font-size: 13.5px; color: var(--txt); vertical-align: middle; }
+  .rk-table > tbody > tr:nth-child(even) > td { background: #fafbfd; }
+  .rk-table > tbody > tr:hover > td { background: #f1f5ff; }
+  .rk-table > tbody > tr:last-child > td { border-bottom: 0; }
+  .rk-table > tbody > tr.rk-baru > td { animation: rkbaru 3s ease-out; }
+  @keyframes rkbaru { 0%, 55% { background: #d1fae5; } 100% { background: transparent; } }
+  .rk-resi { font-weight: 700; color: #0f172a; font-variant-numeric: tabular-nums; word-break: break-all; }
+  .rk-tgl { font-weight: 600; color: #0f172a; margin-right: 8px; } .rk-jam { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .rk-oleh { font-weight: 600; color: #0f172a; }
+  .rk-table th:last-child, .rk-table td:last-child { width: 90px; }
+  .rk-aksi { display: flex; gap: 2px; justify-content: flex-end; }
+  .rk-ibtn { width: 30px; height: 30px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #64748b; cursor: pointer; }
+  .rk-ibtn:hover { background: #fff; border-color: var(--line); color: var(--primary); }
+  .rk-ibtn.rk-hapus:hover { color: #dc2626; background: #fef2f2; border-color: #fecaca; }
+  .rk-foot { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 4px 0; font-size: 13px; color: var(--muted); }
+  .rk-foot .dataTables_length label { margin: 0; font-weight: 400; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .rk-pager { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .rk-foot .dataTables_length select { height: 30px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0 6px; background: #fff; }
+  .rk-foot .dataTables_paginate { margin: 0; }
+  .rk-btn { height: 38px; padding: 0 18px; border: 0; border-radius: 8px; font-weight: 600; font-size: 14px; cursor: pointer; }
+  .rk-btn-p { background: #4f46e5; color: #fff; } .rk-btn-p:hover { background: #4338ca; } .rk-btn-p[disabled] { opacity: .6; cursor: default; }
+  .rk-btn-s { background: #fff; color: #334155; border: 1px solid #e2e8f0; }
+  #rk-modal .form-control { height: 44px; font-size: 18px; font-weight: 600; }
+</style>
+
+<div class="rk" id="rk-root">
+  <!-- Scan: kursor dikunci di sini -->
+  <div class="rk-card">
+    <div class="rk-card-h"><h2><i class="fa fa-barcode"></i> Scan Resi Kurangan</h2></div>
+    <div class="rk-card-b">
+      <input type="text" class="rk-scan" id="rk-scan" placeholder="Scan nomor resi di sini…" autocomplete="off" spellcheck="false" autofocus>
+      <div class="rk-lock"><i class="fa fa-lock"></i> Kursor terkunci di kolom scan. Setiap scan langsung tersimpan dan kolom otomatis dikosongkan.</div>
+
+      <div class="rk-res" id="rk-res" aria-live="polite">
+        <div class="rk-dot" id="rk-dot">·</div>
+        <div>
+          <div class="rk-tt" id="rk-tt">Siap scan</div>
+          <div class="rk-rn" id="rk-rn">Scan resi paket yang kurang</div>
+          <div class="rk-msg" id="rk-msg"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabel resi kurangan -->
+  <div class="rk-card">
+    <div class="rk-card-h">
+      <h2>Daftar Resi Kurangan</h2>
+      <div class="rk-stat">
+        <span class="rk-chip">Hari ini <b id="rk-n-hari">&ndash;</b></span>
+        <span class="rk-chip">Total <b id="rk-n-total">&ndash;</b></span>
+      </div>
+      <div class="rk-search"><i class="fa fa-search"></i><input type="text" id="rk-cari" placeholder="Cari resi atau nama scanner…" autocomplete="off"></div>
+    </div>
+    <div class="rk-card-b">
+      <div class="rk-wrap">
+        <table class="rk-table table" id="rk-table">
+          <thead><tr><th>No. Resi</th><th>Tanggal &amp; Waktu Scan</th><th>Scan By</th><th style="text-align:right">Aksi</th></tr></thead>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Edit nomor resi (untuk salah scan) -->
+<div class="modal fade" id="rk-modal" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+        <h4 class="modal-title">Edit Nomor Resi</h4>
+      </div>
+      <div class="modal-body">
+        <p style="margin-bottom:10px;color:#64748b">Ganti nomor resi kalau salah scan. Waktu scan dan nama scanner tidak berubah.</p>
+        <input type="text" class="form-control" id="rk-edit-resi" autocomplete="off" spellcheck="false">
+        <input type="hidden" id="rk-edit-id">
+        <div class="text-danger" id="rk-edit-err" style="margin-top:8px;display:none"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="rk-btn rk-btn-s" data-dismiss="modal">Batal</button>
+        <button type="button" class="rk-btn rk-btn-p" id="rk-edit-simpan">Simpan</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="text/javascript">
+(function () {
+    var URL_SCAN = '<?= base_url('scan-resi-kurangan/scan') ?>';
+    var URL_DATA = '<?= base_url('scan-resi-kurangan/get-data') ?>';
+    var URL_EDIT = '<?= base_url('scan-resi-kurangan/edit') ?>';
+    var URL_HAPUS = '<?= base_url('scan-resi-kurangan/hapus') ?>';
+
+    var SUARA = {ok: 'audio-alexis', 'double': 'audio-sudah-scan', kosong: 'audio-wrong', gagal: 'audio-wrong', ditolak: 'audio-wrong'};
+    var JUDUL = {ok: 'Berhasil ditambahkan', 'double': 'Double — sudah tercatat', kosong: 'Resi kosong', gagal: 'Gagal menyimpan', ditolak: 'Tidak ada akses'};
+
+    var NS = '.rkkurangan';
+    $(document).off(NS);   // buka ulang menu: lepas handler dari pembukaan sebelumnya
+
+    var $scan = $('#rk-scan');
+    var antrian = [], sibuk = false, barusId = null, reloadTunda = null;
+
+    function hidup() { return document.getElementById('rk-scan') !== null; }   // false setelah pindah menu (SPA)
+    function suara(id) {
+        if (typeof suaraScan === 'function') { suaraScan(id); return; }
+        var el = document.getElementById(id);
+        if (el) { try { el.currentTime = 0; } catch (e) {} el.play(); }
+    }
+    function noty_(teks, tipe) { if (typeof noty === 'function') { noty({text: teks, layout: 'topRight', type: tipe || 'information', timeout: 3000}); } }
+    function angka(n) { return Number(n).toLocaleString('id-ID'); }
+
+    // ---------------------------------------------------------------- tabel
+    var tabel = $('#rk-table').DataTable({
+        processing: true,
+        serverSide: true,
+        ajax: {url: URL_DATA, type: 'POST', dataSrc: function (j) {
+            if (j && typeof j.hari_ini !== 'undefined') {
+                $('#rk-n-hari').text(angka(j.hari_ini));
+                $('#rk-n-total').text(angka(j.recordsTotal));
+            }
+            return j.data || [];
+        }},
+        columns: [{data: 0}, {data: 1}, {data: 2}, {data: 3, orderable: false}],
+        order: [[1, 'desc']],
+        pageLength: 25,
+        autoWidth: false,
+        searching: true,
+        lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
+        dom: 't<"rk-foot"<"rk-info"i><"rk-pager"lp>>',
+        language: {
+            emptyTable: 'Belum ada resi kurangan. Scan resi di atas untuk menambahkan.',
+            zeroRecords: 'Tidak ada resi yang cocok dengan pencarian.',
+            info: 'Menampilkan _START_&ndash;_END_ dari _TOTAL_ resi',
+            infoEmpty: 'Menampilkan 0 resi',
+            infoFiltered: '',
+            lengthMenu: 'Baris per halaman _MENU_',
+            processing: 'Memuat...',
+            paginate: {previous: '&lsaquo;', next: '&rsaquo;'}
+        },
+        drawCallback: function () {
+            if (barusId) {   // sorot baris yang baru discan
+                $('#rk-table .rk-resi[data-id="' + barusId + '"]').closest('tr').addClass('rk-baru');
+                barusId = null;
+            }
+        }
+    });
+
+    var tundaCari = null;
+    $('#rk-cari').on('input', function () {
+        var v = this.value;
+        clearTimeout(tundaCari);
+        tundaCari = setTimeout(function () { tabel.search(v).draw(); }, 300);
+    });
+
+    function muatUlang() {   // balik ke halaman 1 supaya resi baru (urut terbaru) langsung kelihatan
+        clearTimeout(reloadTunda);
+        reloadTunda = setTimeout(function () { if (hidup()) { tabel.ajax.reload(null, true); } }, 120);
+    }
+
+    // ---------------------------------------------------------------- banner
+    function banner(kls, titik, judul, resi, pesan) {
+        var $r = $('#rk-res');
+        $r.attr('class', 'rk-res ' + kls);
+        void $r[0].offsetWidth;   // mulai ulang animasi
+        $r.addClass('pop');
+        $('#rk-dot').text(titik);
+        $('#rk-tt').text(judul);
+        $('#rk-rn').text(resi);
+        $('#rk-msg').text(pesan || '');
+    }
+
+    function selesai(item, r) {
+        var kode = r.kode || 'gagal';
+        var kls = kode === 'ok' ? 'ok' : (kode === 'double' ? 'dbl' : 'err');
+        if (hidup()) {
+            var pesan = r.message || '';
+            if (kode === 'ok' && r.scan_at) { pesan = 'Disimpan ' + r.scan_at.substr(11, 8) + ' oleh ' + (r.scan_by || '-'); }
+            banner(kls, kls === 'ok' ? '✓' : (kls === 'dbl' ? '!' : '✕'), JUDUL[kode] || 'Gagal', r.noresi || item, pesan);
+        }
+        suara(SUARA[kode] || 'audio-wrong');
+        if (kode === 'ok') { barusId = r.id; }
+    }
+
+    // Antrian berurutan: scan beruntun tidak saling tumpang tindih; kolom tetap langsung kosong.
+    function proses() {
+        if (sibuk || !antrian.length) { return; }
+        sibuk = true;
+        var item = antrian.shift();
+        $.ajax({
+            url: URL_SCAN, type: 'post', dataType: 'json', cache: false, timeout: 15000, data: {noresi: item},
+            success: function (res) {
+                var d = (res && res.data) ? res.data : {};
+                if (!d.kode) { d = {kode: 'gagal', noresi: item, message: (res && res.message) || 'Respons server tidak dikenal.'}; }
+                if (!d.message) { d.message = (res && res.message) || ''; }
+                selesai(item, d);
+            },
+            error: function (xhr, status) {
+                selesai(item, {kode: 'gagal', noresi: item,
+                    message: status === 'timeout' ? 'Server tidak merespons. Scan ulang resi ini.' : 'Terjadi kesalahan jaringan/server. Scan ulang resi ini.'});
+            },
+            complete: function () {
+                sibuk = false;
+                if (antrian.length) { proses(); } else { muatUlang(); }
+            }
+        });
+    }
+
+    $scan.on('keydown', function (e) {
+        if (e.which === 13) {   // Enter dari alat scan
+            e.preventDefault();
+            var v = $.trim(this.value);
+            this.value = '';    // langsung bersih: scan berikutnya tidak ter-append
+            if (!v) { return; }
+            banner('wait', '…', 'Memproses', v, '');
+            antrian.push(v);
+            proses();
+        }
+    });
+
+    // ---------------------------------------------------------------- edit
+    $(document).on('click' + NS, '#rk-table .rk-edit', function () {
+        $('#rk-edit-id').val($(this).data('id'));
+        $('#rk-edit-resi').val($(this).attr('data-noresi'));
+        $('#rk-edit-err').hide();
+        $('#rk-modal').modal('show');
+    });
+    $('#rk-modal').on('shown.bs.modal', function () { $('#rk-edit-resi').focus().select(); })
+                  .on('hidden.bs.modal', function () { fokus(); });
+    $('#rk-edit-resi').on('keydown', function (e) { if (e.which === 13) { e.preventDefault(); $('#rk-edit-simpan').click(); } });
+
+    $('#rk-edit-simpan').on('click', function () {
+        var $b = $(this).prop('disabled', true);
+        $.ajax({
+            url: URL_EDIT, type: 'post', dataType: 'json', cache: false, timeout: 15000,
+            data: {id: $('#rk-edit-id').val(), noresi: $('#rk-edit-resi').val()},
+            success: function (res) {
+                if (res && res.code === 200) {
+                    $('#rk-modal').modal('hide');
+                    noty_(res.message, 'success');
+                    tabel.ajax.reload(null, false);
+                } else {
+                    $('#rk-edit-err').text((res && res.message) || 'Gagal menyimpan.').show();
+                }
+            },
+            error: function () { $('#rk-edit-err').text('Terjadi kesalahan jaringan/server.').show(); },
+            complete: function () { $b.prop('disabled', false); }
+        });
+    });
+
+    // ---------------------------------------------------------------- hapus
+    $(document).on('click' + NS, '#rk-table .rk-hapus', function () {
+        var id = $(this).data('id'), resi = $(this).attr('data-noresi');
+        noty({
+            text: 'Hapus resi <strong>' + $('<div>').text(resi).html() + '</strong> dari daftar resi kurangan?<br><small class="text-muted">Dipakai kalau resi ini salah scan (bukan kurangan). Data disembunyikan, bukan dihapus fisik.</small>',
+            type: 'warning', layout: 'center', modal: true,
+            buttons: [
+                {addClass: 'btn btn-danger btn-clean', text: 'Ya, Hapus', onClick: function ($n) {
+                    $n.close();
+                    $.ajax({
+                        url: URL_HAPUS, type: 'post', dataType: 'json', cache: false, timeout: 15000, data: {id: id},
+                        success: function (res) {
+                            if (res && res.code === 200) { noty_(res.message, 'success'); }
+                            else { noty_((res && res.message) || 'Gagal menghapus.', 'error'); }
+                            tabel.ajax.reload(null, false);
+                        },
+                        error: function () { noty_('Terjadi kesalahan jaringan/server.', 'error'); },
+                        complete: fokus
+                    });
+                }},
+                {addClass: 'btn btn-default btn-clean', text: 'Batal', onClick: function ($n) { $n.close(); fokus(); }}
+            ]
+        });
+    });
+
+    // ---------------------------------------------------------------- kunci kursor
+    // Kursor selalu kembali ke kolom scan, kecuali sedang mengetik di kolom lain
+    // (cari / edit) atau modal edit terbuka. Handler dilepas otomatis saat pindah menu.
+    function fokus() {
+        setTimeout(function () {
+            if (!hidup()) { return; }
+            if ($('#rk-modal').hasClass('in')) { return; }
+            var a = document.activeElement;
+            if (a && a !== document.body && a !== $scan[0] && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { return; }
+            $scan.focus();
+        }, 0);
+    }
+    $scan.on('blur', fokus);
+    $(document).on('click' + NS, function () {
+        if (!hidup()) { $(document).off(NS); return; }   // sudah pindah menu
+        fokus();
+    });
+
+    $scan.focus();
+})();
+</script>
