@@ -108,7 +108,7 @@ class MY_Controller extends CI_Controller
      * berkas ini. Itulah satu-satunya pemicu agar blok migrasi dijalankan ulang
      * di server, sekaligus membuang cache pohon menu semua pengguna.
      */
-    const BOOTSTRAP_VERSI = '2026-12-08.4';
+    const BOOTSTRAP_VERSI = '2026-12-10.1';
 
     /**
      * Menjalankan seluruh migrasi + auto-create menu SEKALI saja per versi.
@@ -207,6 +207,7 @@ class MY_Controller extends CI_Controller
         $this->run_status_label_mp_migration();
         $this->run_pk_gb_migration();
         $this->run_update_picker_spesial_migration();
+        $this->run_scan_resi_kurangan_migration();
 
         @file_put_contents($penanda, self::BOOTSTRAP_VERSI, LOCK_EX);
 
@@ -2879,6 +2880,75 @@ class MY_Controller extends CI_Controller
                 AND table_name = 'tblretur_serah_terima' AND column_name = ?", array($kolom))->row();
             if ((int) $ada->n === 0) {
                 $this->db->query("ALTER TABLE `tblretur_serah_terima` ADD COLUMN `{$kolom}` {$def}");
+            }
+        }
+    }
+
+    /**
+     * Menu TIM CS -> "Scan Resi Kurangan" + tabel tblresi_kurangan (docs/SCAN_RESI_KURANGAN.md).
+     *
+     * noresi_aktif berisi resi selama baris aktif dan NULL setelah di-soft-delete;
+     * UNIQUE di kolom itu mencegah resi aktif ganda tapi tetap membolehkan resi
+     * yang pernah dihapus discan lagi (MySQL membolehkan banyak NULL di UNIQUE).
+     *
+     * Hak akses disalin dari Manajemen Komplain CS New (+ role 1 dan 2), sebagai
+     * tambahan baris roleaccess saja -- yang sudah ada tidak diubah.
+     */
+    protected function run_scan_resi_kurangan_migration()
+    {
+        $this->db->query("CREATE TABLE IF NOT EXISTS `tblresi_kurangan` (
+          `id_kurangan` int(11) NOT NULL AUTO_INCREMENT,
+          `noresi` varchar(100) NOT NULL,
+          `noresi_aktif` varchar(100) DEFAULT NULL,
+          `scan_at` datetime NOT NULL,
+          `scan_by` int(11) NOT NULL,
+          `no_absen_input` varchar(20) DEFAULT NULL,
+          `nama_penginput` varchar(100) DEFAULT NULL,
+          `updated_at` datetime DEFAULT NULL,
+          `updated_by` int(11) DEFAULT NULL,
+          `is_deleted` tinyint(1) NOT NULL DEFAULT 0,
+          `deleted_at` datetime DEFAULT NULL,
+          `deleted_by` int(11) DEFAULT NULL,
+          PRIMARY KEY (`id_kurangan`),
+          UNIQUE KEY `uq_kurangan_resi_aktif` (`noresi_aktif`),
+          KEY `idx_kurangan_scan` (`is_deleted`, `scan_at`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
+
+        $uri   = 'scan-resi-kurangan';
+        $induk = $this->db->order_by('id', 'ASC')->limit(1)->get_where('menu', ['uri' => 'cs-new/complain-management'])->row();
+
+        $menu = $this->db->order_by('id', 'ASC')->limit(1)->get_where('menu', ['uri' => $uri])->row();
+        if (!$menu) {
+            $this->db->insert('menu', [
+                'name'        => 'Scan Resi Kurangan',
+                'parentid'    => $induk ? $induk->parentid : 51,
+                'uri'         => $uri,
+                'icon'        => 'fa fa-barcode',
+                'sortorder'   => 68,
+                'description' => 'Scan resi paket kurangan; daftar bisa diedit atau dihapus kalau salah scan.',
+                'isactive'    => 1,
+                'createdby'   => 1,
+                'created'     => date('Y-m-d H:i:s')
+            ]);
+            $menu_id = $this->db->insert_id();
+        } else {
+            $menu_id = $menu->id;
+        }
+
+        $role_boleh = [1, 2];
+        if ($induk) {
+            foreach ($this->db->get_where('roleaccess', ['menuid' => $induk->id])->result_array() as $r) {
+                $role_boleh[] = (int) $r['roleid'];
+            }
+        }
+        foreach (array_unique($role_boleh) as $roleid) {
+            if (!$this->db->get_where('roleaccess', ['roleid' => $roleid, 'menuid' => $menu_id])->row()) {
+                $this->db->insert('roleaccess', [
+                    'roleid'    => $roleid,
+                    'menuid'    => $menu_id,
+                    'created'   => date('Y-m-d H:i:s'),
+                    'createdby' => 1
+                ]);
             }
         }
     }

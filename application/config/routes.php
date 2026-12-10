@@ -718,3 +718,10 @@ $route['cs/daftar-transfer-top-level/detail'] = 'top_level/transfer_detail';
 $route['cs/daftar-transfer-top-level/edit']   = 'top_level/transfer_edit';
 $route['cs/daftar-transfer-top-level/sku']    = 'top_level/transfer_sku';
 $route['cs/daftar-transfer-top-level/tim']    = 'top_level/transfer_tim';
+
+// TIM CS -> Scan Resi Kurangan (docs/SCAN_RESI_KURANGAN.md)
+$route['scan-resi-kurangan']          = 'scan_resi_kurangan/index';
+$route['scan-resi-kurangan/scan']     = 'scan_resi_kurangan/scan';
+$route['scan-resi-kurangan/get-data'] = 'scan_resi_kurangan/get_data';
+$route['scan-resi-kurangan/edit']     = 'scan_resi_kurangan/edit';
+$route['scan-resi-kurangan/hapus']    = 'scan_resi_kurangan/hapus';
