@@ -93,6 +93,12 @@ class Video_unggah extends CI_Controller
         }
     }
 
+    /** Versi packer_video.js yang disajikan sekarang; sama dengan ?v= di main.php (Tahap 2d). */
+    private function versi_js_perekam()
+    {
+        return (string) (@filemtime(FCPATH . 'assets/js/packer_video.js') ?: '');
+    }
+
     /** Model packer dimuat hanya bila perlu (jalur Fake Video Packing). */
     private function muat_packer_fcd()
     {
@@ -365,6 +371,7 @@ class Video_unggah extends CI_Controller
                 'ukuran'    => (int) $sesi->ukuran_byte,
                 'selesai'   => TRUE,
                 'hasil'     => 'duplikat',
+                'js_versi'  => $this->versi_js_perekam(),
             ]);
         }
 
@@ -567,6 +574,7 @@ class Video_unggah extends CI_Controller
             'selesai'   => $selesai,
             'hasil'     => $hasil['hasil'],
             'berikut'   => $hasil['berikut'],
+            'js_versi'  => $this->versi_js_perekam(),
         ]);
     }
 }

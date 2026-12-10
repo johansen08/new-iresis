@@ -236,6 +236,13 @@ Rancangan dan angka: `docs/RANCANGAN_OPTIMASI_PACKER_WEBCAM.md`, `docs/OPTIMASI_
   `izin_aktif` / `izin_dimatikan`. Isi `false` untuk selalu minta izin seperti dulu.
 - **Catatan waktu** (`waktu_packer_aktif` di secrets.php, mati bawaan): `application/helpers/waktu_packer_helper.php`.
 
+### 3.7 Penyangga disk, antrean byte, versi JS (Tahap 2 optimasi, Des 2026)
+
+Detail dan hasil uji: `docs/OPTIMASI_PACKER_WEBCAM_TAHAP2.md`. Potongan disimpan di IndexedDB (`iresis_packer_video`) sampai
+diakui server; gagal 4× = ditahan dan dicoba lagi (bukan terpotong); sisa penyangga dikirim ulang saat halaman dimuat
+(`penyangga_dipulihkan` di `kejadian_video.log`). Antrean dibatasi byte, bukan jumlah potongan. Balasan unggah memuat `js_versi`;
+beda dengan skrip di halaman → muat ulang otomatis saat idle. Sakelar: `PENYANGGA_DISK` di `packer_video.js`.
+
 ## 4. Spesifikasi teknis rekaman
 
 | Setelan | Nilai | Keterangan |
