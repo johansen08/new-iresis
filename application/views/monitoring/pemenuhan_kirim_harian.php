@@ -577,8 +577,11 @@
     $id('pkh-sec-pack').hidden = !d.hari_ini;
     if (!d.hari_ini) return;
 
-    var paket = belum(W, 2);   // total belum packing: Spesial + Satuan + Kombinasi
-    var detikRata = paket ? SEMUA.reduce(function (s, k) { return s + belum(W, 2, [k]) * d.detik_kategori[k]; }, 0) / paket : 0;
+    // Harus dikerjakan = belum packing (Satuan + Kombinasi + tanpa rincian) + Spesial yang belum HO.
+    // Spesial otomatis ter-pack saat dipick, jadi kerjanya tinggal HO; dihitung sekali (tidak dobel dengan belum packer).
+    var kerja = function (k) { return k === 0 ? belum(W, 3, [0]) : belum(W, 2, [k]); };
+    var paket = SEMUA.reduce(function (s, k) { return s + kerja(k); }, 0);
+    var detikRata = paket ? SEMUA.reduce(function (s, k) { return s + kerja(k) * d.detik_kategori[k]; }, 0) / paket : 0;
     var beban = Math.ceil(paket / P);   // paket tidak bisa dibagi pecahan
     var sisa = sisaMenitKerja(d);
     var jamSisa = sisa / 60;
@@ -604,7 +607,7 @@
       ', setara ±<b>' + fmt(batasEfektif) + ' paket</b> per packer, total tim ±<b>' + fmt(kemampuanTim) + ' paket</b>.');
     $id('pkh-per').textContent = fmt(beban);
     $id('pkh-per-of').textContent = 'paket / batas ' + fmt(batasEfektif);
-    $id('pkh-per-cap').innerHTML = '<b>' + fmt(paket) + '</b> paket belum dipacking ÷ <b>' + P + '</b> packer';
+    $id('pkh-per-cap').innerHTML = '<b>' + fmt(paket) + '</b> paket harus dikerjakan (belum packing + Spesial belum HO) ÷ <b>' + P + '</b> packer';
 
     var st, aksi;
     if (!paket) { st = 'ok'; aksi = '<b>Tidak ada sisa paket yang dihitung.</b>'; }
