@@ -108,7 +108,7 @@ class MY_Controller extends CI_Controller
      * berkas ini. Itulah satu-satunya pemicu agar blok migrasi dijalankan ulang
      * di server, sekaligus membuang cache pohon menu semua pengguna.
      */
-    const BOOTSTRAP_VERSI = '2026-12-10.2';
+    const BOOTSTRAP_VERSI = '2026-12-10.3';
 
     /**
      * Menjalankan seluruh migrasi + auto-create menu SEKALI saja per versi.
@@ -4186,7 +4186,7 @@ class MY_Controller extends CI_Controller
                 'Daftar nomor transfer TTL-TAHUN-NNNNN (masuk dan keluar) beserta rincian per SKU dan rak.', 'masalah-picker-new'),
             array('TIM CS', 'Input Top Level', 'cs/input-top-level', 'fa fa-pencil-square-o', 65,
                 'Input manual stok top level dari tim Restok; menghasilkan nomor transfer TTL-TAHUN-NNNNN.', 'masalah-picker-new'),
-            array('TIM CS', 'Kesalahan List/Input Top Level', 'cs/kesalahan-top-level', 'fa fa-exclamation-triangle', 68,
+            array('TIM CS', 'Kesalahan List/Input Top Level', 'cs/kesalahan-top-level', 'fa fa-exclamation-triangle', 67,
                 'Daftar kesalahan petugas list dan petugas input yang ditandai saat Input Top Level, dihitung per kejadian.', 'masalah-picker-new'),
         );
 
@@ -4248,6 +4248,8 @@ class MY_Controller extends CI_Controller
             $urutan = array(
                 'picker/cek-top-level' => 61, 'cs/request-top-level' => 62, 'cs/upload-top-level' => 63,
                 'cs/stok-top-level' => 64, 'cs/input-top-level' => 65, 'cs/daftar-transfer-top-level' => 66,
+                // 2026-12-10.3: Kesalahan List/Input persis di bawah Daftar Transfer; Komplain CS New bergeser ke 68.
+                'cs/kesalahan-top-level' => 67, 'cs-new/complain-management' => 68,
             );
             foreach ($urutan as $uri => $urut) {
                 $this->db->where(array('uri' => $uri, 'parentid' => $cs->id, 'sortorder <>' => $urut))
