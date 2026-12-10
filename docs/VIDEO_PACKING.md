@@ -243,6 +243,12 @@ diakui server; gagal 4× = ditahan dan dicoba lagi (bukan terpotong); sisa penya
 (`penyangga_dipulihkan` di `kejadian_video.log`). Antrean dibatasi byte, bukan jumlah potongan. Balasan unggah memuat `js_versi`;
 beda dengan skrip di halaman → muat ulang otomatis saat idle. Sakelar: `PENYANGGA_DISK` di `packer_video.js`.
 
+### 3.8 Audit video harian dan peringatan dini (Tahap 4 optimasi, Des 2026)
+
+`cron audit_video` (task 07.20) menilai kelengkapan semua video kemarin dari database (durasi vs jam scan kedua) dan mencek sampel
+berkas di disk; hasil di `logs/audit_video/`. Menu Penyimpanan Video menampilkan peringatan dini (sisa SSD, rekaman putus,
+kejadian browser, audit, pemindahan). Rincian: `docs/OPTIMASI_PACKER_WEBCAM_TAHAP4.md`.
+
 ## 4. Spesifikasi teknis rekaman
 
 | Setelan | Nilai | Keterangan |
