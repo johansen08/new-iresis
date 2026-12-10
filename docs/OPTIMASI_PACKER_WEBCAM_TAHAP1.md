@@ -73,3 +73,11 @@ daripada baseline malam: produksi sedang dipakai (CPU server 4-9%). Log: `C:/uji
   uji ulang bila ada jendela malam.
 
 Keputusan: syarat merge (semua siklus lulus, error 0, p95 baru tidak lebih dari +20%, CPU < 90%) terpenuhi, merge ke `master`.
+
+## 6. Keputusan 1d (10 Des 2026): hanya rotasi log, `ThreadsPerChild` tidak diubah
+
+Pengukuran produksi tidak mendukung usulan 300: koneksi MariaDB tertinggi hanya 46 dari 151, dan insiden 7 Des disebabkan HDD
+penuh, bukan thread habis. Karena tiap request membuka koneksi DB sendiri, 300 thread sibuk bisa melewati `max_connections`
+(151) dan memunculkan "Too many connections". Dikerjakan hanya rotasi log: `scripts/rotasi_log_apache.ps1` (butuh PowerShell
+administrator; jendela 12.10-13.00): `CustomLog` access dan ssl_request pindah ke `rotatelogs` (berganti harian), log lama
+(1,3 GB + 0,84 GB) diarsipkan ke `D:\arsip-log-apache`. Sintaks `rotatelogs` diuji lebih dulu pada instance uji.
