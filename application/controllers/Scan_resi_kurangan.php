@@ -215,13 +215,19 @@ class Scan_resi_kurangan extends MY_Controller
         exit;
     }
 
+    /** Tombol kecil di samping teks: klik = salin ke clipboard (handler di view). */
+    private function _tombol_salin($teks, $h, $label)
+    {
+        return '<button type="button" class="rk-salin" title="Salin ' . $label . '" aria-label="Salin ' . $label . '" data-salin="' . $h($teks) . '"><i class="fa fa-copy"></i></button>';
+    }
+
     /** Sel kolom SKU: kode SKU saja; kosong (strip) untuk resi kombinasi lama / resi tidak ditemukan. */
     private function _sel_sku($r, $h)
     {
         if ((string) $r->sku === '') {
             return '<span class="rk-kosong">&ndash;</span>';
         }
-        return '<span class="rk-sku">' . $h($r->sku) . '</span>';
+        return '<span class="rk-cp"><span class="rk-sku">' . $h($r->sku) . '</span>' . $this->_tombol_salin($r->sku, $h, 'SKU') . '</span>';
     }
 
     /** DataTables server-side: baris berupa array string HTML (konvensi proyek). */
@@ -261,7 +267,7 @@ class Scan_resi_kurangan extends MY_Controller
         foreach ($d['baris'] as $r) {
             $label = Scan_resi_kurangan_fcd::label_penginput($r->no_absen_input, $r->nama_penginput);
             $baris[] = [
-                '<span class="rk-resi" data-id="' . (int) $r->id_kurangan . '">' . $h($r->noresi) . '</span>',
+                '<span class="rk-cp"><span class="rk-resi" data-id="' . (int) $r->id_kurangan . '">' . $h($r->noresi) . '</span>' . $this->_tombol_salin($r->noresi, $h, 'resi') . '</span>',
                 $this->_sel_sku($r, $h),
                 '<span class="rk-tgl">' . date('d/m/Y', strtotime($r->scan_at)) . '</span>'
                     . '<span class="rk-jam">' . date('H:i:s', strtotime($r->scan_at)) . '</span>',

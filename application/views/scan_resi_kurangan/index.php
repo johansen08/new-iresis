@@ -62,6 +62,11 @@ if (!empty($akses_ditolak)): ?>
   .rk-resi { font-weight: 700; color: #0f172a; font-variant-numeric: tabular-nums; word-break: break-all; }
   .rk-tgl { font-weight: 600; color: #0f172a; margin-right: 8px; } .rk-jam { color: var(--muted); font-variant-numeric: tabular-nums; }
   .rk-oleh { font-weight: 600; color: #0f172a; }
+  .rk-cp { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+  .rk-salin { flex: none; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #94a3b8; font-size: 13px; line-height: 1; cursor: pointer; opacity: .55; transition: opacity .15s, color .15s, background .15s; }
+  tr:hover .rk-salin, .rk-salin:focus { opacity: 1; }
+  .rk-salin:hover { color: var(--primary); background: var(--primary-light); }
+  .rk-salin.ok { color: #059669; background: #ecfdf5; opacity: 1; }
   .rk-sku { font-weight: 700; color: #0f172a; word-break: break-all; }
   .rk-kosong { color: #cbd5e1; }
   .rk-res.pilih { background: #eef2ff; border-color: #a5b4fc; } .rk-res.pilih .rk-dot { background: #4f46e5; } .rk-res.pilih .rk-tt { color: #4338ca; }
@@ -383,6 +388,35 @@ if (!empty($akses_ditolak)): ?>
             antrian.push(v);
             proses();
         }
+    });
+
+    // ---------------------------------------------------------------- salin resi / SKU
+    function salinLama(teks) {   // execCommand: jalan juga di http (LAN) dan saat Clipboard API ditolak
+        return new Promise(function (ok, gagal) {
+            var ta = document.createElement('textarea');
+            ta.value = teks; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+            document.body.appendChild(ta); ta.select();
+            var berhasil = false;
+            try { berhasil = document.execCommand('copy'); } catch (e) {}
+            document.body.removeChild(ta);
+            berhasil ? ok() : gagal();
+        });
+    }
+    function salinTeks(teks) {
+        if (navigator.clipboard && window.isSecureContext) {
+            return navigator.clipboard.writeText(teks).catch(function () { return salinLama(teks); });
+        }
+        return salinLama(teks);
+    }
+    $(document).on('click' + NS, '#rk-table .rk-salin', function (e) {
+        e.stopPropagation();
+        var $b = $(this), teks = $b.attr('data-salin');
+        salinTeks(teks).then(function () {
+            $b.addClass('ok').find('i').attr('class', 'fa fa-check');
+            setTimeout(function () { $b.removeClass('ok').find('i').attr('class', 'fa fa-copy'); }, 1200);
+            noty_('Disalin: ' + teks, 'success');
+        }, function () { noty_('Gagal menyalin. Blok teksnya lalu tekan Ctrl+C.', 'error'); });
+        fokus();
     });
 
     // ---------------------------------------------------------------- edit
