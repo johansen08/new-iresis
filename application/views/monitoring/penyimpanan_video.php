@@ -111,6 +111,7 @@ if (!empty($akses_ditolak)) : ?>
   <div class="pv-alert" id="pv_alert" role="alert" hidden></div>
   <div class="pv-alert waspada" id="pv_macet" role="alert" hidden></div>
   <div id="pv_peringatan"></div>
+  <div id="pv_jenis" style="margin:0 0 14px;"></div>
 
   <div class="pv-cards">
     <div class="pv-card" id="pv_c_total">
@@ -231,6 +232,27 @@ if (!empty($akses_ditolak)) : ?>
       + 'Segera hapus video-video lama di folder <b>' + esc(d.folder) + '</b>, lalu kosongkan Recycle Bin agar ruangnya benar-benar bebas.</div>';
   }
 
+  // Rekap per jenis rekaman + kejadian Scan Retur (Webcam) hari ini (Tahap 7).
+  function isiJenis(d) {
+    var el = $e('pv_jenis'), p = d.per_jenis || [];
+    if (!p.length) { el.innerHTML = ''; return; }
+    var NAMA = { NORMAL: 'Video packing', FAKE: 'Rekam ulang (-F)', RETUR: 'Buka Retur (-R)' };
+    var h = '<table class="table table-condensed" style="max-width:760px;margin:0 0 6px;"><thead><tr><th>Jenis</th><th class="text-right">Video</th><th class="text-right">Ukuran</th>' +
+      '<th class="text-right">Rata-rata/video</th><th class="text-right">' + d.hari_perkiraan + ' hari terakhir</th></tr></thead><tbody>';
+    p.forEach(function (r) {
+      h += '<tr><td>' + esc(NAMA[r.jenis] || r.jenis) + '</td><td class="text-right">' + nf(r.n) + '</td><td class="text-right">' + ukuran(r.byte) +
+        '</td><td class="text-right">' + (r.n ? ukuran(r.rata_byte) : '-') + '</td><td class="text-right">' + nf(r.n_14) + ' video &middot; ' + ukuran(r.byte_14) + '</td></tr>';
+    });
+    h += '</tbody></table>';
+    var k = d.kejadian_retur || { total: 0, jumlah: {} };
+    if (k.total) {
+      var arr = [];
+      Object.keys(k.jumlah).forEach(function (j) { arr.push(esc(j.replace(/_/g, ' ')) + ': <b>' + nf(k.jumlah[j]) + '</b>'); });
+      h += '<div class="pv-alert waspada" style="display:flex;"><i class="fa fa-video-camera"></i><span>Kejadian Scan Retur (Webcam) hari ini (' + nf(k.total) + '): ' + arr.join(' &middot; ') + '.</span></div>';
+    }
+    el.innerHTML = h;
+  }
+
   function isiMacet(d) {
     var m = d.macet, a = $e('pv_macet');
     if (!m || !m.jumlah) { a.hidden = true; return; }
@@ -312,14 +334,14 @@ if (!empty($akses_ditolak)) : ?>
     $('#pv_muat').on('click', function () {
       var $b = $(this).prop('disabled', true);
       $.ajax({ url: URL_DATA, dataType: 'json', timeout: 120000 }).done(function (r) {
-        if (r && r.code == 200 && r.data) { isiKartu(r.data); isiWajibHapus(r.data); isiMacet(r.data); isiPeringatan(r.data); isiTabel(r.data); }
+        if (r && r.code == 200 && r.data) { isiKartu(r.data); isiWajibHapus(r.data); isiMacet(r.data); isiJenis(r.data); isiPeringatan(r.data); isiTabel(r.data); }
         else { banner('bahaya', 'fa-exclamation-triangle', (r && r.message) || 'Data gagal dimuat.'); }
       }).fail(function (x) {
         banner('bahaya', 'fa-exclamation-triangle', 'Data gagal dimuat (' + (x.status || 'tidak ada respon') + '). Coba lagi.');
       }).always(function () { $b.prop('disabled', false); });
     });
 
-    if (DATA) { isiKartu(DATA); isiWajibHapus(DATA); isiMacet(DATA); isiPeringatan(DATA); isiTabel(DATA); }
+    if (DATA) { isiKartu(DATA); isiWajibHapus(DATA); isiMacet(DATA); isiJenis(DATA); isiPeringatan(DATA); isiTabel(DATA); }
     else { banner('bahaya', 'fa-exclamation-triangle', 'Data penyimpanan gagal dihitung. Klik Muat ulang.'); }
   }
 

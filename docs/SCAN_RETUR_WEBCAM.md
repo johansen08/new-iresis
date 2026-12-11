@@ -84,3 +84,11 @@ Aturan utuh ada di `docs/RANCANGAN_SCAN_RETUR_WEBCAM.md` (§2, §4 keputusan K1�
 - **Daftar kunci rekam dibuka (K12)**: tautan "Kunci rekam retur yang dibuka (audit)" di bawah halaman CS Video Packing → tabel waktu, resi, pembuka, alasan, status sudah/belum dipakai (200 terbaru, `cs/get-kunci-rekam-retur`).
 - Unduh MP4 memakai antrean konversi yang sudah ada di halaman CS Video Packing (tombol di pemutar); ikon di Daftar Retur memutar WebM langsung.
 - Tanpa migrasi, `BOOTSTRAP_VERSI` tidak berubah.
+
+## Tahap 7 — Kapasitas dan pengawasan
+
+- **Tim Monitoring → Penyimpanan Video** (webmaster): tabel baru **rekap per jenis** (Video packing / Rekam ulang -F / Buka Retur -R): jumlah, ukuran, rata-rata per video, dan jumlah + ukuran 14 hari terakhir, untuk melihat berapa beban disk yang ditambah Scan Retur (Webcam) (`Penyimpanan_video_fcd::rekap_per_jenis`).
+- Di bawahnya muncul kotak **Kejadian Scan Retur (Webcam) hari ini** bila ada, dihitung dari `application/logs/kejadian_video.log` (baris `retur_webcam <jenis>`): `kamera_tidak_siap`, `selesai_tanpa_rekaman`, `siklus_kedaluwarsa`, `siklus_ditutup_pengaman`, `ditutup_batas_durasi`, `ditutup_jaring_sku_selesai`, `buka_kunci`. Lonjakan `kamera_tidak_siap` = tanda PC retur perlu dicek (bahan keputusan Tahap 8).
+- **Rekaman retur macet** (pengaman #11): hitungan "rekaman macet" yang sudah ada di halaman ini (status Merekam > 120 menit) otomatis ikut mencakup jenis RETUR, jadi tidak perlu banner terpisah.
+- **Slot unggah bersama** (`SLOT_UNGGAH_BAWAAN = 3`, `unggah_slot_maks` di secrets) **tidak diubah**: hanya sedikit PC retur yang merekam bersamaan (satu rekaman aktif per akun, maks 15 menit) dan potongan 2 detik kecil, jadi tidak ada bukti PC retur menghambat packer. Pantau `antrean_penuh` / `potongan_ditahan` di peringatan halaman ini setelah rilis; naikkan `unggah_slot_maks` bila muncul.
+- Kualitas/bitrate (K2) tetap menunggu hasil ukur Tahap 0; belum ada perubahan.

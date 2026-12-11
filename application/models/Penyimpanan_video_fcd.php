@@ -58,6 +58,8 @@ class Penyimpanan_video_fcd extends CI_Model
             return NULL;
         }
 
+        $per_jenis = $this->rekap_per_jenis();
+
         $hari = [];
         $kumulatif = 0;
         $total_video = 0;
@@ -114,11 +116,98 @@ class Penyimpanan_video_fcd extends CI_Model
             'wajib_hapus'    => $drive_ok && $sisa <= self::BATAS_WAJIB_HAPUS_BYTE,
             'batas_wajib_hapus' => self::BATAS_WAJIB_HAPUS_BYTE,
             'macet'          => ['jumlah' => $macet_n, 'byte' => $macet_byte, 'menit' => self::MACET_MENIT],
+            'per_jenis'      => $per_jenis,
+            'kejadian_retur' => $this->kejadian_retur_hari_ini(),
             'peringatan'     => $this->peringatan_dini(),
             'hari_perkiraan' => self::HARI_PERKIRAAN,
             'hari'           => array_reverse($hari), // terbaru di atas
             'dihitung_pada'  => date('Y-m-d H:i:s'),
         ];
+    }
+
+    /**
+     * Rekap video per jenis (NORMAL = packing, FAKE = rekam ulang, RETUR = Buka Retur): jumlah, byte, rata-rata, dan
+     * jumlah/byte 14 hari terakhir. Memudahkan melihat seberapa besar Scan Retur (Webcam) menambah beban disk.
+     */
+    private function rekap_per_jenis()
+    {
+        $batas = date('Y-m-d', strtotime('-' . self::HARI_PERKIRAAN . ' days'));
+        $db_debug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        $q = $this->db->query(
+            "SELECT jenis, COUNT(*) AS n, SUM(ukuran_byte + COALESCE(mp4_ukuran_byte, 0)) AS byte_total,
+                    SUM(durasi_detik) AS durasi,
+                    SUM(mulai_at >= ?) AS n_14, SUM(CASE WHEN mulai_at >= ? THEN ukuran_byte + COALESCE(mp4_ukuran_byte, 0) ELSE 0 END) AS byte_14
+               FROM tblvideopacking
+              WHERE status <> 'DIBATALKAN' AND berkas_dihapus = 0
+              GROUP BY jenis",
+            [$batas, $batas]
+        );
+        $this->db->db_debug = $db_debug;
+
+        $hasil = [];
+        foreach (['NORMAL', 'FAKE', 'RETUR'] as $j) {
+            $hasil[$j] = ['jenis' => $j, 'n' => 0, 'byte' => 0, 'durasi' => 0, 'n_14' => 0, 'byte_14' => 0, 'rata_byte' => 0];
+        }
+        if ($q === FALSE) {
+            return array_values($hasil);
+        }
+        foreach ($q->result_array() as $r) {
+            $j = $r['jenis'];
+            if (!isset($hasil[$j])) {
+                continue;
+            }
+            $hasil[$j] = [
+                'jenis' => $j, 'n' => (int) $r['n'], 'byte' => (int) $r['byte_total'], 'durasi' => (int) $r['durasi'],
+                'n_14' => (int) $r['n_14'], 'byte_14' => (int) $r['byte_14'],
+                'rata_byte' => $r['n'] > 0 ? (int) round($r['byte_total'] / $r['n']) : 0,
+            ];
+        }
+
+        return array_values($hasil);
+    }
+
+    /**
+     * Kejadian Scan Retur (Webcam) hari ini dari kejadian_video.log (baris bertanda "retur_webcam <jenis>"):
+     * kamera_tidak_siap, selesai_tanpa_rekaman, siklus_kedaluwarsa, ditutup_batas_durasi, ditutup_jaring_sku_selesai,
+     * buka_kunci, dst. Hanya membaca ujung berkas.
+     */
+    private function kejadian_retur_hari_ini()
+    {
+        $hasil = ['jumlah' => [], 'total' => 0];
+        $path = APPPATH . 'logs/kejadian_video.log';
+        $fp = @fopen($path, 'rb');
+        if (!$fp) {
+            return $hasil;
+        }
+        $ukuran = (int) @filesize($path);
+        $baca = min($ukuran, 4 * 1024 * 1024);
+        $isi = '';
+        if ($baca > 0) {
+            fseek($fp, $ukuran - $baca);
+            $isi = (string) fread($fp, $baca);
+        }
+        fclose($fp);
+
+        $hari = date('Y-m-d');
+        foreach (explode("\n", $isi) as $baris) {
+            if (strncmp($baris, $hari, 10) !== 0) {
+                continue;
+            }
+            $p = strpos($baris, ' retur_webcam ');
+            if ($p === FALSE) {
+                continue;
+            }
+            $j = strtok(substr($baris, $p + 14), ' ');
+            if ($j === FALSE || $j === '') {
+                continue;
+            }
+            $hasil['jumlah'][$j] = (isset($hasil['jumlah'][$j]) ? $hasil['jumlah'][$j] : 0) + 1;
+            $hasil['total']++;
+        }
+        arsort($hasil['jumlah']);
+
+        return $hasil;
     }
 
     /** Rata-rata byte per hari dari hari-hari penuh terakhir (hari ini dikecualikan). */
