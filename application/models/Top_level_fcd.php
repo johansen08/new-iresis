@@ -824,7 +824,7 @@ class Top_level_fcd extends CI_Model
         }
 
         $items = $this->db->query(
-            'SELECT d.sku, SUM(d.jumlah) AS qty, MAX(UPPER(COALESCE(s.bundle, ""))) = "TRUE" AS is_bundle,
+            'SELECT d.sku, SUM(d.jumlah) AS qty, MAX(UPPER(TRIM(COALESCE(s.bundle, ""))) IN ("TRUE", "YA")) AS is_bundle,
                     MAX(COALESCE(NULLIF(TRIM(s.no_rak), ""), "BELUM DITENTUKAN")) AS no_rak
              FROM tbldetailprintresi d
              LEFT JOIN tblsku s ON s.id_sku = d.sku
@@ -880,7 +880,7 @@ class Top_level_fcd extends CI_Model
     }
 
     /**
-     * SKU bundle (tblsku.bundle = True) diganti SKU isinya yang bukan bundle, karena yang ada di display/top level adalah
+     * SKU bundle (tblsku.bundle = True atau Ya; keduanya ada di data) diganti SKU isinya yang bukan bundle, karena yang ada di display/top level adalah
      * barang komponennya, bukan SKU bundle. Isi bundle dari Jubelio (Jubelio_stok::komponen); qty = qty resi x qty komponen.
      * Komponen yang sama dari beberapa bundle digabung. Bila Jubelio gagal atau bundle tidak punya isi, baris bundle
      * dipertahankan dengan penanda `bundle_gagal` supaya picker tahu SKU ini belum terurai.
