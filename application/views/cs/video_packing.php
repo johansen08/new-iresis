@@ -101,9 +101,14 @@
   #vp-hasil .vp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; }
   @media (max-width: 575px) { #vp-hasil .vp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>
+<?php $vp_retur = !empty($vp_retur); ?>
 <div class="row vp-root">
   <div class="col-md-12">
     <div class="panel panel-default">
+<?php if ($vp_retur): ?>
+      <div class="panel-heading"><strong><i class="fa fa-video-camera"></i> Video Retur</strong>
+        <small class="text-muted">&nbsp;rekaman Buka Retur dari Scan Retur (Webcam), file &lt;noresi&gt;-R.webm</small></div>
+<?php endif; ?>
 
       <div class="panel-body">
         <!-- Sengaja bukan <form>: submit form di aplikasi ini dibajak SPA
@@ -146,10 +151,10 @@
 
 <script type="text/javascript">
   (function () {
-    var urlCari     = <?= json_encode(base_url('cs/get-video-packing')) ?>;
+    var urlCari     = <?= json_encode(base_url($vp_retur ? 'retur/get-video-retur' : 'cs/get-video-packing')) ?>;
     var noresiAktif = '';
     var xhrCari = null;
-    var KUNCI_RIWAYAT = 'vp_riwayat';
+    var KUNCI_RIWAYAT = <?= json_encode($vp_retur ? 'vr_riwayat' : 'vp_riwayat') ?>;
     var MAKS_RIWAYAT  = 3;
 
     function escapeHtml(teks) {

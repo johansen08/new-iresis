@@ -42,7 +42,68 @@ class Video_packing_fcd extends CI_Model
             $root = self::ROOT_UPLOAD_DEFAULT;
         }
 
-        return rtrim($root, '/') . '/';
+        $root = rtrim($root, '/') . '/';
+
+        // Profil retur: folder terpisah (video-retur) di drive yang sama dengan folder utama video packing
+        // kecuali video_retur_dir diisi di secrets.php.
+        if ($this->profil_retur) {
+            $retur = str_replace('\\', '/', trim((string) iresis_secret('video_retur_dir', '')));
+
+            return $retur !== '' ? rtrim($retur, '/') . '/' : $this->saudara($root, 'video-retur');
+        }
+
+        return $root;
+    }
+
+    // ------------------------------------------------------------ profil retur
+
+    /**
+     * Folder video retur terpisah dari video packing, dengan alur yang sama: ditulis dulu di folder cepat (C:),
+     * dipindah ke folder utama (D:) oleh Cron::pindah_video, path tercatat di tblvideopacking.path_simpan.
+     *
+     *   video packing : video_packing_dir_cepat (C:/video-packing-cepat/) -> video_packing_dir (D:/video-packing/)
+     *   video retur   : video_retur_dir_cepat   (C:/video-retur-cepat/)   -> video_retur_dir   (D:/video-retur/)
+     *
+     * Kunci secrets video_retur_dir / video_retur_dir_cepat opsional; bila kosong diturunkan dari folder packing
+     * (folder "video-retur" / "video-retur-cepat" di samping folder packing, jadi folder dev ikut terpisah).
+     * Semua method path (root_*, cari_berkas, path_tulis, dir_spool, ...) mengikuti profil yang aktif.
+     */
+    private $profil_retur = FALSE;
+
+    /** Pilih profil folder untuk pemanggilan berikutnya. Mengembalikan $this. */
+    public function profil_retur($retur = TRUE)
+    {
+        $this->profil_retur = (bool) $retur;
+
+        return $this;
+    }
+
+    /** Folder "$nama/" yang sejajar dengan $root (mis. D:/video-packing/ -> D:/video-retur/). */
+    private function saudara($root, $nama)
+    {
+        $induk = dirname(rtrim($root, '/'));
+
+        return ($induk === '.' || $induk === '' ? '' : rtrim($induk, '/') . '/') . $nama . '/';
+    }
+
+    /** Jalankan $f dengan profil sesuai jenis baris, lalu kembalikan profil semula. */
+    private function dengan_profil_baris($row, callable $f)
+    {
+        $lama = $this->profil_retur;
+        $this->profil_retur = (isset($row->jenis) && $row->jenis === self::JENIS_RETUR);
+        try {
+            return $f();
+        } finally {
+            $this->profil_retur = $lama;
+        }
+    }
+
+    /** Path tulis (mis. MP4 hasil konversi) di folder yang sesuai jenis baris. */
+    public function path_tulis_untuk($row, $sub)
+    {
+        return $this->dengan_profil_baris($row, function () use ($sub) {
+            return $this->path_tulis($sub);
+        });
     }
 
     /**
@@ -68,8 +129,18 @@ class Video_packing_fcd extends CI_Model
         }
 
         $root = str_replace('\\', '/', trim((string) iresis_secret('video_packing_dir_cepat', '')));
+        $root = $root === '' ? '' : rtrim($root, '/') . '/';
 
-        return $root === '' ? '' : rtrim($root, '/') . '/';
+        if ($this->profil_retur) {
+            $retur = str_replace('\\', '/', trim((string) iresis_secret('video_retur_dir_cepat', '')));
+            if ($retur !== '') {
+                return rtrim($retur, '/') . '/';
+            }
+
+            return $root === '' ? '' : $this->saudara($root, 'video-retur-cepat');
+        }
+
+        return $root;
     }
 
     /** Root untuk berkas BARU: folder cepat bila ada dan masih longgar, selain itu folder utama. */
@@ -140,22 +211,26 @@ class Video_packing_fcd extends CI_Model
             return $row->path_simpan;
         }
 
-        // Rekaman lama (path_simpan kosong) atau berkasnya sudah dipindah tangan.
-        $ada = $this->cari_berkas($this->sub_path($row));
+        return $this->dengan_profil_baris($row, function () use ($row) {
+            // Rekaman lama (path_simpan kosong) atau berkasnya sudah dipindah tangan.
+            $ada = $this->cari_berkas($this->sub_path($row));
 
-        // Tidak ada di mana pun: kembalikan path folder utama, pemanggil
-        // memeriksanya dengan is_file() seperti biasa.
-        return $ada !== '' ? $ada : $this->root_upload() . $this->sub_path($row);
+            // Tidak ada di mana pun: kembalikan path folder utama, pemanggil
+            // memeriksanya dengan is_file() seperti biasa.
+            return $ada !== '' ? $ada : $this->root_upload() . $this->sub_path($row);
+        });
     }
 
     /** Hapus berkas rekaman di kedua lokasi (pembatalan scan). */
     public function hapus_berkas($row)
     {
-        foreach (array_unique([$this->root_cepat(), $this->root_upload()]) as $root) {
-            if ($root !== '' && is_file($root . $this->sub_path($row))) {
-                @unlink($root . $this->sub_path($row));
+        $this->dengan_profil_baris($row, function () use ($row) {
+            foreach (array_unique([$this->root_cepat(), $this->root_upload()]) as $root) {
+                if ($root !== '' && is_file($root . $this->sub_path($row))) {
+                    @unlink($root . $this->sub_path($row));
+                }
             }
-        }
+        });
     }
 
     /** Subfolder di bawah root tempat hasil konversi MP4 disimpan. */
@@ -179,9 +254,11 @@ class Video_packing_fcd extends CI_Model
     {
         $nama = !empty($row->mp4_nama_file) ? $row->mp4_nama_file : $this->nama_mp4_untuk($row);
 
-        $ada = $this->cari_berkas(self::SUBFOLDER_MP4 . '/' . $nama);
+        return $this->dengan_profil_baris($row, function () use ($nama) {
+            $ada = $this->cari_berkas(self::SUBFOLDER_MP4 . '/' . $nama);
 
-        return $ada !== '' ? $ada : $this->root_upload() . self::SUBFOLDER_MP4 . '/' . $nama;
+            return $ada !== '' ? $ada : $this->root_upload() . self::SUBFOLDER_MP4 . '/' . $nama;
+        });
     }
 
     /** Apakah MP4 untuk baris ini sudah jadi dan berkasnya memang ada. */
@@ -577,7 +654,8 @@ class Video_packing_fcd extends CI_Model
 
             if (!$mati) {
                 $sub  = (!empty($r->folder) ? $r->folder . '/' : '') . $r->nama_file;
-                $path = !empty($r->path_simpan) ? $r->path_simpan : $this->cari_berkas($sub);
+                $path = !empty($r->path_simpan) ? $r->path_simpan : $this->profil_retur(TRUE)->cari_berkas($sub);
+                $this->profil_retur(FALSE);
                 $mt   = ($path !== '' && $path !== NULL && is_file($path)) ? @filemtime($path) : FALSE;
                 // Berkas belum ada sama sekali tidak dianggap mati selama masih muda (potongan pertama menyusul).
                 $terakhir = $mt ?: strtotime($r->mulai_at);
@@ -704,6 +782,19 @@ class Video_packing_fcd extends CI_Model
      * @return int jumlah folder yang dibuang
      */
     public function bersihkan_spool_lama($umur_detik)
+    {
+        $lama = $this->profil_retur;
+        $n = 0;
+        foreach ([FALSE, TRUE] as $retur) {
+            $this->profil_retur = $retur;
+            $n += $this->bersihkan_spool_lama_profil($umur_detik);
+        }
+        $this->profil_retur = $lama;
+
+        return $n;
+    }
+
+    private function bersihkan_spool_lama_profil($umur_detik)
     {
         $batas   = time() - (int) $umur_detik;
         $dibuang = 0;
@@ -881,7 +972,9 @@ class Video_packing_fcd extends CI_Model
         if ($this->punya_kolom_jenis()) {
             // Rekaman Buka Retur (-R) hanya ikut bila diminta (menu CS Video Packing, Tahap 6); pemanggil lain
             // (Fake Video Packing, dsb.) tidak boleh mencampurnya sebagai "bagian" video packing.
-            if (!$sertakan_retur) {
+            if ($sertakan_retur === 'SAJA') {
+                $this->db->where('v.jenis', self::JENIS_RETUR);   // halaman Retur -> Video Retur
+            } elseif (!$sertakan_retur) {
                 $this->db->where('v.jenis !=', self::JENIS_RETUR);
             }
             // Urutan: packing asli, rekaman ulang -F, lalu Video Retur (-R) paling akhir.

@@ -337,6 +337,9 @@ class Video_unggah extends CI_Controller
         if ($retur && !$this->video_packing_fcd->punya_jenis_retur()) {
             $this->make_ajax_response(500, 'Struktur tabel video belum diperbarui. Laporkan ke IT.');
         }
+        // Rekaman retur memakai folder sendiri (C:/video-retur-cepat/ lalu D:/video-retur/), terpisah dari video packing.
+        // Sesi yang jenisnya tidak cocok dengan klaim klien ditolak lebih bawah, sebelum ada yang ditulis.
+        $this->video_packing_fcd->profil_retur($retur);
         $terakhir  = (int) $this->input->post('terakhir') === 1;
         $durasi    = (int) $this->input->post('durasi');
 
