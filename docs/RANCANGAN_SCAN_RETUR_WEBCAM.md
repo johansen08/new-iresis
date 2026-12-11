@@ -89,10 +89,16 @@ Konsekuensi yang disengaja:
 Tab mati / jaringan putus di tengah buka paket: rekaman berstatus TERPUTUS dengan berkas parsial. **Resi itu tidak bisa direkam lagi**,
 sama dengan resi SELESAI. Berkas sampai titik putus tetap menjadi bukti. Petugas tetap bisa melanjutkan Proses Buka Retur (scan 3 tanpa rekam).
 
-**Jalan keluar terkontrol (usulan tambahan saya, Anda yang putuskan, K12):** karena aturan ini tidak punya ampun, perlu satu jalur untuk
+**Jalan keluar terkontrol (DIPUTUSKAN: diambil, K12):** karena aturan ini tidak punya ampun, perlu satu jalur untuk
 kasus yang memang salah sistem (mis. PC mati listrik sebelum satu byte pun terkirim). Tombol **Buka Kunci Rekam** hanya untuk webmaster (role 1):
-mencatat alasan, petugas, dan waktu, lalu mengizinkan **satu** rekaman baru sebagai `-R2`. Berkas lama tidak dihapus. Tanpa K12 aturannya
-mutlak dan tidak ada yang bisa mengubahnya.
+mencatat alasan, petugas, dan waktu, lalu mengizinkan **satu** rekaman baru sebagai `-R2`. Berkas lama tidak dihapus.
+
+Rincian:
+- Hanya role 1, dikunci di controller **dan** hak menu/tombol (URL bisa dibuka langsung).
+- Alasan wajib diisi (min. 10 karakter). Satu kunci hanya berlaku untuk satu rekaman baru; setelah dipakai (SELESAI atau TERPUTUS lagi) hak habis lagi dan perlu dibuka ulang.
+- Hanya INSERT ke tabel log `tblvideo_retur_buka_kunci` (resi, id_videopacking yang dibuka, alasan, petugas, waktu, `dipakai_at`). Tidak ada UPDATE/DELETE pada `tblvideopacking`; penjaga server membaca log ini: kunci yang belum dipakai = izin satu sesi baru.
+- Hanya untuk resi yang SUDAH punya rekaman SELESAI/TERPUTUS (tidak untuk resi belum pernah direkam).
+- Tampil di Tahap 6 sebagai daftar "kunci yang dibuka" agar bisa diaudit.
 
 ### 2.6 Perbedaan lain dari menu packer
 
@@ -132,7 +138,7 @@ mutlak dan tidak ada yang bisa mengubahnya.
 | K7 | Retur komplain | Tidak ikut (menu ini retur biasa) |
 | K8 | Rekaman TERPUTUS (tab mati) boleh dilanjut? | **DIPUTUSKAN: versi ketat.** Tidak boleh; resi TERPUTUS sama dengan SELESAI (§2.5) |
 | K9 | Batal Scan | **DIPUTUSKAN: versi ketat.** Tombol Batal Scan tidak ada (§2.4) |
-| K12 | Jalan keluar kasus salah sistem | Tombol **Buka Kunci Rekam** khusus webmaster, tercatat, izin satu rekaman `-R2`; atau tanpa jalan keluar sama sekali |
+| K12 | Jalan keluar kasus salah sistem | **DIPUTUSKAN: diambil.** Tombol **Buka Kunci Rekam** khusus webmaster, tercatat, izin satu rekaman `-R2` (§2.5) |
 | K10 | Rekaman otomatis ditutup bila semua SKU sudah sisa 0 | Ya (jaring pengaman, Tahap 3) |
 | K11 | Kebijakan penyimpanan | Samakan dengan video packing (manual, dipantau), atau tetapkan masa simpan retur sendiri |
 
@@ -168,7 +174,7 @@ Tahap 4 sampai 8 dapat dipilih.
 ### Tahap 3 — Pengaman rekaman tersangkut (wajib bersama Tahap 2)
 - Seluruh tabel §2.3: batas 15 menit, peringatan 5/10 menit, jaring SKU sisa 0, tanda hidup 2 menit, umur sesi 20 menit di server,
   batas ukuran 250 MB, satu rekaman aktif per user, ambang cron khusus RETUR (30 menit), banner macet di Penyimpanan Video.
-- Tanpa Batal Scan (§2.4) dan hak rekam habis bagi rekaman terputus (§2.5). Bila K12 disetujui: Buka Kunci Rekam khusus webmaster (tabel log `tblvideo_retur_buka_kunci`, hanya INSERT).
+- Tanpa Batal Scan (§2.4) dan hak rekam habis bagi rekaman terputus (§2.5). Buka Kunci Rekam (K12, diambil) khusus webmaster (tabel log `tblvideo_retur_buka_kunci`, hanya INSERT).
 - Perubahan di kode bersama: `Cron::tutup_video_menggantung` (ambang per jenis, jenis lain tak berubah), `Penyimpanan_video_fcd` (banner), dan
   pemeriksaan umur sesi/ukuran di `Video_unggah` hanya untuk `jenis=R`.
 - **Rekomendasi: wajib.**
@@ -186,7 +192,7 @@ Scan Terima Retur beruntun, tidak ada "satu resi satu proses". Opsi: (A) klip pe
 ### Tahap 6 — Tampilan untuk CS dan Tim Retur
 - Menu CS **Video Packing**: video retur tampil setelah video packing, judul **Video Retur (-R)**, tidak ikut hitungan "Terbagi N bagian".
 - Daftar Retur Penjualan: ikon video di baris resi yang punya rekaman retur. Unduh MP4 memakai antrean konversi yang ada.
-- Sisi baca saja. **Rekomendasi: ya.**
+- Daftar "kunci yang dibuka" (K12): resi, alasan, petugas, waktu, dipakai atau belum. Selain itu sisi baca saja. **Rekomendasi: ya.**
 
 ### Tahap 7 — Kapasitas dan pengawasan
 - Penyimpanan Video: rekap per jenis (NORMAL / FAKE / RETUR).
