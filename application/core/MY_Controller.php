@@ -108,7 +108,7 @@ class MY_Controller extends CI_Controller
      * berkas ini. Itulah satu-satunya pemicu agar blok migrasi dijalankan ulang
      * di server, sekaligus membuang cache pohon menu semua pengguna.
      */
-    const BOOTSTRAP_VERSI = '2026-12-11.1';
+    const BOOTSTRAP_VERSI = '2026-12-11.2';
 
     /**
      * Menjalankan seluruh migrasi + auto-create menu SEKALI saja per versi.
@@ -208,6 +208,7 @@ class MY_Controller extends CI_Controller
         $this->run_pk_gb_migration();
         $this->run_update_picker_spesial_migration();
         $this->run_scan_resi_kurangan_migration();
+        $this->run_scan_retur_webcam_migration();
 
         @file_put_contents($penanda, self::BOOTSTRAP_VERSI, LOCK_EX);
 
@@ -2968,6 +2969,51 @@ class MY_Controller extends CI_Controller
             ->update('menu', array('sortorder' => 59, 'updatedby' => 1, 'updated' => $tgl));
         $this->db->where(array('id' => $menu_id, 'sortorder <>' => 60))
             ->update('menu', array('sortorder' => 60, 'updatedby' => 1, 'updated' => $tgl));
+
+        $role_boleh = [1, 2];
+        if ($induk) {
+            foreach ($this->db->get_where('roleaccess', ['menuid' => $induk->id])->result_array() as $r) {
+                $role_boleh[] = (int) $r['roleid'];
+            }
+        }
+        foreach (array_unique($role_boleh) as $roleid) {
+            if (!$this->db->get_where('roleaccess', ['roleid' => $roleid, 'menuid' => $menu_id])->row()) {
+                $this->db->insert('roleaccess', [
+                    'roleid'    => $roleid,
+                    'menuid'    => $menu_id,
+                    'created'   => date('Y-m-d H:i:s'),
+                    'createdby' => 1
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Menu TIM RETUR -> "Scan Retur (Webcam)" (docs/SCAN_RETUR_WEBCAM.md). Tanpa tabel baru:
+     * menulis ke tblresiretur/tblbukaretur seperti Scan Retur. Hak akses disalin dari menu
+     * Scan Retur (retur/scan_retur) sebagai tambahan baris roleaccess saja.
+     */
+    protected function run_scan_retur_webcam_migration()
+    {
+        $induk = $this->db->order_by('id', 'ASC')->limit(1)->get_where('menu', ['uri' => 'retur/scan_retur'])->row();
+
+        $menu = $this->db->order_by('id', 'ASC')->limit(1)->get_where('menu', ['uri' => 'scan-retur-webcam'])->row();
+        if (!$menu) {
+            $this->db->insert('menu', [
+                'name'        => 'Scan Retur (Webcam)',
+                'parentid'    => $induk ? $induk->parentid : 30,
+                'uri'         => 'scan-retur-webcam',
+                'icon'        => 'fa fa-video-camera',
+                'sortorder'   => 11,
+                'description' => 'Salinan mandiri Scan Retur untuk pengembangan fitur webcam.',
+                'isactive'    => 1,
+                'createdby'   => 1,
+                'created'     => date('Y-m-d H:i:s')
+            ]);
+            $menu_id = $this->db->insert_id();
+        } else {
+            $menu_id = $menu->id;
+        }
 
         $role_boleh = [1, 2];
         if ($induk) {
