@@ -1,6 +1,6 @@
 # Rancangan pengembangan Scan Retur (Webcam)
 
-Status: **RANCANGAN (revisi 2, 11 Des 2026), belum ada yang diimplementasikan.** Dokumen ini untuk direview: tiap tahap
+Status: **RANCANGAN DISETUJUI (11 Des 2026): keputusan K1–K12 final, belum ada tahap yang diimplementasikan.** Dokumen ini untuk direview: tiap tahap
 berdiri sendiri, bisa disetujui / ditolak / ditunda satu per satu. Menu dasarnya (salinan mandiri
 Scan Retur, belum ada kamera) sudah live: `docs/SCAN_RETUR_WEBCAM.md`.
 
@@ -125,7 +125,10 @@ Rincian:
   dikonfirmasi sebelum Tahap 2 (lihat Keputusan K2 dan Tahap 7).
 - Pemakai Buka Retur 14 hari terakhir: 3 akun (role 2 dan 6). Kebutuhan webcam di PC mereka belum dicek.
 
-## 4. Keputusan yang saya butuhkan dari Anda
+## 4. Keputusan (K1–K12 disetujui 11 Des 2026)
+
+Semua kolom "Rekomendasi saya" di bawah **disetujui apa adanya**, kecuali baris yang sudah bertanda DIPUTUSKAN (K8, K9, K12: versi ketat dan K12 diambil).
+Angka K2 (kualitas), K4 (jeda 10 dtk), dan K5 (batas 15 mnt) adalah nilai awal; dikonfirmasi/disesuaikan oleh hasil ukur Tahap 0 tanpa perlu keputusan ulang kecuali bergeser jauh.
 
 | # | Pertanyaan | Rekomendasi saya |
 |---|---|---|
