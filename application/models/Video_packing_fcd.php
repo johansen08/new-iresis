@@ -451,6 +451,74 @@ class Video_packing_fcd extends CI_Model
             ->get('tblvideo_retur_buka_kunci')->row();
     }
 
+    /**
+     * Untuk Daftar Retur Penjualan: resi (huruf besar) => id rekaman retur terbaru yang berkasnya masih ada.
+     * Satu query untuk satu halaman; kosong bila migrasi jenis RETUR belum jalan.
+     */
+    public function peta_video_retur(array $resi)
+    {
+        $resi = array_values(array_unique(array_filter(array_map('strval', $resi), 'strlen')));
+        if (empty($resi) || !$this->punya_jenis_retur()) {
+            return [];
+        }
+
+        $rows = $this->db->select('noresi, MAX(id_videopacking) AS id', FALSE)
+            ->from('tblvideopacking')
+            ->where('jenis', self::JENIS_RETUR)
+            ->where('status !=', 'DIBATALKAN')
+            ->where('berkas_dihapus', 0)
+            ->where_in('noresi', $resi)
+            ->group_by('noresi')
+            ->get()->result();
+
+        $peta = [];
+        foreach ($rows as $r) {
+            $peta[strtoupper($r->noresi)] = (int) $r->id;
+        }
+
+        return $peta;
+    }
+
+    /** Semua rekaman retur satu resi (untuk drawer Daftar Retur), terlama dulu. */
+    public function daftar_video_retur($noresi)
+    {
+        if (!$this->punya_jenis_retur()) {
+            return [];
+        }
+
+        return $this->db->select('v.id_videopacking, v.nama_file, v.status, v.mulai_at, v.selesai_at, v.durasi_detik, u.name AS nama_petugas')
+            ->from('tblvideopacking v')
+            ->join('tbluser u', 'u.id_user = v.id_user', 'left')
+            ->where('v.noresi', $noresi)
+            ->where('v.jenis', self::JENIS_RETUR)
+            ->where('v.status !=', 'DIBATALKAN')
+            ->where('v.berkas_dihapus', 0)
+            ->order_by('v.mulai_at', 'ASC')
+            ->get()->result();
+    }
+
+    /**
+     * Daftar Buka Kunci Rekam (K12) untuk diaudit, terbaru dulu. "Terpakai" = ada rekaman retur resi itu yang
+     * mulai sesudah kunci dibuka. Hanya membaca.
+     */
+    public function daftar_kunci_dibuka($batas = 200)
+    {
+        if (!$this->db->table_exists('tblvideo_retur_buka_kunci')) {
+            return [];
+        }
+
+        $rows = $this->db->select('k.id_buka_kunci, k.noresi, k.alasan, k.dibuka_at, u.name AS nama_petugas', FALSE)
+            ->select('(SELECT COUNT(*) FROM tblvideopacking v WHERE v.noresi = k.noresi AND v.jenis = ' . $this->db->escape(self::JENIS_RETUR)
+                . ' AND v.mulai_at > k.dibuka_at) AS n_terpakai', FALSE)
+            ->from('tblvideo_retur_buka_kunci k')
+            ->join('tbluser u', 'u.id_user = k.dibuka_by', 'left')
+            ->order_by('k.id_buka_kunci', 'DESC')
+            ->limit((int) $batas)
+            ->get()->result();
+
+        return $rows;
+    }
+
     /** Catat Buka Kunci Rekam (hanya INSERT; "terpakai" diturunkan dari rekaman yang lebih baru). */
     public function catat_buka_kunci($noresi, $alasan, $id_user, $id_video_asal)
     {
@@ -798,7 +866,7 @@ class Video_packing_fcd extends CI_Model
      * isinya beberapa bagian yang harus ditonton berurutan -- karena itu urutannya
      * menaik, bukan terbaru dulu.
      */
-    public function get_by_resi($noresi)
+    public function get_by_resi($noresi, $sertakan_retur = FALSE)
     {
         $this->db->select('v.*, u.name AS nama_packer');
         $this->db->from('tblvideopacking v');
@@ -811,10 +879,13 @@ class Video_packing_fcd extends CI_Model
         $this->db->where('v.berkas_dihapus', 0);
         // Rekaman asli dulu (menurut nomor bagian), rekaman ulang -F sesudahnya.
         if ($this->punya_kolom_jenis()) {
-            // Rekaman Buka Retur (-R) belum ditampilkan di Video Packing CS (Tahap 6 rancangan); jangan
-            // sampai tercampur sebagai "bagian" video packing.
-            $this->db->where('v.jenis !=', self::JENIS_RETUR);
-            $this->db->order_by("(v.jenis = 'FAKE')", 'ASC', FALSE);
+            // Rekaman Buka Retur (-R) hanya ikut bila diminta (menu CS Video Packing, Tahap 6); pemanggil lain
+            // (Fake Video Packing, dsb.) tidak boleh mencampurnya sebagai "bagian" video packing.
+            if (!$sertakan_retur) {
+                $this->db->where('v.jenis !=', self::JENIS_RETUR);
+            }
+            // Urutan: packing asli, rekaman ulang -F, lalu Video Retur (-R) paling akhir.
+            $this->db->order_by("(CASE v.jenis WHEN 'FAKE' THEN 1 WHEN 'RETUR' THEN 2 ELSE 0 END)", 'ASC', FALSE);
         }
         $this->db->order_by('v.bagian', 'ASC');
         $this->db->order_by('v.mulai_at', 'ASC');

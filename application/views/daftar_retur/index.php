@@ -245,6 +245,8 @@ $BASE = rtrim(base_url(), '/') . '/';
 /* teks + ikon salin: ikon muncul saat baris diarahkan (tidak mengotori 25 baris sekaligus) */
 .dr-no { display:flex; align-items:center; gap:6px; }
 .dr-nt { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.dr-video { color:#0f766e; margin-left:6px; font-size:12px; }
+.dr-video:hover { color:#115e59; }
 .dr-salin { flex:none; color:#9ca3af; cursor:pointer; font-size:12px; opacity:0; transition:opacity .12s; }
 #dr_wrap tbody tr:hover .dr-salin, .dr-salin:focus, .dr-salin.sudah { opacity:1; }
 .dr-salin:hover { color:#0f766e; }
@@ -1321,6 +1323,19 @@ $(document).ready(function () {
         } else a += ddLangkah('Belum Verifikasi', false, '<div class="w">Belum diverifikasi accounting</div>');
         a += '</ul>';
         h += '<div class="dd-sec"><h5>Progress <small>' + esc(d.tahap_nama) + '</small></h5>' + a + '</div>';
+
+        // --- Video Retur (Scan Retur (Webcam))
+        var vr = d.video_retur || [];
+        if (vr.length) {
+            h += '<div class="dd-sec"><h5>Video Retur <small>' + vr.length + ' rekaman</small></h5>';
+            vr.forEach(function (x) {
+                var m = Math.floor((x.durasi || 0) / 60), s = (x.durasi || 0) % 60;
+                h += '<div class="dd-ket"><a href="' + esc(x.url) + '" target="_blank" rel="noopener"><i class="fa fa-video-camera"></i> ' + esc(x.nama_file) + '</a> &middot; ' +
+                    esc(x.status) + ' &middot; ' + m + ':' + (s < 10 ? '0' : '') + s + (x.petugas ? ' &middot; ' + esc(x.petugas) : '') +
+                    ' &middot; ' + esc(ddWaktu(x.mulai) || '-') + '</div>';
+            });
+            h += '</div>';
+        }
 
         // --- Hasil buka retur per SKU
         h += '<div class="dd-sec"><h5>Hasil Buka Retur per SKU <small>' + buka.length + ' baris</small></h5>';

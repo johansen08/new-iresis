@@ -111,6 +111,12 @@ class Daftar_retur extends MY_Controller
             );
         }
 
+        // Ikon Video Retur (Scan Retur (Webcam)): satu query untuk satu halaman.
+        $this->load->model('video_packing_fcd');
+        $peta_video = $this->video_packing_fcd->peta_video_retur(
+            array_map(function ($x) { return (string) $x->no_resi; }, $rows)
+        );
+
         $data = array();
         foreach ($rows as $r) {
             $data[] = array(
@@ -119,7 +125,7 @@ class Daftar_retur extends MY_Controller
                 $this->_sel_tanggal($r->tanggal_retur) . $this->_label_sumber($r->sumber_tanggal),
                 $this->_sel_tanggal($r->tanggal_tahap) . $this->_lencana_ulang($r) . $this->_lencana_lama($r),
                 $this->_salinan($this->_ringkas_pesanan($r->no_pesanan), false, $r->no_pesanan . "\n" . trim($r->marketplace . ' · ' . $r->nama_toko, ' ·')),
-                $this->_salinan($r->no_resi, true),
+                $this->_salinan($r->no_resi, true) . $this->_ikon_video($peta_video, $r->no_resi),
                 '<span class="dr-toko" title="' . $this->_h(trim($r->marketplace . ' · ' . $r->nama_toko, ' ·')) . '">'
                     . ($r->marketplace ? '<span class="dr-mpx">' . $this->_h($r->marketplace) . '</span>' : '')
                     . $this->_h($r->nama_toko ?: '-') . '</span>',
@@ -169,6 +175,16 @@ class Daftar_retur extends MY_Controller
         if ($d === null) {
             echo json_encode(array('success' => false, 'message' => 'Data resi tidak ditemukan.'));
             return;
+        }
+        // Rekaman Buka Retur resi ini (Scan Retur (Webcam)); tampil di drawer.
+        $this->load->model('video_packing_fcd');
+        $d['video_retur'] = array();
+        foreach ($this->video_packing_fcd->daftar_video_retur(trim($resi)) as $v) {
+            $d['video_retur'][] = array(
+                'url' => base_url('cs/putar-video-packing/' . (int) $v->id_videopacking),
+                'nama_file' => $v->nama_file, 'status' => $v->status, 'mulai' => $v->mulai_at,
+                'durasi' => (int) $v->durasi_detik, 'petugas' => $v->nama_petugas ? $v->nama_petugas : '',
+            );
         }
         echo json_encode(array('success' => true, 'data' => $d));
     }
@@ -549,6 +565,15 @@ class Daftar_retur extends MY_Controller
         $isi = $m[2];
         if (strtoupper($m[1]) !== 'SP') $isi = preg_replace('/-\d+$/', '', $isi);
         return $isi;
+    }
+
+    /** Ikon video di samping resi bila ada rekaman Buka Retur; membuka pemutar di tab baru. */
+    private function _ikon_video(array $peta, $resi)
+    {
+        $k = strtoupper(trim((string) $resi));
+        if (!isset($peta[$k])) return '';
+        return ' <a class="dr-video" href="' . $this->_h(base_url('cs/putar-video-packing/' . (int) $peta[$k]))
+            . '" target="_blank" rel="noopener" title="Putar Video Retur (-R)"><i class="fa fa-video-camera"></i></a>';
     }
 
     private function _salinan($teks, $tebal, $lengkap = null)
