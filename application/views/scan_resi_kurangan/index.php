@@ -54,6 +54,22 @@ if (!empty($akses_ditolak)): ?>
   .rk-resi { font-weight: 700; color: #0f172a; font-variant-numeric: tabular-nums; word-break: break-all; }
   .rk-tgl { font-weight: 600; color: #0f172a; margin-right: 8px; } .rk-jam { color: var(--muted); font-variant-numeric: tabular-nums; }
   .rk-oleh { font-weight: 600; color: #0f172a; }
+  .rk-sku { font-weight: 700; color: #0f172a; word-break: break-all; }
+  .rk-qty { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #eef2ff; color: #4338ca; font-size: 12px; font-weight: 700; }
+  .rk-nama { font-size: 12px; color: var(--muted); max-width: 320px; }
+  .rk-kosong { color: #cbd5e1; }
+  .rk-res.pilih { background: #eef2ff; border-color: #a5b4fc; } .rk-res.pilih .rk-dot { background: #4f46e5; } .rk-res.pilih .rk-tt { color: #4338ca; }
+  .rk-pilih { margin-top: 12px; padding: 14px 16px; border: 2px solid #a5b4fc; border-radius: 10px; background: #fff; display: none; }
+  .rk-pilih-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 13px; color: var(--muted); }
+  .rk-pilih-h b { color: #0f172a; font-size: 14px; }
+  .rk-opsi { display: flex; flex-direction: column; gap: 8px; }
+  .rk-opsi button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; text-align: left; border: 1px solid var(--line); border-radius: 10px; background: var(--slate); cursor: pointer; font-family: inherit; }
+  .rk-opsi button:hover, .rk-opsi button:focus { border-color: var(--primary); background: #eef2ff; outline: none; }
+  .rk-opsi button[disabled] { opacity: .55; cursor: default; }
+  .rk-opsi .no { flex: none; width: 28px; height: 28px; border-radius: 50%; background: #4f46e5; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .rk-opsi .sk { font-size: 16px; font-weight: 700; color: #0f172a; word-break: break-all; }
+  .rk-opsi .nm { font-size: 12.5px; color: var(--txt); }
+  .rk-opsi .q { margin-left: auto; flex: none; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
   .rk-table th:last-child, .rk-table td:last-child { width: 90px; }
   .rk-aksi { display: flex; gap: 2px; justify-content: flex-end; }
   .rk-ibtn { width: 30px; height: 30px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #64748b; cursor: pointer; }
@@ -76,7 +92,7 @@ if (!empty($akses_ditolak)): ?>
     <div class="rk-card-h"><h2><i class="fa fa-barcode"></i> Scan Resi Kurangan</h2></div>
     <div class="rk-card-b">
       <input type="text" class="rk-scan" id="rk-scan" placeholder="Scan nomor resi di sini…" autocomplete="off" spellcheck="false" autofocus>
-      <div class="rk-lock"><i class="fa fa-lock"></i> Kursor terkunci di kolom scan. Setiap scan langsung tersimpan dan kolom otomatis dikosongkan.</div>
+      <div class="rk-lock"><i class="fa fa-lock"></i> Kursor terkunci di kolom scan. Resi satuan/spesial (1 SKU) langsung tersimpan beserta SKU kurangnya; resi kombinasi (lebih dari 1 SKU) menampilkan daftar SKU &mdash; klik SKU yang kurang (atau ketik nomornya di kolom scan) lalu tersimpan.</div>
 
       <div class="rk-res" id="rk-res" aria-live="polite">
         <div class="rk-dot" id="rk-dot">·</div>
@@ -85,6 +101,15 @@ if (!empty($akses_ditolak)): ?>
           <div class="rk-rn" id="rk-rn">Scan resi paket yang kurang</div>
           <div class="rk-msg" id="rk-msg"></div>
         </div>
+      </div>
+
+      <!-- Resi kombinasi: pilih SKU yang kurang -->
+      <div class="rk-pilih" id="rk-pilih">
+        <div class="rk-pilih-h">
+          <div>Resi <b id="rk-pilih-resi"></b> berisi beberapa SKU. Klik SKU yang kurang:</div>
+          <button type="button" class="rk-btn rk-btn-s" id="rk-pilih-batal" style="height:32px;padding:0 12px">Batal (Esc)</button>
+        </div>
+        <div class="rk-opsi" id="rk-opsi"></div>
       </div>
     </div>
   </div>
@@ -99,12 +124,12 @@ if (!empty($akses_ditolak)): ?>
       </div>
       <button type="button" class="rk-btn rk-btn-s" id="rk-export" title="Unduh daftar (sesuai periode & pencarian yang aktif) sebagai Excel"><i class="fa fa-file-excel-o"></i> Export Excel</button>
       <label class="rk-periode" title="Filter tanggal scan"><i class="fa fa-calendar"></i><input type="text" id="rk-periode" readonly placeholder="Semua tanggal"><a href="javascript:void(0)" id="rk-periode-reset" title="Hapus filter tanggal" style="display:none"><i class="fa fa-times"></i></a></label>
-      <div class="rk-search"><i class="fa fa-search"></i><input type="text" id="rk-cari" placeholder="Cari resi atau nama scanner…" autocomplete="off"></div>
+      <div class="rk-search"><i class="fa fa-search"></i><input type="text" id="rk-cari" placeholder="Cari resi, SKU, atau nama scanner…" autocomplete="off"></div>
     </div>
     <div class="rk-card-b">
       <div class="rk-wrap">
         <table class="rk-table table" id="rk-table">
-          <thead><tr><th>No. Resi</th><th>Tanggal &amp; Waktu Scan</th><th>Scan By</th><th style="text-align:right">Aksi</th></tr></thead>
+          <thead><tr><th>No. Resi</th><th>SKU Kurang</th><th>Tanggal &amp; Waktu Scan</th><th>Scan By</th><th style="text-align:right">Aksi</th></tr></thead>
         </table>
       </div>
     </div>
@@ -141,14 +166,15 @@ if (!empty($akses_ditolak)): ?>
     var URL_EXPORT = '<?= base_url('scan-resi-kurangan/export') ?>';
     var URL_HAPUS = '<?= base_url('scan-resi-kurangan/hapus') ?>';
 
-    var SUARA = {ok: 'audio-alexis', 'double': 'audio-sudah-scan', kosong: 'audio-wrong', gagal: 'audio-wrong', ditolak: 'audio-wrong'};
-    var JUDUL = {ok: 'Berhasil ditambahkan', 'double': 'Double — sudah tercatat', kosong: 'Resi kosong', gagal: 'Gagal menyimpan', ditolak: 'Tidak ada akses'};
+    var SUARA = {pilih: 'audio-alexis', ok: 'audio-alexis', 'double': 'audio-sudah-scan', kosong: 'audio-wrong', gagal: 'audio-wrong', ditolak: 'audio-wrong'};
+    var JUDUL = {pilih: 'Pilih SKU yang kurang', ok: 'Berhasil ditambahkan', 'double': 'Double — sudah tercatat', kosong: 'Resi kosong', gagal: 'Gagal menyimpan', ditolak: 'Tidak ada akses'};
 
     var NS = '.rkkurangan';
     $(document).off(NS);   // buka ulang menu: lepas handler dari pembukaan sebelumnya
 
     var $scan = $('#rk-scan');
     var antrian = [], sibuk = false, barusId = null, reloadTunda = null;
+    var pilihan = null;   // resi kombinasi yang menunggu SKU dipilih: {resi, item, opsi}
 
     function hidup() { return document.getElementById('rk-scan') !== null; }   // false setelah pindah menu (SPA)
     function suara(id) {
@@ -170,8 +196,8 @@ if (!empty($akses_ditolak)): ?>
             }
             return j.data || [];
         }},
-        columns: [{data: 0}, {data: 1}, {data: 2}, {data: 3, orderable: false}],
-        order: [[1, 'desc']],
+        columns: [{data: 0}, {data: 1}, {data: 2}, {data: 3}, {data: 4, orderable: false}],
+        order: [[2, 'desc']],
         pageLength: 25,
         autoWidth: false,
         searching: true,
@@ -224,11 +250,14 @@ if (!empty($akses_ditolak)): ?>
 
     function selesai(item, r) {
         var kode = r.kode || 'gagal';
-        var kls = kode === 'ok' ? 'ok' : (kode === 'double' ? 'dbl' : 'err');
+        var kls = kode === 'ok' ? 'ok' : (kode === 'double' ? 'dbl' : (kode === 'pilih' ? 'pilih' : 'err'));
         if (hidup()) {
             var pesan = r.message || '';
-            if (kode === 'ok' && r.scan_at) { pesan = 'Disimpan ' + r.scan_at.substr(11, 8) + ' oleh ' + (r.scan_by || '-'); }
-            banner(kls, kls === 'ok' ? '✓' : (kls === 'dbl' ? '!' : '✕'), JUDUL[kode] || 'Gagal', r.noresi || item, pesan);
+            if (kode === 'ok' && r.scan_at) {
+                pesan = 'Disimpan ' + r.scan_at.substr(11, 8) + ' oleh ' + (r.scan_by || '-')
+                    + (r.sku ? ' · SKU kurang: ' + r.sku + (r.qty_kurang ? ' ×' + r.qty_kurang : '') : ' · resi tidak ditemukan di data, tanpa SKU');
+            }
+            banner(kls, kls === 'ok' ? '✓' : (kls === 'dbl' ? '!' : (kls === 'pilih' ? '?' : '✕')), JUDUL[kode] || 'Gagal', r.noresi || item, pesan);
         }
         suara(SUARA[kode] || 'audio-wrong');
         if (kode === 'ok') { barusId = r.id; }
@@ -236,7 +265,7 @@ if (!empty($akses_ditolak)): ?>
 
     // Antrian berurutan: scan beruntun tidak saling tumpang tindih; kolom tetap langsung kosong.
     function proses() {
-        if (sibuk || !antrian.length) { return; }
+        if (sibuk || pilihan || !antrian.length) { return; }
         sibuk = true;
         var item = antrian.shift();
         $.ajax({
@@ -245,6 +274,7 @@ if (!empty($akses_ditolak)): ?>
                 var d = (res && res.data) ? res.data : {};
                 if (!d.kode) { d = {kode: 'gagal', noresi: item, message: (res && res.message) || 'Respons server tidak dikenal.'}; }
                 if (!d.message) { d.message = (res && res.message) || ''; }
+                if (d.kode === 'pilih' && d.opsi && d.opsi.length) { tampilPilih(item, d); return; }
                 selesai(item, d);
             },
             error: function (xhr, status) {
@@ -253,10 +283,75 @@ if (!empty($akses_ditolak)): ?>
             },
             complete: function () {
                 sibuk = false;
+                if (pilihan) { return; }   // menunggu user memilih SKU; antrean ditahan
                 if (antrian.length) { proses(); } else { muatUlang(); }
             }
         });
     }
+
+    // ---------------------------------------------------------------- resi kombinasi: pilih SKU
+    function tampilPilih(item, d) {
+        pilihan = {resi: d.noresi || item, item: item, opsi: d.opsi, kirim: false};
+        var $o = $('#rk-opsi').empty();
+        $.each(d.opsi, function (i, o) {
+            var nama = $.trim((o.nama || '') + (o.variasi ? ' - ' + o.variasi : ''));
+            var $b = $('<button type="button" class="rk-op"></button>').attr('data-sku', o.sku);
+            $b.append($('<span class="no"></span>').text(i + 1));
+            var $t = $('<span></span>').append($('<div class="sk"></div>').text(o.sku));
+            if (nama) { $t.append($('<div class="nm"></div>').text(nama)); }
+            $b.append($t).append($('<span class="q"></span>').text('Qty ' + o.qty + (o.rak ? ' · Rak ' + o.rak : '')));
+            $o.append($b);
+        });
+        $('#rk-pilih-resi').text(pilihan.resi);
+        $('#rk-pilih').show();
+        banner('pilih', '?', JUDUL.pilih, pilihan.resi, d.message || '');
+        suara('audio-alexis');
+    }
+
+    function tutupPilih() { pilihan = null; $('#rk-pilih').hide(); $('#rk-opsi').empty(); }
+
+    function lanjutAntrian() { if (antrian.length) { proses(); } else { muatUlang(); } }
+
+    function pilihSku(sku) {
+        if (!pilihan || pilihan.kirim) { return; }
+        pilihan.kirim = true;
+        var p = pilihan;
+        $('#rk-opsi button').prop('disabled', true);
+        $.ajax({
+            url: URL_SCAN, type: 'post', dataType: 'json', cache: false, timeout: 15000, data: {noresi: p.item, sku: sku},
+            success: function (res) {
+                var d = (res && res.data) ? res.data : {};
+                if (!d.kode) { d = {kode: 'gagal', noresi: p.resi, message: (res && res.message) || 'Respons server tidak dikenal.'}; }
+                if (!d.message) { d.message = (res && res.message) || ''; }
+                tutupPilih();
+                selesai(p.item, d);
+                lanjutAntrian();
+            },
+            error: function (xhr, status) {
+                // Pilihan tetap terbuka supaya user bisa mencoba lagi
+                p.kirim = false;
+                $('#rk-opsi button').prop('disabled', false);
+                if (hidup()) { banner('err', '✕', 'Gagal menyimpan', p.resi, status === 'timeout' ? 'Server tidak merespons. Klik SKU lagi.' : 'Terjadi kesalahan jaringan/server. Klik SKU lagi.'); }
+                suara('audio-wrong');
+            }
+        });
+    }
+
+    function batalPilih() {
+        if (!pilihan || pilihan.kirim) { return; }
+        var resi = pilihan.resi;
+        tutupPilih();
+        banner('err', '✕', 'Dibatalkan', resi, 'Resi belum disimpan. Scan ulang kalau masih perlu dicatat.');
+        lanjutAntrian();
+        fokus();
+    }
+
+    $(document).on('click' + NS, '#rk-opsi .rk-op', function () { pilihSku($(this).attr('data-sku')); });
+    $(document).on('click' + NS, '#rk-pilih-batal', function () { batalPilih(); });
+    $(document).on('keydown' + NS, function (e) {
+        if (!hidup() || !pilihan) { return; }
+        if (e.which === 27) { e.preventDefault(); batalPilih(); }
+    });
 
     $scan.on('keydown', function (e) {
         if (e.which === 13) {   // Enter dari alat scan
@@ -264,6 +359,14 @@ if (!empty($akses_ditolak)): ?>
             var v = $.trim(this.value);
             this.value = '';    // langsung bersih: scan berikutnya tidak ter-append
             if (!v) { return; }
+            if (pilihan) {   // ada resi kombinasi menunggu: angka (1,2,..) atau kode SKU memilih; selain itu masuk antrean
+                var o = null;
+                if (/^[1-9]$/.test(v) && pilihan.opsi[+v - 1]) { o = pilihan.opsi[+v - 1]; }
+                else { $.each(pilihan.opsi, function (i, x) { if (String(x.sku).toLowerCase() === v.toLowerCase()) { o = x; return false; } }); }
+                if (o) { pilihSku(o.sku); return; }
+                antrian.push(v);
+                return;
+            }
             banner('wait', '…', 'Memproses', v, '');
             antrian.push(v);
             proses();

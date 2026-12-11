@@ -108,7 +108,7 @@ class MY_Controller extends CI_Controller
      * berkas ini. Itulah satu-satunya pemicu agar blok migrasi dijalankan ulang
      * di server, sekaligus membuang cache pohon menu semua pengguna.
      */
-    const BOOTSTRAP_VERSI = '2026-12-10.4';
+    const BOOTSTRAP_VERSI = '2026-12-11.1';
 
     /**
      * Menjalankan seluruh migrasi + auto-create menu SEKALI saja per versi.
@@ -2913,6 +2913,31 @@ class MY_Controller extends CI_Controller
           UNIQUE KEY `uq_kurangan_resi_aktif` (`noresi_aktif`),
           KEY `idx_kurangan_scan` (`is_deleted`, `scan_at`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
+
+        // 2026-12-11.1: SKU kurang. Resi satuan/spesial otomatis, kombinasi dipilih user saat scan (docs/SCAN_RESI_KURANGAN.md).
+        // Saat kolom sku baru ditambahkan, resi lama yang tepat 1 SKU dilengkapi sekali (kombinasi dibiarkan kosong);
+        // sebelum itu tabel dicadangkan ke tblresi_kurangan_bak_20261211.
+        $baru = FALSE;
+        foreach (array('sku' => 'varchar(100) DEFAULT NULL', 'qty_kurang' => 'int(11) DEFAULT NULL') as $kolom => $def) {
+            $ada = $this->db->query("SELECT COUNT(*) n FROM information_schema.columns WHERE table_schema = DATABASE()
+                AND table_name = 'tblresi_kurangan' AND column_name = ?", array($kolom))->row();
+            if ((int) $ada->n === 0) {
+                if (!$baru) {
+                    $this->db->query("CREATE TABLE IF NOT EXISTS `tblresi_kurangan_bak_20261211` AS SELECT * FROM `tblresi_kurangan`");
+                    $baru = TRUE;
+                }
+                $this->db->query("ALTER TABLE `tblresi_kurangan` ADD COLUMN `{$kolom}` {$def}");
+            }
+        }
+        if ($baru) {
+            try {
+                $this->load->model('scan_resi_kurangan_fcd');
+                $lengkap = $this->scan_resi_kurangan_fcd->lengkapi_sku_lama();
+                log_message('error', 'Scan resi kurangan: SKU resi lama dilengkapi ' . json_encode($lengkap));
+            } catch (Throwable $e) {
+                log_message('error', 'Scan resi kurangan: gagal melengkapi SKU resi lama: ' . $e->getMessage());
+            }
+        }
 
         $uri   = 'scan-resi-kurangan';
         $induk = $this->db->order_by('id', 'ASC')->limit(1)->get_where('menu', ['uri' => 'cs-new/complain-management'])->row();
