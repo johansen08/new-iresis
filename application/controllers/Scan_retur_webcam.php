@@ -17,10 +17,33 @@ class Scan_retur_webcam extends MY_Controller
 {
     const IS_KOMPLAIN = 0;
 
+    /**
+     * Role yang boleh memakai menu ini (K6 docs/RANCANGAN_SCAN_RETUR_WEBCAM.md): webmaster (1),
+     * admin (2), dan role 6. Harus sejalan dengan filter sidebar di MY_Controller::ambil_menu_tree().
+     * Dijaga di constructor karena semua endpoint bisa dipanggil langsung lewat URL.
+     */
+    const ROLE_BOLEH = [1, 2, 6];
+
+    private function role_boleh()
+    {
+        return !empty($this->data['user']['hakakses'])
+            && in_array((int) $this->data['user']['hakakses'], self::ROLE_BOLEH, TRUE);
+    }
+
     public function __construct()
     {
         parent::__construct();
         $this->load->model('scan_retur_webcam_fcd');
+
+        // Penolakan lewat JSON valid (show_404/redirect mengirim HTML dan merusak parsing SPA).
+        if (!$this->role_boleh()) {
+            if ($this->router->method === 'index') {
+                $this->show(['akses_ditolak' => TRUE], 'scan_retur_webcam/index');
+                $this->output->_display(); // constructor tak bisa return: kirim respons JSON sekarang
+                exit();
+            }
+            $this->make_ajax_response(403, 'Akses ditolak: menu Scan Retur (Webcam) tidak tersedia untuk role Anda.');
+        }
     }
 
     public function index()

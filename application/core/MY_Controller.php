@@ -108,7 +108,7 @@ class MY_Controller extends CI_Controller
      * berkas ini. Itulah satu-satunya pemicu agar blok migrasi dijalankan ulang
      * di server, sekaligus membuang cache pohon menu semua pengguna.
      */
-    const BOOTSTRAP_VERSI = '2026-12-11.3';
+    const BOOTSTRAP_VERSI = '2026-12-11.4';
 
     /**
      * Menjalankan seluruh migrasi + auto-create menu SEKALI saja per versi.
@@ -304,6 +304,13 @@ class MY_Controller extends CI_Controller
         if ((int) $peran !== 1) {
             $list_menu = array_values(array_filter($list_menu, function ($m) {
                 return !in_array($m['uri'], ['bonus-picker', 'bonus-packer', 'monitoring/penyimpanan-video'], TRUE);
+            }));
+        }
+        // Scan Retur (Webcam): hanya role 1, 2, 6 (K6). Baris roleaccess role lain (mis. 3, 12, yang ikut
+        // tersalin dari Scan Retur lama) tidak boleh memunculkannya di sidebar.
+        if (!in_array((int) $peran, [1, 2, 6], TRUE)) {
+            $list_menu = array_values(array_filter($list_menu, function ($m) {
+                return $m['uri'] !== 'scan-retur-webcam';
             }));
         }
         // Menu terpisah "Picker Resi Spesial" digabung ke halaman Upload Resi

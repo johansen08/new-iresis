@@ -230,6 +230,8 @@
     // ini juga untuk merekam ulang video resi yang sudah di-packing.
     var ID_ROOT_WEBCAM   = 'scan-packer-webcam-root';
     var ID_ROOT_FAKE     = 'fake-video-packing-root';
+    // Penanda root halaman Scan Retur (Webcam) (menu TIM RETUR). Tahap 1: hanya kamera, belum merekam.
+    var ID_ROOT_RETUR    = 'scan-retur-webcam-root';
     var JEDA_ALIH_HTTPS_MS = 2500; // beri waktu membaca pesan sebelum dialihkan
     // Dipakai pantauHalaman() di bawah untuk membedakan "packer pindah menu"
     // dari "sedang menunggu respons AJAX scan". plugins.js mengganti seluruh
@@ -254,6 +256,9 @@
     // rekaman packing asli. Kosong = perilaku Scan Resi Packer (Webcam) yang lama.
     var jenisRekaman = '';
     var uriMenuAktif = URI_MENU_WEBCAM;
+    // Jalur darurat kamera bermasalah: menu pengganti tanpa video. Bawaan = Scan Resi Packer biasa;
+    // halaman lain (Scan Retur Webcam) menimpanya lewat sinkron({menuDarurat}).
+    var menuDarurat = null;
 
     var stream = null;
     // Dibaca halaman scan lewat PackerVideo.statusKamera() untuk memutuskan boleh
@@ -612,7 +617,7 @@
     function tautanSidebarMenuBiasa() {
         var semua = document.querySelectorAll('a.link');
         for (var i = 0; i < semua.length; i++) {
-            if (semua[i].getAttribute('href') === URI_MENU_BIASA) return semua[i];
+            if (semua[i].getAttribute('href') === (menuDarurat ? menuDarurat.uri : URI_MENU_BIASA)) return semua[i];
         }
         return null;
     }
@@ -629,7 +634,7 @@
         if (!tautanSidebarMenuBiasa()) return '';
 
         return '<br><a href="#" class="pvp-menu-biasa" style="font-weight:700">' +
-            '&raquo; Lanjutkan packing di menu Scan Resi Packer (tanpa video)</a>';
+            '&raquo; ' + (menuDarurat ? menuDarurat.label : 'Lanjutkan packing di menu Scan Resi Packer (tanpa video)') + '</a>';
     }
 
     function pasangKlikJalurDarurat() {
@@ -750,9 +755,14 @@
         function gagalTotal(err) {
             statusKamera = 'gagal';
             setStatus('Kamera gagal: ' + (err.name || err.message), '#d9534f');
-            setInfo('<span style="color:#d9534f">Scan resi baru DITOLAK sampai kamera hidup. ' +
-                'Izinkan akses kamera di browser, lalu buka ulang menu ini.</span>' +
-                htmlJalurDarurat());
+            // Halaman yang menyetel menuDarurat (Scan Retur Webcam, Tahap 1) belum menolak scan apa pun:
+            // kamera hanya diuji. Pesan "DITOLAK" tetap khusus halaman packing.
+            setInfo(menuDarurat
+                ? '<span style="color:#d9534f">Kamera belum hidup. Izinkan akses kamera di browser, lalu buka ulang menu ini. ' +
+                  'Scan Terima/Buka Retur tetap bisa dipakai.</span>' + htmlJalurDarurat()
+                : '<span style="color:#d9534f">Scan resi baru DITOLAK sampai kamera hidup. ' +
+                  'Izinkan akses kamera di browser, lalu buka ulang menu ini.</span>' +
+                  htmlJalurDarurat());
             pasangKlikJalurDarurat();
             throw err;
         }
@@ -1850,7 +1860,7 @@
         var hilang = 0;
 
         window.setInterval(function () {
-            if (document.getElementById(ID_ROOT_WEBCAM) || document.getElementById(ID_ROOT_FAKE)) {
+            if (document.getElementById(ID_ROOT_WEBCAM) || document.getElementById(ID_ROOT_FAKE) || document.getElementById(ID_ROOT_RETUR)) {
                 hilang = 0;
                 return;
             }
@@ -1875,6 +1885,7 @@
             // Jenis rekaman dan menu aktif ditetapkan per halaman, sebelum apa pun.
             jenisRekaman = opsi.jenis === 'F' ? 'F' : '';
             uriMenuAktif = opsi.uriMenu || URI_MENU_WEBCAM;
+            menuDarurat = (opsi.menuDarurat && opsi.menuDarurat.uri) ? opsi.menuDarurat : null;
 
             uploadUrl = opsi.uploadUrl || uploadUrl;
             izinUrl = opsi.izinUrl || izinUrl;

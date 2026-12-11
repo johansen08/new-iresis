@@ -1,5 +1,30 @@
-<div class="row">
+<?php
+// Scan Retur (Webcam) -- salinan mandiri views/retur/scan_retur.php (jangan disatukan, lihat
+// docs/SCAN_RETUR_WEBCAM.md). Tahap 1 (docs/RANCANGAN_SCAN_RETUR_WEBCAM.md): panel kamera
+// dari assets/js/packer_video.js hanya DINYALAKAN dan dipantau statusnya; belum ada rekaman.
+// Halaman ini sengaja tidak pernah mengirim noresi ke PackerVideo.sinkron() -- itu baru Tahap 2.
+?>
+<?php if (!empty($akses_ditolak)) : ?>
+  <div class="row">
+    <div class="col-md-12">
+      <div class="panel panel-danger">
+        <div class="panel-heading"><h3 class="panel-title"><strong>Akses Ditolak</strong></h3></div>
+        <div class="panel-body">
+          <p>Menu <strong>Scan Retur (Webcam)</strong> hanya bisa dibuka oleh role tertentu.</p>
+          <p>Silakan pakai menu <strong>Scan Retur</strong> yang biasa.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+<?php return; ?>
+<?php endif; ?>
+<div class="row" id="scan-retur-webcam-root">
   <div class="col-md-12">
+
+    <div id="retur-webcam-kamera" class="alert alert-info" style="padding:6px 12px;margin-bottom:10px;">
+      <i class="fa fa-video-camera"></i> Kamera: <strong id="retur-webcam-kamera-status">memeriksa&hellip;</strong>
+      <span class="text-muted" style="margin-left:8px;">Tahap uji kamera, belum merekam. Scan Terima/Buka Retur tetap berjalan seperti biasa.</span>
+    </div>
 
     <div class="panel panel-default tabs">
       <ul class="nav nav-tabs nav-justified">
@@ -1026,3 +1051,39 @@ $(document).ready(function() {
     cursor: pointer;
 }
 </style>
+
+<script type="text/javascript">
+(function () {
+  // Tahap 1: kamera saja. TANPA noresi/status -> PackerVideo hanya membuka kamera dan menampilkan panel.
+  if (window.PackerVideo) {
+    window.PackerVideo.sinkron({
+      uriMenu: 'scan-retur-webcam',
+      menuDarurat: { uri: 'retur/scan_retur', label: 'Lanjutkan di menu Scan Retur (tanpa kamera)' }
+    });
+  }
+
+  var LABEL = {
+    'siap': ['siap', 'success'],
+    'membuka': ['sedang dibuka\u2026', 'warning'],
+    'belum': ['belum dinyalakan', 'warning'],
+    'gagal': ['GAGAL dibuka (cek izin/kabel kamera)', 'danger'],
+    'tidak-didukung': ['tidak didukung (butuh HTTPS atau localhost)', 'danger']
+  };
+
+  function perbarui() {
+    var root = document.getElementById('scan-retur-webcam-root');
+    if (!root) { window.clearInterval(window.timerKameraRetur); window.timerKameraRetur = null; return; }
+    var st = (window.PackerVideo && typeof window.PackerVideo.statusKamera === 'function')
+      ? window.PackerVideo.statusKamera() : 'tidak-didukung';
+    var l = LABEL[st] || [st, 'info'];
+    var el = document.getElementById('retur-webcam-kamera-status');
+    if (el) el.textContent = l[0];
+    var kotak = document.getElementById('retur-webcam-kamera');
+    if (kotak) kotak.className = 'alert alert-' + l[1];
+  }
+
+  if (window.timerKameraRetur) window.clearInterval(window.timerKameraRetur);
+  window.timerKameraRetur = window.setInterval(perbarui, 1000);
+  perbarui();
+})();
+</script>
