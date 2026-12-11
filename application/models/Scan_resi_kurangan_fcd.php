@@ -22,6 +22,9 @@ class Scan_resi_kurangan_fcd extends CI_Model
 
     const MAKS_PANJANG = 100;
 
+    /** Pemisah kalau satu resi kombinasi punya lebih dari 1 SKU kurang (kolom sku). */
+    const PEMISAH_SKU = ', ';
+
     /** Buang spasi, CR/LF sisa scanner, dan karakter zero-width. */
     public static function bersihkan($mentah)
     {
@@ -148,22 +151,35 @@ class Scan_resi_kurangan_fcd extends CI_Model
             return $this->_hasil_double($hasil, $ada);
         }
 
-        $sku_pilihan = trim((string) $sku_pilihan);
-        $daftar_sku  = $this->cari_sku_resi($noresi);
-        $sku = null;
-        if ($sku_pilihan !== '') {
-            $dipilih = self::temukan_sku($daftar_sku, $sku_pilihan);
-            if (!$dipilih) {
-                $hasil['kode']    = self::KODE_GAGAL;
-                $hasil['message'] = 'SKU ' . $sku_pilihan . ' tidak ada di resi ' . $noresi . '. Scan ulang resinya.';
-                return $hasil;
+        // $sku_pilihan: satu SKU (teks) atau beberapa SKU (array) kalau lebih dari 1 SKU kurang
+        $pilihan_list = [];
+        foreach ((array) $sku_pilihan as $x) {
+            $x = trim((string) $x);
+            if ($x !== '') {
+                $pilihan_list[] = $x;
             }
-            $sku = $dipilih->sku;
+        }
+        $daftar_sku = $this->cari_sku_resi($noresi);
+        $sku = null;
+        if ($pilihan_list) {
+            $tersimpan = [];
+            foreach ($pilihan_list as $x) {
+                $dipilih = self::temukan_sku($daftar_sku, $x);
+                if (!$dipilih) {
+                    $hasil['kode']    = self::KODE_GAGAL;
+                    $hasil['message'] = 'SKU ' . $x . ' tidak ada di resi ' . $noresi . '. Scan ulang resinya.';
+                    return $hasil;
+                }
+                if (!in_array($dipilih->sku, $tersimpan, true)) {
+                    $tersimpan[] = $dipilih->sku;
+                }
+            }
+            $sku = implode(self::PEMISAH_SKU, $tersimpan);
         } elseif (count($daftar_sku) === 1) {
             $sku = $daftar_sku[0]->sku;
         } elseif (count($daftar_sku) > 1) {
             $hasil['kode']    = self::KODE_PILIH;
-            $hasil['message'] = 'Resi kombinasi (' . count($daftar_sku) . ' SKU). Klik SKU yang kurang.';
+            $hasil['message'] = 'Resi kombinasi (' . count($daftar_sku) . ' SKU). Klik SKU yang kurang (bisa lebih dari satu).';
             $hasil['opsi']    = array_map(function ($d) {
                 return ['sku' => $d->sku];
             }, $daftar_sku);
