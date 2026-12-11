@@ -7,14 +7,17 @@ if (!empty($akses_ditolak)): ?>
   .rk { --primary: #4f46e5; --primary-light: rgba(79,70,229,.1); --slate: #f8fafc; --line: #e2e8f0; --txt: #334155; --muted: #64748b;
         font-family: 'Inter', 'Segoe UI', sans-serif; color: #1e293b; }
   .rk-card { background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,.05); margin-bottom: 18px; }
-  .rk-card-h { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+  .rk-card-h { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px 24px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+  .rk-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+  .rk-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
   .rk-card-h h2 { margin: 0; font-size: 16px; font-weight: 700; color: #0f172a; font-family: 'Outfit', 'Inter', sans-serif; }
   .rk-card-b { padding: 18px 20px; }
 
   .rk-scan { width: 100%; height: 56px; padding: 0 16px; font-size: 22px; font-weight: 600; letter-spacing: .02em; border: 2px solid var(--primary); border-radius: 10px; color: #0f172a; background: #fff; box-sizing: border-box; }
   .rk-scan:focus { outline: none; box-shadow: 0 0 0 4px var(--primary-light); }
-  .rk-lock { font-size: 12px; color: var(--muted); margin-top: 6px; }
-  .rk-lock i { color: var(--primary); }
+  .rk-hint { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 12.5px; color: var(--muted); }
+  .rk-hint li { display: flex; align-items: center; gap: 6px; }
+  .rk-hint i { width: 14px; text-align: center; color: var(--primary); }
 
   .rk-res { display: flex; align-items: center; gap: 14px; margin-top: 14px; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--slate); min-height: 64px; }
   .rk-dot { flex: none; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; color: #fff; background: #94a3b8; }
@@ -29,21 +32,26 @@ if (!empty($akses_ditolak)): ?>
   @keyframes rkpop { 0% { transform: scale(.97); } 60% { transform: scale(1.015); } 100% { transform: scale(1); } }
 
   .rk-stat { display: flex; gap: 8px; flex-wrap: wrap; }
-  .rk-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: var(--slate); border: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+  .rk-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; box-sizing: border-box; border-radius: 999px; background: var(--slate); border: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
   .rk-chip b { color: #0f172a; font-size: 14px; font-variant-numeric: tabular-nums; }
-  .rk-search { position: relative; width: 280px; max-width: 100%; }
+  .rk-search { position: relative; width: 260px; max-width: 100%; }
   .rk-search i { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: #94a3b8; }
   .rk-search input { width: 100%; height: 36px; padding: 0 12px 0 32px; border: 1px solid var(--line); border-radius: 8px; font-size: 13.5px; box-sizing: border-box; }
   .rk-search input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
 
   .rk-periode { display: inline-flex; align-items: center; gap: 8px; height: 36px; margin: 0; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; }
   .rk-periode:hover { border-color: var(--primary); }
-  .rk-periode input { width: 190px; border: 0; background: transparent; font-size: 13.5px; font-weight: 600; color: var(--txt); cursor: pointer; padding: 0; }
+  .rk-periode input { width: 180px; border: 0; background: transparent; font-size: 13.5px; font-weight: 600; color: var(--txt); cursor: pointer; padding: 0; }
   .rk-periode input:focus { outline: none; }
   .rk-periode .fa-calendar { color: #94a3b8; }
   .rk-periode a { color: #94a3b8; } .rk-periode a:hover { color: #dc2626; }
   .rk-wrap { border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; background: #fff; }
-  table.rk-table { width: 100% !important; margin: 0 !important; border-collapse: separate; border-spacing: 0; }
+  table.rk-table { width: 100% !important; margin: 0 !important; border-collapse: separate; border-spacing: 0; table-layout: fixed; min-width: 720px; }
+  .rk-table th:nth-child(1), .rk-table td:nth-child(1) { width: 26%; }
+  .rk-table th:nth-child(2), .rk-table td:nth-child(2) { width: 20%; }
+  .rk-table th:nth-child(3), .rk-table td:nth-child(3) { width: 22%; white-space: nowrap; }
+  .rk-table th:nth-child(4), .rk-table td:nth-child(4) { width: 22%; }
+  .rk-table td:nth-child(4) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rk-table > thead > tr > th { padding: 10px 14px; background: var(--slate); border-bottom: 1px solid var(--line); border-top: 0; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
   .rk-table > tbody > tr > td { padding: 10px 14px; border-top: 0; border-bottom: 1px solid #f1f5f9; font-size: 13.5px; color: var(--txt); vertical-align: middle; }
   .rk-table > tbody > tr:nth-child(even) > td { background: #fafbfd; }
@@ -58,9 +66,9 @@ if (!empty($akses_ditolak)): ?>
   .rk-kosong { color: #cbd5e1; }
   .rk-res.pilih { background: #eef2ff; border-color: #a5b4fc; } .rk-res.pilih .rk-dot { background: #4f46e5; } .rk-res.pilih .rk-tt { color: #4338ca; }
   .rk-pilih { margin-top: 12px; padding: 14px 16px; border: 2px solid #a5b4fc; border-radius: 10px; background: #fff; display: none; }
-  .rk-pilih-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 13px; color: var(--muted); }
+  .rk-pilih-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 13px; color: var(--muted); }
   .rk-pilih-h b { color: #0f172a; font-size: 14px; }
-  .rk-opsi { display: flex; flex-direction: column; gap: 8px; }
+  .rk-opsi { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
   .rk-opsi button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; text-align: left; border: 1px solid var(--line); border-radius: 10px; background: var(--slate); cursor: pointer; font-family: inherit; }
   .rk-opsi button:hover, .rk-opsi button:focus { border-color: var(--primary); background: #eef2ff; outline: none; }
   .rk-opsi button[disabled] { opacity: .55; cursor: default; }
@@ -68,7 +76,7 @@ if (!empty($akses_ditolak)): ?>
   .rk-opsi .sk { font-size: 16px; font-weight: 700; color: #0f172a; word-break: break-all; }
   .rk-opsi .nm { font-size: 12.5px; color: var(--txt); }
   .rk-opsi .q { margin-left: auto; flex: none; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
-  .rk-table th:last-child, .rk-table td:last-child { width: 90px; }
+  .rk-table th:last-child, .rk-table td:last-child { width: 84px; text-align: right; }
   .rk-aksi { display: flex; gap: 2px; justify-content: flex-end; }
   .rk-ibtn { width: 30px; height: 30px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #64748b; cursor: pointer; }
   .rk-ibtn:hover { background: #fff; border-color: var(--line); color: var(--primary); }
@@ -78,6 +86,7 @@ if (!empty($akses_ditolak)): ?>
   .rk-pager { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
   .rk-foot .dataTables_length select { height: 30px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0 6px; background: #fff; }
   .rk-foot .dataTables_paginate { margin: 0; }
+  .rk-tools .rk-btn { height: 36px; padding: 0 14px; font-size: 13.5px; white-space: nowrap; }
   .rk-btn { height: 38px; padding: 0 18px; border: 0; border-radius: 8px; font-weight: 600; font-size: 14px; cursor: pointer; }
   .rk-btn-p { background: #4f46e5; color: #fff; } .rk-btn-p:hover { background: #4338ca; } .rk-btn-p[disabled] { opacity: .6; cursor: default; }
   .rk-btn-s { background: #fff; color: #334155; border: 1px solid #e2e8f0; }
@@ -90,7 +99,11 @@ if (!empty($akses_ditolak)): ?>
     <div class="rk-card-h"><h2><i class="fa fa-barcode"></i> Scan Resi Kurangan</h2></div>
     <div class="rk-card-b">
       <input type="text" class="rk-scan" id="rk-scan" placeholder="Scan nomor resi di sini…" autocomplete="off" spellcheck="false" autofocus>
-      <div class="rk-lock"><i class="fa fa-lock"></i> Kursor terkunci di kolom scan. Resi satuan/spesial (1 SKU) langsung tersimpan beserta SKU kurangnya; resi kombinasi (lebih dari 1 SKU) menampilkan daftar SKU &mdash; klik SKU yang kurang (atau ketik nomornya di kolom scan) lalu tersimpan.</div>
+      <ul class="rk-hint">
+        <li><i class="fa fa-lock"></i> Kursor terkunci di kolom scan; kolom otomatis kosong setelah Enter.</li>
+        <li><i class="fa fa-cube"></i> Resi 1 SKU (satuan/spesial) langsung tersimpan beserta SKU kurangnya.</li>
+        <li><i class="fa fa-cubes"></i> Resi kombinasi: klik SKU yang kurang (atau ketik nomornya di kolom scan).</li>
+      </ul>
 
       <div class="rk-res" id="rk-res" aria-live="polite">
         <div class="rk-dot" id="rk-dot">·</div>
@@ -104,7 +117,7 @@ if (!empty($akses_ditolak)): ?>
       <!-- Resi kombinasi: pilih SKU yang kurang -->
       <div class="rk-pilih" id="rk-pilih">
         <div class="rk-pilih-h">
-          <div>Resi <b id="rk-pilih-resi"></b> berisi beberapa SKU. Klik SKU yang kurang:</div>
+          <div>Klik SKU yang kurang, atau ketik nomornya di kolom scan <span id="rk-pilih-resi" style="display:none"></span></div>
           <button type="button" class="rk-btn rk-btn-s" id="rk-pilih-batal" style="height:32px;padding:0 12px">Batal (Esc)</button>
         </div>
         <div class="rk-opsi" id="rk-opsi"></div>
@@ -115,14 +128,18 @@ if (!empty($akses_ditolak)): ?>
   <!-- Tabel resi kurangan -->
   <div class="rk-card">
     <div class="rk-card-h">
-      <h2>Daftar Resi Kurangan</h2>
-      <div class="rk-stat">
-        <span class="rk-chip">Hari ini <b id="rk-n-hari">&ndash;</b></span>
-        <span class="rk-chip">Total <b id="rk-n-total">&ndash;</b></span>
+      <div class="rk-title">
+        <h2>Daftar Resi Kurangan</h2>
+        <div class="rk-stat">
+          <span class="rk-chip">Hari ini <b id="rk-n-hari">&ndash;</b></span>
+          <span class="rk-chip">Total <b id="rk-n-total">&ndash;</b></span>
+        </div>
       </div>
-      <button type="button" class="rk-btn rk-btn-s" id="rk-export" title="Unduh daftar (sesuai periode & pencarian yang aktif) sebagai Excel"><i class="fa fa-file-excel-o"></i> Export Excel</button>
-      <label class="rk-periode" title="Filter tanggal scan"><i class="fa fa-calendar"></i><input type="text" id="rk-periode" readonly placeholder="Semua tanggal"><a href="javascript:void(0)" id="rk-periode-reset" title="Hapus filter tanggal" style="display:none"><i class="fa fa-times"></i></a></label>
-      <div class="rk-search"><i class="fa fa-search"></i><input type="text" id="rk-cari" placeholder="Cari resi, SKU, atau nama scanner…" autocomplete="off"></div>
+      <div class="rk-tools">
+        <label class="rk-periode" title="Filter tanggal scan"><i class="fa fa-calendar"></i><input type="text" id="rk-periode" readonly placeholder="Semua tanggal"><a href="javascript:void(0)" id="rk-periode-reset" title="Hapus filter tanggal" style="display:none"><i class="fa fa-times"></i></a></label>
+        <div class="rk-search"><i class="fa fa-search"></i><input type="text" id="rk-cari" placeholder="Cari resi, SKU, atau scanner…" autocomplete="off"></div>
+        <button type="button" class="rk-btn rk-btn-s" id="rk-export" title="Unduh daftar (sesuai periode &amp; pencarian yang aktif) sebagai Excel"><i class="fa fa-file-excel-o"></i> Export Excel</button>
+      </div>
     </div>
     <div class="rk-card-b">
       <div class="rk-wrap">
