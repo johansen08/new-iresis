@@ -2161,10 +2161,10 @@ class Cs extends MY_Controller
         // Jalur umum: resi masih live, rekamannya langsung ketemu tanpa menyentuh
         // arsip. Hanya kalau kosong, resi lama yang sudah diarsipkan ditarik ke
         // prod dulu (dua query ke tblprintresi dihemat di setiap pencarian biasa).
-        $rows = $this->video_packing_fcd->get_by_resi($noresi);
+        $rows = $this->video_packing_fcd->get_by_resi($noresi, TRUE);
         if (empty($rows)) {
             pastikan_resi_live($noresi);
-            $rows = $this->video_packing_fcd->get_by_resi($noresi);
+            $rows = $this->video_packing_fcd->get_by_resi($noresi, TRUE);
         }
 
         $list = [];
@@ -2197,7 +2197,8 @@ class Cs extends MY_Controller
                 'noresi'        => $row->noresi,
                 'bagian'        => isset($row->bagian) ? (int) $row->bagian : 1,
                 // FAKE = rekaman ulang dari menu Fake Video Packing (berkas <noresi>-F).
-                'jenis'         => (isset($row->jenis) && $row->jenis === 'FAKE') ? 'FAKE' : 'NORMAL',
+                // RETUR = rekaman Buka Retur dari menu Scan Retur (Webcam) (berkas <noresi>-R).
+                'jenis'         => (isset($row->jenis) && in_array($row->jenis, ['FAKE', 'RETUR'], TRUE)) ? $row->jenis : 'NORMAL',
                 'nama_file'     => $row->nama_file,
                 'url'           => $this->video_packing_fcd->url_video($row),
                 'nama_packer'   => $row->nama_packer ? $row->nama_packer : '-',
@@ -2233,6 +2234,26 @@ class Cs extends MY_Controller
             'data'    => $list,
             'resi'    => $resi,
         ]);
+        exit;
+    }
+
+    /**
+     * Daftar Buka Kunci Rekam retur (K12) untuk audit; hanya membaca. Dipanggil panel kecil di halaman Video Packing.
+     */
+    public function get_kunci_rekam_retur()
+    {
+        header('Content-Type: application/json');
+        $out = [];
+        foreach ($this->video_packing_fcd->daftar_kunci_dibuka(200) as $k) {
+            $out[] = [
+                'noresi'  => $k->noresi,
+                'alasan'  => $k->alasan,
+                'petugas' => $k->nama_petugas ? $k->nama_petugas : '-',
+                'waktu'   => $k->dibuka_at,
+                'terpakai' => ((int) $k->n_terpakai) > 0,
+            ];
+        }
+        echo json_encode(['code' => 200, 'data' => $out]);
         exit;
     }
 

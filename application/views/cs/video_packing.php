@@ -135,6 +135,11 @@
 
       <div class="panel-body" id="vp-hasil" style="padding-top: 0;"></div>
 
+      <div class="panel-footer" style="background: transparent;">
+        <a href="#" id="vp-kunci-tombol" class="text-muted"><i class="fa fa-unlock-alt"></i> Kunci rekam retur yang dibuka (audit)</a>
+        <div id="vp-kunci-isi" style="display: none; margin-top: 8px;"></div>
+      </div>
+
     </div>
   </div>
 </div>
@@ -346,7 +351,20 @@
       return v.jenis === 'FAKE';
     }
 
+    // Video Retur (-R): rekaman Buka Retur dari menu Scan Retur (Webcam). Bukan video packing, juga tidak
+    // ikut hitungan "Terbagi N bagian".
+    function adalahRetur(v) {
+      return v.jenis === 'RETUR';
+    }
+
+    function bukanPackingAsli(v) {
+      return adalahRekamUlang(v) || adalahRetur(v);
+    }
+
     function judulRekaman(v, i, total) {
+      if (adalahRetur(v)) {
+        return 'Video Retur (-R)' + (v.bagian > 1 ? ' ke-' + v.bagian : '');
+      }
       if (adalahRekamUlang(v)) {
         return 'Video Ulang (-F)' + (v.bagian > 1 ? ' ke-' + v.bagian : '');
       }
@@ -361,6 +379,12 @@
       return '<div class="panel panel-default">' +
         (judul || v.status !== 'SELESAI'
           ? '<div class="panel-heading"><strong>' + escapeHtml(judul) + '</strong>' + labelStatus(v.status) + '</div>'
+          : '') +
+        (adalahRetur(v)
+          ? '<div class="panel-body" style="padding: 8px 10px 0;"><div class="alert alert-info" style="margin: 0;">' +
+              '<i class="fa fa-undo"></i> <strong>Rekaman Buka Retur, bukan video packing.</strong> ' +
+              'Direkam petugas retur saat membuka paket yang dikembalikan.' +
+            '</div></div>'
           : '') +
         (adalahRekamUlang(v)
           ? '<div class="panel-body" style="padding: 8px 10px 0;"><div class="alert alert-warning" style="margin: 0;">' +
@@ -405,9 +429,9 @@
         : '<span class="text-muted">' + (v.status === 'MEREKAM' ? 'masih merekam' : 'tidak tercatat') + '</span>';
 
       return '<div class="panel panel-default"><div class="panel-body" style="padding: 10px 15px;">' +
-            judulBagian((adalahRekamUlang(v) ? 'Info rekam ulang' : 'Info packing') + (judul ? ' - ' + judul : '')) +
+            judulBagian((adalahRetur(v) ? 'Info buka retur' : (adalahRekamUlang(v) ? 'Info rekam ulang' : 'Info packing')) + (judul ? ' - ' + judul : '')) +
             '<div class="vp-grid">' +
-              selInfo('Packer', '<strong>' + escapeHtml(p.nama) + '</strong>' +
+              selInfo(adalahRetur(v) ? 'Petugas retur' : 'Packer', '<strong>' + escapeHtml(p.nama) + '</strong>' +
                 (p.jabatan ? ' <span class="label label-default">' + escapeHtml(p.jabatan) + '</span>' : '')) +
               selInfo('No absen', p.absen ? '<strong>' + escapeHtml(p.absen) + '</strong>' : '<span class="text-muted">-</span>') +
               selInfo('Komputer', '<strong>' + escapeHtml(v.nama_komputer || '-') + '</strong>') +
@@ -569,7 +593,7 @@
       var ringkasan = isi.ringkasan;
 
       // Rekaman ulang (-F) tidak ikut hitungan bagian: hanya rekaman packing asli.
-      var jumlahAsli = list.filter(function (v) { return !adalahRekamUlang(v); }).length;
+      var jumlahAsli = list.filter(function (v) { return !bukanPackingAsli(v); }).length;
 
       // Lebih dari satu bagian berarti rekamannya sempat terputus di tengah
       // packing -- biasanya tab packer mati. Bagiannya harus ditonton berurutan.
@@ -834,6 +858,27 @@
       if (a === el || (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable))) { return; }
       if (siapGanti) { el.value = ''; siapGanti = false; }
       el.focus();
+    });
+
+    // Daftar Buka Kunci Rekam retur (K12): hanya baca, untuk audit siapa membuka kunci rekam resi mana dan kenapa.
+    $('#vp-kunci-tombol').on('click', function (e) {
+      e.preventDefault();
+      var $isi = $('#vp-kunci-isi');
+      if ($isi.is(':visible')) { $isi.slideUp(120); return; }
+      $isi.html('<span class="text-muted">Memuat&hellip;</span>').slideDown(120);
+      $.getJSON(<?= json_encode(base_url('cs/get-kunci-rekam-retur')) ?>).done(function (res) {
+        var d = (res && res.data) || [];
+        if (!d.length) { $isi.html('<span class="text-muted">Belum ada kunci rekam yang pernah dibuka.</span>'); return; }
+        var h = '<div class="table-responsive"><table class="table table-condensed table-striped" style="margin:0;"><thead><tr>' +
+          '<th>Waktu</th><th>Resi</th><th>Dibuka oleh</th><th>Alasan</th><th>Status</th></tr></thead><tbody>';
+        d.forEach(function (k) {
+          h += '<tr><td>' + escapeHtml(k.waktu) + '</td><td>' + escapeHtml(k.noresi) + '</td><td>' + escapeHtml(k.petugas) +
+            '</td><td>' + escapeHtml(k.alasan) + '</td><td>' +
+            (k.terpakai ? '<span class="label label-default">sudah dipakai</span>' : '<span class="label label-warning">belum dipakai</span>') +
+            '</td></tr>';
+        });
+        $isi.html(h + '</tbody></table></div><small class="text-muted">200 terbaru.</small>');
+      }).fail(function () { $isi.html('<span class="text-danger">Gagal memuat daftar.</span>'); });
     });
 
     gambarRiwayat();

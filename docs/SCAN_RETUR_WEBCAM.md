@@ -76,3 +76,11 @@ Aturan utuh ada di `docs/RANCANGAN_SCAN_RETUR_WEBCAM.md` (§2, §4 keputusan K1�
 **Adaptasi dari rancangan:** aturan "< 3 detik dibuang" diterapkan sebagai "berkas < 30 KB dibuang"; banner "rekaman macet" di Penyimpanan Video (#11) tidak dibuat karena cron menutup lebih awal — ditinjau lagi di Tahap 7. Migrasi (`BOOTSTRAP_VERSI 2026-12-11.5`): `ALTER TABLE tblvideopacking MODIFY jenis ENUM('NORMAL','FAKE','RETUR')` + tabel `tblvideo_retur_buka_kunci`. Setelah deploy jalankan `php index.php cron arsip_harian cek_skema` agar skema arsip sama.
 
 **Hasil uji (DB salinan, kamera palsu):** scan 1 → rekam, scan terlalu cepat ditolak, resi B saat A merekam → popup, scan 2 → SELESAI (`-R.webm` tersimpan), scan 3 tanpa rekam + banner, jaring SKU menutup rekaman, unggah ke resi yang sudah direkam 409, role 4 ditolak, batalkan 403, Buka Kunci (pendek/sah/ganda/belum-direkam), `-R2` satu kali, cron menutup sesi macet → TERPUTUS, berkas kosong dibuang; Scan Resi Packer dan Fake Video Packing tetap normal.
+
+## Tahap 6 — Tampilan untuk CS dan Tim Retur (hanya membaca)
+
+- **CS → Video Packing**: rekaman retur ikut tampil di bawah video packing, judul **Video Retur (-R)** (`-R2` → "ke-2"), kotak biru "Rekaman Buka Retur, bukan video packing", info "Petugas retur". Tidak ikut hitungan "Terbagi N bagian". `Video_packing_fcd::get_by_resi($noresi, TRUE)` hanya dipakai `Cs::get_video_packing`; pemanggil lain (Fake Video Packing) tetap tidak melihat rekaman retur.
+- **Daftar Retur Penjualan**: ikon kamera di samping nomor resi bila resi punya rekaman retur (satu query per halaman, `peta_video_retur`), klik membuka pemutar di tab baru; drawer detail punya bagian **Video Retur** (berkas, status, durasi, petugas, waktu).
+- **Daftar kunci rekam dibuka (K12)**: tautan "Kunci rekam retur yang dibuka (audit)" di bawah halaman CS Video Packing → tabel waktu, resi, pembuka, alasan, status sudah/belum dipakai (200 terbaru, `cs/get-kunci-rekam-retur`).
+- Unduh MP4 memakai antrean konversi yang sudah ada di halaman CS Video Packing (tombol di pemutar); ikon di Daftar Retur memutar WebM langsung.
+- Tanpa migrasi, `BOOTSTRAP_VERSI` tidak berubah.
