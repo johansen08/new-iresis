@@ -38,8 +38,8 @@ Satu resi punya satu "hak rekam". Setelah dipakai, tidak bisa direkam lagi.
 | Mengisi Proses Buka Retur (satuan/massal) | Boleh kapan saja, **tidak** memulai atau menghentikan rekaman. Hanya pengaman §2.3 yang bisa menghentikan rekaman bila scan 2 terlupa |
 | Tab Terima Retur | Tidak merekam dan tidak terkena aturan di atas. Scan di tab Terima tidak pernah dihitung sebagai scan 2 |
 
-Hak rekam dicek di **server** (bukan hanya JS): resi yang sudah punya rekaman `RETUR` berstatus SELESAI
-ditolak untuk sesi baru, juga bila permintaan unggah dirakit di luar halaman.
+Hak rekam habis bila rekaman SELESAI **atau TERPUTUS**, dan dicek di **server** (bukan hanya JS): resi yang sudah punya rekaman `RETUR` berstatus SELESAI
+ditolak untuk sesi baru (status `SELESAI` maupun `TERPUTUS`), juga bila permintaan unggah dirakit di luar halaman.
 
 ### 2.2 Pencegah scan beruntun yang menghasilkan video kosong
 
@@ -75,17 +75,24 @@ ke yang paling jauh:
 
 Pengaman 1, 6, 7, 8, 10 membatasi kerugian terburuk (satu rekaman) pada ≈ 250 MB, bukan puluhan GB.
 
-### 2.4 Batal Scan dan celah "hak rekam"
+### 2.4 Tidak ada Batal Scan (diputuskan: versi ketat, K9)
 
-Tombol **Batal Scan** (membuang rekaman karena salah scan resi) tetap ada karena salah scan nyata terjadi, tetapi bisa
-dipakai menghapus bukti. Usulan: Batal Scan hanya sah **dalam 30 detik pertama** rekaman; setelahnya hanya bisa Selesai.
-Setiap pembatalan tercatat (petugas, resi, waktu) dan resinya kembali boleh direkam.
+Packer punya tombol Batal Scan yang membuang rekaman; di retur tombol itu **tidak ada**, karena bisa dipakai menghapus bukti.
+Konsekuensi yang disengaja:
 
-### 2.5 Rekaman terputus (tab mati) vs "tidak bisa direkam lagi"
+- Salah scan resi: tutup dengan scan 2 (setelah jeda minimum). Resi itu tercatat sudah direkam dan hak rekamnya habis.
+- Rekaman tidak pernah dibuang oleh petugas. Satu-satunya yang membuang berkas hanyalah pembuang rekaman rusak otomatis
+  (§2.2 poin 4, rekaman < 3 detik), yang tidak bisa dipicu petugas.
 
-Aturan "tidak bisa direkam lagi" bertabrakan dengan kenyataan tab mati di tengah buka paket (resi berstatus TERPUTUS, berkas parsial).
-Usulan default: **TERPUTUS boleh dilanjutkan sekali** sebagai bagian `-R2` (WebM dua sesi tidak bisa disambung), SELESAI tidak.
-Alternatif yang lebih ketat: TERPUTUS pun tidak boleh direkam lagi. Lihat K8.
+### 2.5 Rekaman terputus = hak rekam habis (diputuskan: versi ketat, K8)
+
+Tab mati / jaringan putus di tengah buka paket: rekaman berstatus TERPUTUS dengan berkas parsial. **Resi itu tidak bisa direkam lagi**,
+sama dengan resi SELESAI. Berkas sampai titik putus tetap menjadi bukti. Petugas tetap bisa melanjutkan Proses Buka Retur (scan 3 tanpa rekam).
+
+**Jalan keluar terkontrol (usulan tambahan saya, Anda yang putuskan, K12):** karena aturan ini tidak punya ampun, perlu satu jalur untuk
+kasus yang memang salah sistem (mis. PC mati listrik sebelum satu byte pun terkirim). Tombol **Buka Kunci Rekam** hanya untuk webmaster (role 1):
+mencatat alasan, petugas, dan waktu, lalu mengizinkan **satu** rekaman baru sebagai `-R2`. Berkas lama tidak dihapus. Tanpa K12 aturannya
+mutlak dan tidak ada yang bisa mengubahnya.
 
 ### 2.6 Perbedaan lain dari menu packer
 
@@ -123,8 +130,9 @@ Alternatif yang lebih ketat: TERPUTUS pun tidak boleh direkam lagi. Lihat K8.
 | K5 | Batas durasi rekaman retur | **15 menit** (ditutup otomatis) |
 | K6 | Hak akses | Role 1, 2, 6 |
 | K7 | Retur komplain | Tidak ikut (menu ini retur biasa) |
-| K8 | Rekaman TERPUTUS (tab mati) boleh dilanjut? | Boleh **sekali** sebagai `-R2`; SELESAI tidak boleh |
-| K9 | Batal Scan | Hanya dalam 30 detik pertama, tercatat |
+| K8 | Rekaman TERPUTUS (tab mati) boleh dilanjut? | **DIPUTUSKAN: versi ketat.** Tidak boleh; resi TERPUTUS sama dengan SELESAI (§2.5) |
+| K9 | Batal Scan | **DIPUTUSKAN: versi ketat.** Tombol Batal Scan tidak ada (§2.4) |
+| K12 | Jalan keluar kasus salah sistem | Tombol **Buka Kunci Rekam** khusus webmaster, tercatat, izin satu rekaman `-R2`; atau tanpa jalan keluar sama sekali |
 | K10 | Rekaman otomatis ditutup bila semua SKU sudah sisa 0 | Ya (jaring pengaman, Tahap 3) |
 | K11 | Kebijakan penyimpanan | Samakan dengan video packing (manual, dipantau), atau tetapkan masa simpan retur sendiri |
 
@@ -151,7 +159,7 @@ Tahap 4 sampai 8 dapat dipilih.
   jadi nomor bagian packing tidak bergeser. Tabel `tblresiretur`/`tblbukaretur` tidak berubah.
 - Unggah lewat `video_unggah/upload_video_packing` dengan `jenis=R`, ditambah penjaga role, penjaga "resi sudah Terima Retur", dan
   penjaga hak rekam (resi SUDAH_DIREKAM menolak sesi baru), seperti penjaga `jenis=F`.
-- Endpoint di `Scan_retur_webcam`: `selesai`, `batal-scan`, `tutup-batas`; session `retur_webcam_scan`.
+- Endpoint di `Scan_retur_webcam`: `selesai` dan `tutup-batas` (tidak ada `batal-scan`); session `retur_webcam_scan`. Endpoint pembatalan rekaman bersama (`packer/batalkan-video-packing`) ditolak untuk `jenis=R`.
 - Sesudah deploy: `cron arsip_harian cek_skema` agar skema arsip sejalan (pelajaran Fake Video).
 - Berkas: `Scan_retur_webcam`, `Scan_retur_webcam_fcd`, view, `video_unggah`, `Video_packing_fcd`, `packer_video.js`, migrasi `MY_Controller`, route.
 - Risiko ke packer/Fake: cabang `jenis=R` di endpoint unggah bersama; mitigasi uji regresi keduanya.
@@ -160,7 +168,7 @@ Tahap 4 sampai 8 dapat dipilih.
 ### Tahap 3 — Pengaman rekaman tersangkut (wajib bersama Tahap 2)
 - Seluruh tabel §2.3: batas 15 menit, peringatan 5/10 menit, jaring SKU sisa 0, tanda hidup 2 menit, umur sesi 20 menit di server,
   batas ukuran 250 MB, satu rekaman aktif per user, ambang cron khusus RETUR (30 menit), banner macet di Penyimpanan Video.
-- Aturan Batal Scan 30 detik (§2.4) dan kebijakan rekaman terputus (§2.5, K8).
+- Tanpa Batal Scan (§2.4) dan hak rekam habis bagi rekaman terputus (§2.5). Bila K12 disetujui: Buka Kunci Rekam khusus webmaster (tabel log `tblvideo_retur_buka_kunci`, hanya INSERT).
 - Perubahan di kode bersama: `Cron::tutup_video_menggantung` (ambang per jenis, jenis lain tak berubah), `Penyimpanan_video_fcd` (banner), dan
   pemeriksaan umur sesi/ukuran di `Video_unggah` hanya untuk `jenis=R`.
 - **Rekomendasi: wajib.**
@@ -197,7 +205,7 @@ Scan Terima Retur beruntun, tidak ada "satu resi satu proses". Opsi: (A) klip pe
 - Regresi wajib tiap tahap yang menyentuh kode bersama: Scan Resi Packer (Webcam) satu siklus penuh,
   Fake Video Packing satu siklus, Scan Retur lama Terima + Buka satu resi (`docs/UJI_REGRESI.md`).
 - Tahap 2 dan 3, skenario wajib: scan 1 lalu scan 2 beruntun (<jeda), double-Enter scanner, scan 2 sebelum frame pertama, scan 3 resi
-  yang sudah direkam (tanpa rekam), scan resi B saat A merekam (popup), Batal Scan sebelum/sesudah 30 detik, tab mati, jaringan putus,
+  yang sudah direkam (tanpa rekam), scan resi B saat A merekam (popup), Endpoint pembatalan rekaman dipanggil langsung untuk `jenis=R` (harus ditolak), tab mati lalu scan ulang resi yang sama (tidak boleh merekam), jaringan putus,
   scan 2 terlupa (batas 15 menit, jaring SKU sisa 0, cron), potongan melewati 250 MB/20 menit, resi balik kurir, komplain ditolak,
   belum Terima Retur ditolak, double submit, permintaan unggah dirakit di luar halaman untuk resi yang sudah direkam.
 
