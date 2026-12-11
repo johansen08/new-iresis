@@ -108,7 +108,7 @@ class MY_Controller extends CI_Controller
      * berkas ini. Itulah satu-satunya pemicu agar blok migrasi dijalankan ulang
      * di server, sekaligus membuang cache pohon menu semua pengguna.
      */
-    const BOOTSTRAP_VERSI = '2026-12-11.2';
+    const BOOTSTRAP_VERSI = '2026-12-11.3';
 
     /**
      * Menjalankan seluruh migrasi + auto-create menu SEKALI saja per versi.
@@ -2938,6 +2938,13 @@ class MY_Controller extends CI_Controller
             } catch (Throwable $e) {
                 log_message('error', 'Scan resi kurangan: gagal melengkapi SKU resi lama: ' . $e->getMessage());
             }
+        }
+
+        // 2026-12-11.3: satu resi kombinasi boleh punya beberapa SKU kurang (dipisah koma) -> kolom sku diperlebar.
+        $lebar = $this->db->query("SELECT CHARACTER_MAXIMUM_LENGTH n FROM information_schema.columns WHERE table_schema = DATABASE()
+            AND table_name = 'tblresi_kurangan' AND column_name = 'sku'")->row();
+        if ($lebar && (int) $lebar->n > 0 && (int) $lebar->n < 500) {
+            $this->db->query("ALTER TABLE `tblresi_kurangan` MODIFY `sku` varchar(500) DEFAULT NULL");
         }
 
         $uri   = 'scan-resi-kurangan';

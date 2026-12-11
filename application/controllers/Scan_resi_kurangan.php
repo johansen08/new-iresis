@@ -60,7 +60,7 @@ class Scan_resi_kurangan extends MY_Controller
             $this->input->post('noresi'),
             $this->data['user']['id_user'],
             isset($this->data['user']['name']) ? $this->data['user']['name'] : '',
-            (string) $this->input->post('sku')
+            $this->input->post('sku')
         );
 
         $this->make_ajax_response(200, $hasil['message'], $hasil);
@@ -227,7 +227,12 @@ class Scan_resi_kurangan extends MY_Controller
         if ((string) $r->sku === '') {
             return '<span class="rk-kosong">&ndash;</span>';
         }
-        return '<span class="rk-cp"><span class="rk-sku">' . $h($r->sku) . '</span>' . $this->_tombol_salin($r->sku, $h, 'SKU') . '</span>';
+        // Lebih dari 1 SKU kurang: satu kapsul per SKU, masing-masing punya tombol salin
+        $out = '';
+        foreach (preg_split('/\s*,\s*/', (string) $r->sku, -1, PREG_SPLIT_NO_EMPTY) as $sku) {
+            $out .= '<span class="rk-cp"><span class="rk-sku">' . $h($sku) . '</span>' . $this->_tombol_salin($sku, $h, 'SKU') . '</span>';
+        }
+        return '<div class="rk-skus">' . $out . '</div>';
     }
 
     /** DataTables server-side: baris berupa array string HTML (konvensi proyek). */
