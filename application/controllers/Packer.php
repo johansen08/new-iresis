@@ -1115,6 +1115,11 @@ class Packer extends MY_Controller
 
         $sesi = $this->video_packing_fcd->get_by_kode_sesi($kode_sesi);
 
+        // Rekaman Buka Retur tidak boleh dibuang oleh petugas (K9 versi ketat, tidak ada Batal Scan).
+        if ($sesi && isset($sesi->jenis) && $sesi->jenis === 'RETUR') {
+            $this->make_ajax_response(403, 'Rekaman retur tidak bisa dibatalkan.');
+        }
+
         if ($sesi) {
             $this->video_packing_fcd->hapus_berkas($sesi);
             $this->video_packing_fcd->hapus_spool($kode_sesi);

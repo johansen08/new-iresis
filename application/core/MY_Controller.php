@@ -108,7 +108,7 @@ class MY_Controller extends CI_Controller
      * berkas ini. Itulah satu-satunya pemicu agar blok migrasi dijalankan ulang
      * di server, sekaligus membuang cache pohon menu semua pengguna.
      */
-    const BOOTSTRAP_VERSI = '2026-12-11.4';
+    const BOOTSTRAP_VERSI = '2026-12-11.5';
 
     /**
      * Menjalankan seluruh migrasi + auto-create menu SEKALI saja per versi.
@@ -3009,6 +3009,27 @@ class MY_Controller extends CI_Controller
      */
     protected function run_scan_retur_webcam_migration()
     {
+        // Tahap 2 (docs/RANCANGAN_SCAN_RETUR_WEBCAM.md): jenis rekaman RETUR + log Buka Kunci Rekam (K12).
+        // Menambah anggota ENUM di akhir daftar (tanpa menulis ulang baris); baris lama tetap NORMAL/FAKE.
+        // Sesudah deploy jalankan: php index.php cron arsip_harian cek_skema (samakan skema arsip).
+        if ($this->db->table_exists('tblvideopacking') && $this->db->field_exists('jenis', 'tblvideopacking')) {
+            $kol = $this->db->query("SHOW COLUMNS FROM tblvideopacking LIKE 'jenis'")->row_array();
+            if (!empty($kol['Type']) && stripos($kol['Type'], "'RETUR'") === FALSE) {
+                $this->db->query("ALTER TABLE `tblvideopacking`
+                    MODIFY COLUMN `jenis` ENUM('NORMAL','FAKE','RETUR') NOT NULL DEFAULT 'NORMAL'");
+            }
+        }
+        $this->db->query("CREATE TABLE IF NOT EXISTS `tblvideo_retur_buka_kunci` (
+          `id_buka_kunci` int(11) NOT NULL AUTO_INCREMENT,
+          `noresi` varchar(100) NOT NULL,
+          `id_video_asal` int(11) DEFAULT NULL,
+          `alasan` varchar(255) NOT NULL,
+          `dibuka_by` int(11) NOT NULL,
+          `dibuka_at` datetime NOT NULL,
+          PRIMARY KEY (`id_buka_kunci`),
+          KEY `idx_buka_kunci_resi` (`noresi`, `dibuka_at`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
+
         $induk = $this->db->order_by('id', 'ASC')->limit(1)->get_where('menu', ['uri' => 'retur/scan_retur'])->row();
 
         $menu = $this->db->order_by('id', 'ASC')->limit(1)->get_where('menu', ['uri' => 'scan-retur-webcam'])->row();

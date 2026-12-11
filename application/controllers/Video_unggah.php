@@ -60,6 +60,17 @@ class Video_unggah extends CI_Controller
      */
     const ROLE_BOLEH_FAKE_VIDEO = [1, 2, 4];
 
+    /**
+     * Rekaman Buka Retur (menu Scan Retur (Webcam), jenis=R). Harus sejalan dengan
+     * Scan_retur_webcam::ROLE_BOLEH. Batas di bawah ini pengaman rekaman tersangkut
+     * (docs/RANCANGAN_SCAN_RETUR_WEBCAM.md §2.3): umur sesi 20 menit (browser berhenti di 15),
+     * ukuran 250 MB, dan rekaman praktis kosong (< 30 KB) dibuang supaya hak rekamnya kembali.
+     */
+    const ROLE_BOLEH_RETUR_VIDEO     = [1, 2, 6];
+    const MAKS_UMUR_SESI_RETUR_DTK   = 1200;
+    const MAKS_UKURAN_RETUR_BYTE     = 262144000;
+    const MIN_UKURAN_RETUR_VALID     = 30720;
+
     public function __construct()
     {
         parent::__construct();
@@ -317,6 +328,15 @@ class Video_unggah extends CI_Controller
             // Tanpa kolom jenis rekaman ulang akan tercatat sebagai rekaman asli.
             $this->make_ajax_response(500, 'Struktur tabel video belum diperbarui. Laporkan ke IT.');
         }
+        // Rekaman Buka Retur: berkas <noresi>-R.webm, jenis RETUR. Tidak menyentuh rekaman packing.
+        $retur = ((string) $this->input->post('jenis') === 'R');
+        if ($retur && (empty($this->data['user']['hakakses'])
+            || !in_array((int) $this->data['user']['hakakses'], self::ROLE_BOLEH_RETUR_VIDEO, TRUE))) {
+            $this->make_ajax_response(403, 'Role Anda tidak boleh merekam di menu Scan Retur (Webcam).');
+        }
+        if ($retur && !$this->video_packing_fcd->punya_jenis_retur()) {
+            $this->make_ajax_response(500, 'Struktur tabel video belum diperbarui. Laporkan ke IT.');
+        }
         $terakhir  = (int) $this->input->post('terakhir') === 1;
         $durasi    = (int) $this->input->post('durasi');
 
@@ -375,8 +395,15 @@ class Video_unggah extends CI_Controller
             ]);
         }
 
+        // Rekaman retur: sesi tidak boleh diteruskan oleh klien yang mengaku jenis lain, dan sebaliknya.
+        $sesi_retur = ($sesi && isset($sesi->jenis) && $sesi->jenis === Video_packing_fcd::JENIS_RETUR);
+        if ($sesi && $retur !== $sesi_retur) {
+            $this->make_ajax_response(409, 'Jenis rekaman tidak cocok dengan sesi ini.');
+        }
+
         // Pengaman recorder yatim: sesi yang sudah lewat batas umur tidak menerima potongan lagi.
-        if ($sesi && !empty($sesi->mulai_at) && strtotime($sesi->mulai_at) < time() - self::MAKS_UMUR_SESI_DTK) {
+        $batas_umur = $sesi_retur ? self::MAKS_UMUR_SESI_RETUR_DTK : self::MAKS_UMUR_SESI_DTK;
+        if ($sesi && !empty($sesi->mulai_at) && strtotime($sesi->mulai_at) < time() - $batas_umur) {
             if ($sesi->status === 'MEREKAM') {
                 $this->db->update('tblvideopacking', ['status' => 'TERPUTUS'], [
                     'id_videopacking' => (int) $sesi->id_videopacking,
@@ -386,12 +413,62 @@ class Video_unggah extends CI_Controller
             $this->make_ajax_response(200, 'Rekaman melewati batas durasi, potongan diabaikan.');
         }
 
+        // Rekaman retur: batas ukuran berkas (pengaman tersangkut). Dicek sebelum potongan ditulis.
+        if ($sesi_retur && $sesi->status === 'MEREKAM' && !empty($sesi->path_simpan)
+            && is_file($sesi->path_simpan) && @filesize($sesi->path_simpan) > self::MAKS_UKURAN_RETUR_BYTE) {
+            $this->db->update('tblvideopacking', ['status' => 'TERPUTUS', 'selesai_at' => date('Y-m-d H:i:s')], [
+                'id_videopacking' => (int) $sesi->id_videopacking,
+                'status'          => 'MEREKAM'
+            ]);
+            $this->tulis_log_kejadian($noresi, $durasi, 'retur_batas_ukuran', 'melewati ' . self::MAKS_UKURAN_RETUR_BYTE . ' byte');
+            $this->make_ajax_response(200, 'Rekaman melewati batas ukuran, potongan diabaikan.');
+        }
+
         if ($sesi) {
             // Sesi yang sudah berjalan: nama dan folder berkasnya sudah
             // ditetapkan di potongan pertama, jangan dihitung ulang.
             $nama   = $sesi->nama_file;
             $folder = (string) $sesi->folder;
             $bagian = isset($sesi->bagian) ? (int) $sesi->bagian : 1;
+        } elseif ($retur) {
+            // Rekaman Buka Retur baru. Penjaga di sisi server (bukan hanya di halaman): permintaan unggah
+            // yang dirakit di luar halaman pun harus mengikuti aturan hak rekam.
+            if ($this->db->where('noresi', $noresi)->count_all_results('tblprintresi') < 1) {
+                $this->make_ajax_response(400, 'Resi ' . $noresi . ' tidak ditemukan.');
+            }
+            $sudah_terima = $this->db->query(
+                'SELECT 1 FROM tblresiretur WHERE noresi = ? AND (is_komplain = 0 OR is_komplain IS NULL) LIMIT 1',
+                [$noresi]
+            )->row();
+            if (!$sudah_terima) {
+                $this->make_ajax_response(400, 'Resi ' . $noresi . ' belum discan Terima Retur, tidak bisa direkam.');
+            }
+
+            // Hak rekam: MEREKAM/SELESAI/TERPUTUS sudah memakainya, kecuali ada Buka Kunci Rekam yang lebih baru.
+            $hak = $this->video_packing_fcd->status_rekam_retur($noresi);
+            if (!$hak['boleh']) {
+                $this->make_ajax_response(409, 'Resi ' . $noresi . ' sudah direkam (hak rekam habis).');
+            }
+            // Satu rekaman aktif per user (cegah dua tab/PC memakai akun yang sama).
+            if ($this->video_packing_fcd->rekaman_retur_aktif_user($this->data['user']['id_user'], $noresi)) {
+                $this->make_ajax_response(409, 'Anda masih merekam resi lain. Selesaikan dulu.');
+            }
+
+            $bagian = $this->video_packing_fcd->urutan_retur_berikutnya($noresi);
+            $nama   = $this->video_packing_fcd->nama_file_retur($noresi, $bagian);
+            $folder = '';
+            if ($nama === '') {
+                $this->make_ajax_response(400, 'Nomor resi tidak bisa dipakai sebagai nama berkas.');
+            }
+            while ($bagian <= self::MAKS_BAGIAN_VIDEO
+                && ($this->video_packing_fcd->nama_dipakai_resi_lain($noresi, $nama)
+                    || $this->video_packing_fcd->cari_berkas($nama) !== '')) {
+                $bagian++;
+                $nama = $this->video_packing_fcd->nama_file_retur($noresi, $bagian);
+            }
+            if ($bagian > self::MAKS_BAGIAN_VIDEO) {
+                $this->make_ajax_response(400, 'Resi ' . $noresi . ' sudah punya terlalu banyak rekaman retur. Laporkan ke IT.');
+            }
         } elseif ($fake) {
             // Rekaman ulang. Resinya harus ada dan memang sudah pernah di-packing;
             // di luar itu menu ini tidak punya urusan -- resi yang belum
@@ -528,6 +605,9 @@ class Video_unggah extends CI_Controller
             if ($fake && $this->video_packing_fcd->punya_kolom_jenis()) {
                 $baris_sesi['jenis'] = Video_packing_fcd::JENIS_FAKE;
             }
+            if ($retur) {
+                $baris_sesi['jenis'] = Video_packing_fcd::JENIS_RETUR;
+            }
 
             if ($this->video_packing_fcd->punya_kolom_path()) {
                 $baris_sesi['path_simpan'] = $path;
@@ -562,6 +642,24 @@ class Video_unggah extends CI_Controller
         // Sesi lengkap: status urutan dan sisa spool tidak diperlukan lagi.
         if ($selesai) {
             $this->video_packing_fcd->hapus_spool($kode_sesi);
+        }
+
+        // Rekaman retur yang praktis kosong (kamera macet diam-diam) dibuang otomatis: berkas dihapus,
+        // baris jadi nisan DIBATALKAN, sehingga hak rekam resinya kembali. Bukan aksi petugas.
+        if ($selesai && ($retur || $sesi_retur) && (int) @filesize($path) < self::MIN_UKURAN_RETUR_VALID) {
+            $baris = $this->video_packing_fcd->get_by_kode_sesi($kode_sesi);
+            if ($baris) {
+                $this->video_packing_fcd->hapus_berkas($baris);
+                $this->video_packing_fcd->update_sesi($kode_sesi, [
+                    'status' => 'DIBATALKAN', 'ukuran_byte' => 0, 'selesai_at' => date('Y-m-d H:i:s'),
+                ]);
+                $this->tulis_log_kejadian($noresi, $durasi, 'retur_rekaman_kosong', 'dibuang otomatis, hak rekam kembali');
+                $this->video_packing_fcd->lepas_kunci_sesi($kode_sesi);
+                $this->make_ajax_response(201, SUCCESS_SAVE_DATA, [
+                    'kode_sesi' => $kode_sesi, 'seq' => $seq, 'ukuran' => 0, 'selesai' => TRUE,
+                    'hasil' => 'kosong_dibuang', 'js_versi' => $this->versi_js_perekam(),
+                ]);
+            }
         }
 
         $this->video_packing_fcd->lepas_kunci_sesi($kode_sesi);

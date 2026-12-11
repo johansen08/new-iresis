@@ -2,7 +2,8 @@
 // Scan Retur (Webcam) -- salinan mandiri views/retur/scan_retur.php (jangan disatukan, lihat
 // docs/SCAN_RETUR_WEBCAM.md). Tahap 1 (docs/RANCANGAN_SCAN_RETUR_WEBCAM.md): panel kamera
 // dari assets/js/packer_video.js hanya DINYALAKAN dan dipantau statusnya; belum ada rekaman.
-// Halaman ini sengaja tidak pernah mengirim noresi ke PackerVideo.sinkron() -- itu baru Tahap 2.
+// Tahap 2+3: di tab Buka Retur, scan 1 memulai rekaman, scan 2 (resi sama) menghentikannya, scan 3+ hanya memuat
+// resi tanpa merekam; keputusan dibuat server (Scan_retur_webcam::scan_buka), lihat docs/RANCANGAN_SCAN_RETUR_WEBCAM.md.
 ?>
 <?php if (!empty($akses_ditolak)) : ?>
   <div class="row">
@@ -23,7 +24,7 @@
 
     <div id="retur-webcam-kamera" class="alert alert-info" style="padding:6px 12px;margin-bottom:10px;">
       <i class="fa fa-video-camera"></i> Kamera: <strong id="retur-webcam-kamera-status">memeriksa&hellip;</strong>
-      <span class="text-muted" style="margin-left:8px;">Tahap uji kamera, belum merekam. Scan Terima/Buka Retur tetap berjalan seperti biasa.</span>
+      <span class="text-muted" style="margin-left:8px;">Buka Retur direkam: scan resi sekali untuk mulai, scan lagi untuk selesai. Terima Retur tidak direkam.</span>
     </div>
 
     <div class="panel panel-default tabs">
@@ -100,6 +101,15 @@
                   </div>
                 </form>
 
+                <div id="bar-rekam-retur" style="display:none;background:#d9534f;color:#fff;padding:8px 14px;border-radius:3px;margin-bottom:10px;font-size:15px;">
+                  <i class="fa fa-circle"></i> <strong>MEREKAM</strong> resi <strong id="bar-rekam-noresi"></strong>
+                  &mdash; <span id="bar-rekam-durasi">00:00</span>
+                  <span id="bar-rekam-hint" style="margin-left:8px;"></span>
+                  <button type="button" class="btn btn-default btn-sm pull-right" id="btn-selesai-rekam" style="margin-top:-3px;">Selesai Rekam</button>
+                  <div style="font-size:12px;opacity:.9;">Buka dan periksa paket, lalu scan resi yang sama sekali lagi untuk menghentikan rekaman.</div>
+                </div>
+                <div id="banner-rekam-retur" class="alert alert-info" style="display:none;padding:8px 14px;margin-bottom:10px;"></div>
+
                 <?php if (isset($error_message_buka)): ?>
                 <div class="alert alert-danger" role="alert">
                   <strong>Error!</strong> <?= $error_message_buka ?>
@@ -170,6 +180,15 @@
       </div>
     </div>
     </div>
+  </div>
+</div>
+
+<!-- Popup pesan rekaman retur (scan ditolak, rekaman dihentikan, dll.) -->
+<div id="popupRetur" class="custom-popup-overlay" style="display:none;z-index:2000;">
+  <div class="custom-popup-box col-md-4 center-block float-none" style="background:#fff;padding:24px;border-radius:5px;margin-top:120px;text-align:center;">
+    <h4 id="popupReturJudul" style="font-weight:700;margin-top:0;"></h4>
+    <p id="popupReturPesan" style="font-size:15px;"></p>
+    <button type="button" class="btn btn-primary" id="popupReturOk">OK</button>
   </div>
 </div>
 
@@ -541,11 +560,180 @@ $(document).ready(function() {
             }).join('') + '</div>';
     }
 
+    // ==================== REKAM BUKA RETUR (Tahap 2 + 3) ====================
+    // Aturan: docs/RANCANGAN_SCAN_RETUR_WEBCAM.md. Server memutuskan (scan_buka): mulai / selesai / lanjut / tolak / abaikan.
+    var URL_SCAN_BUKA    = '<?= base_url("scan-retur-webcam/scan-buka") ?>';
+    var URL_TUTUP_BATAS  = '<?= base_url("scan-retur-webcam/tutup-batas") ?>';
+    var URL_BUKA_KUNCI   = '<?= base_url("scan-retur-webcam/buka-kunci") ?>';
+    var rekamAktif = null;      // {noresi}
+    var timerBarRekam = null;
+    var sudahPeringatan10 = false;
+
+    function formatMenit(d) {
+        d = Math.max(0, parseInt(d) || 0);
+        var m = Math.floor(d / 60), s = d % 60;
+        return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+    }
+
+    function popupRetur(judul, pesan) {
+        $('#popupReturJudul').text(judul || 'Perhatian');
+        $('#popupReturPesan').text(pesan || '');
+        $('#popupRetur').fadeIn(120);
+    }
+    $('#popupReturOk').on('click', function() { $('#popupRetur').fadeOut(120); $('#noresi_buka').focus(); });
+
+    function tampilBanner(html, tipe) {
+        $('#banner-rekam-retur').attr('class', 'alert alert-' + (tipe || 'info')).css({display: 'block', padding: '8px 14px', marginBottom: '10px'}).html(html);
+    }
+
+    function akhiriBarRekam() {
+        if (timerBarRekam) { window.clearInterval(timerBarRekam); timerBarRekam = null; }
+        $('#bar-rekam-retur').hide().css('background', '#d9534f');
+        rekamAktif = null;
+    }
+
+    function mulaiBarRekam(noresi) {
+        rekamAktif = { noresi: noresi };
+        sudahPeringatan10 = false;
+        $('#bar-rekam-noresi').text(noresi);
+        $('#bar-rekam-hint').text('');
+        $('#bar-rekam-retur').css('background', '#d9534f').show();
+        if (timerBarRekam) window.clearInterval(timerBarRekam);
+        timerBarRekam = window.setInterval(function() {
+            if (!document.getElementById('scan-retur-webcam-root')) { window.clearInterval(timerBarRekam); timerBarRekam = null; return; }
+            var d = (window.PackerVideo && PackerVideo.durasi) ? PackerVideo.durasi() : null;
+            if (d === null) return;
+            $('#bar-rekam-durasi').text(formatMenit(d));
+            // Peringatan bertahap pengaman tersangkut: 5 menit banner, 10 menit popup + bunyi, 15 menit berhenti otomatis.
+            if (d >= 300) { $('#bar-rekam-retur').css('background', '#c9830f'); $('#bar-rekam-hint').text('Sudah 5 menit. Scan lagi bila paket sudah selesai dibuka.'); }
+            if (d >= 600 && !sudahPeringatan10) {
+                sudahPeringatan10 = true;
+                playAudio('audio-error');
+                popupRetur('Rekaman Sudah 10 Menit', 'Resi ' + (rekamAktif ? rekamAktif.noresi : '') + ' masih direkam. Scan resi yang sama sekali lagi bila sudah selesai membuka paket. Rekaman berhenti otomatis di menit ke-15.');
+            }
+        }, 1000);
+    }
+
+    // Kabar dari perekam (packer_video.js).
+    window.kabariReturWebcam = function(info) {
+        if (!info || !info.jenis) return;
+        if (info.jenis === 'tersimpan') {
+            akhiriBarRekam();
+            noty({ text: 'Video resi ' + info.noresi + ' tersimpan (' + formatMenit(info.durasi) + ').', layout: 'topRight', type: 'success', timeout: 2500 });
+            tampilBanner('Rekaman resi <b>' + $('<div>').text(info.noresi).html() + '</b> selesai (' + formatMenit(info.durasi) + '). Lanjutkan Proses Buka Retur; resi ini tidak direkam lagi.', 'success');
+            return;
+        }
+        if (info.jenis === 'batas-habis') {
+            // Batas 15 menit: perekam sudah berhenti sendiri; siklus di server ikut ditutup (hak rekam tetap terpakai).
+            $.post(URL_TUTUP_BATAS);
+            akhiriBarRekam();
+            playAudio('audio-error');
+            popupRetur('Rekaman Dihentikan Otomatis', 'Resi ' + info.noresi + ' mencapai batas ' + Math.round((info.batas || 900) / 60) + ' menit. Rekaman disimpan sampai titik ini dan resi tidak bisa direkam lagi. Lanjutkan Proses Buka Retur.');
+            return;
+        }
+        if (info.jenis === 'rusak') {
+            akhiriBarRekam();
+            popupRetur('Video Terpotong', 'Rekaman resi ' + info.noresi + ' terputus (' + (info.alasan || 'jaringan/server') + '). Video tersimpan sebagian dan resi tidak bisa direkam lagi. Laporkan ke IT.');
+            playAudio('audio-fail');
+        }
+    };
+
+    // Jaring pengaman: semua SKU selesai diproses saat rekaman masih jalan (scan 2 terlupa) -> rekaman ditutup.
+    function jaringRekaman(response) {
+        if (response && response.data && response.data.tutup_rekaman && window.PackerVideo && PackerVideo.aktif()) {
+            PackerVideo.selesai();
+            noty({ text: 'Semua SKU selesai: rekaman resi ' + response.data.noresi + ' dihentikan otomatis.', layout: 'topRight', type: 'information', timeout: 3000 });
+        }
+    }
+
+    function sinkronRekam(noresi) {
+        if (!window.PackerVideo) return;
+        PackerVideo.sinkron({
+            jenis: 'R',
+            noresi: noresi,
+            uploadUrl: '<?= base_url("packer/upload-video-packing") ?>',
+            izinUrl: '<?= base_url("packer/izin-unggah-video") ?>',
+            uriMenu: 'scan-retur-webcam',
+            menuDarurat: { uri: 'retur/scan_retur', label: 'Lanjutkan di menu Scan Retur (tanpa kamera)' },
+            pemberitahu: window.kabariReturWebcam
+        });
+    }
+
+    function prosesScanBuka(noresiInput) {
+        var kamera = (window.PackerVideo && typeof PackerVideo.statusKamera === 'function') ? PackerVideo.statusKamera() : 'tidak-didukung';
+        $.ajax({
+            url: URL_SCAN_BUKA, type: 'POST', dataType: 'json', data: { noresi: noresiInput, kamera: kamera },
+            success: function(res) {
+                var d = (res && res.data) || {};
+                if (!res || res.code >= 400) {
+                    popupRetur('Scan Gagal', (res && res.message) || 'Terjadi kesalahan pada server.');
+                    playAudio('audio-wrong');
+                    return;
+                }
+                if (d.aksi === 'abaikan') return;
+                if (d.aksi === 'tolak') {
+                    popupRetur(d.judul || 'Scan Ditolak', res.message);
+                    playAudio('audio-wrong');
+                    return;
+                }
+                if (d.aksi === 'mulai') {
+                    muatTabelBuka(noresiInput);
+                    mulaiBarRekam(d.noresi);
+                    tampilBanner('Rekaman dimulai. Buka dan periksa paket, scan resi ini lagi bila sudah selesai, lalu isi Proses Buka Retur.', 'info');
+                    sinkronRekam(d.noresi);
+                    playAudio('audio-alexis');
+                    return;
+                }
+                if (d.aksi === 'selesai') {
+                    if (window.PackerVideo) PackerVideo.selesai();
+                    $('#bar-rekam-hint').text('Menyimpan video\u2026');
+                    playAudio('audio-alexis');
+                    return;
+                }
+                // lanjut: muat resi untuk proses buka retur, TANPA merekam
+                muatTabelBuka(noresiInput);
+                var esc = function(t) { return $('<div>').text(t == null ? '' : t).html(); };
+                if (d.info === 'sudah_direkam') {
+                    var tombol = d.bisa_buka_kunci ? ' <button type="button" class="btn btn-warning btn-xs btn-buka-kunci" data-noresi="' + esc(d.noresi) + '">Buka Kunci Rekam</button>' : '';
+                    tampilBanner('Resi <b>' + esc(d.noresi) + '</b> sudah direkam (' + esc(d.status) + (d.petugas ? ', ' + esc(d.petugas) : '') + (d.selesai_at ? ', ' + esc(d.selesai_at) : '') + ', ' + formatMenit(d.durasi) + '). Tidak merekam lagi; lanjutkan Proses Buka Retur.' + tombol, 'warning');
+                } else if (d.info === 'sedang_direkam_lain') {
+                    tampilBanner('Resi <b>' + esc(d.noresi) + '</b> sedang direkam' + (d.petugas ? ' oleh ' + esc(d.petugas) : '') + ' di PC/tab lain. Tidak merekam lagi di sini.', 'warning');
+                } else if (d.info === 'kamera_tidak_siap') {
+                    tampilBanner('<b>Kamera belum siap</b>: resi ' + esc(d.noresi) + ' tidak direkam (mode peringatan, scan tetap berjalan). Periksa kamera lalu scan ulang resi ini bila ingin merekam.', 'danger');
+                    playAudio('audio-error');
+                } else {
+                    $('#banner-rekam-retur').hide();
+                }
+            },
+            error: function() {
+                muatTabelBuka(noresiInput);
+                tampilBanner('Server rekaman tidak terjangkau; resi dimuat tanpa rekaman.', 'danger');
+            }
+        });
+    }
+
+    $('#btn-selesai-rekam').on('click', function() { if (rekamAktif) prosesScanBuka(rekamAktif.noresi); });
+
+    $(document).on('click', '.btn-buka-kunci', function() {
+        var noresi = $(this).data('noresi');
+        var alasan = window.prompt('Alasan membuka kunci rekam resi ' + noresi + ' (minimal 10 karakter, tercatat):');
+        if (alasan === null) return;
+        $.post(URL_BUKA_KUNCI, { noresi: noresi, alasan: alasan }, function(res) {
+            noty({ text: (res && res.message) || 'Gagal.', layout: 'topRight', type: (res && res.code < 400) ? 'success' : 'error', timeout: 4000 });
+        }, 'json');
+    });
+
     // ==================== BUKA RETUR AJAX MECHANISM ====================
     $("#form-scan-buka-retur").on('submit', function(e) {
         e.preventDefault();
         var noresiInput = $("#noresi_buka").val().trim();
         if (noresiInput === '') return;
+        $("#noresi_buka").val('').focus();
+        prosesScanBuka(noresiInput);
+    });
+
+    // Memuat tabel SKU sebuah resi (dipakai scan dan penyegaran sesudah Proses Buka Retur; TIDAK memengaruhi rekaman).
+    function muatTabelBuka(noresiInput) {
 
         // Show UI elements
         $('#result-info-buka').show();
@@ -627,11 +815,11 @@ $(document).ready(function() {
         setTimeout(function() {
             $("#noresi_buka").focus().select();
         }, 500);
-    });
+    }
 
     var noresiBukaTbl = "<?= isset($noresi_buka) ? htmlspecialchars($noresi_buka, ENT_QUOTES, 'UTF-8') : '' ?>";
     if (noresiBukaTbl !== '') {
-        $("#form-scan-buka-retur").submit();
+        muatTabelBuka(noresiBukaTbl);
     }
 
     // ==================== MODAL BUKA RETUR (PER SKU) ====================
@@ -807,6 +995,7 @@ $(document).ready(function() {
 
                         var total_scan = document.getElementById('total_scan_buka');
                         if(total_scan) total_scan.innerText = parseInt(total_scan.innerText) + 1;
+                        jaringRekaman(response);
 
                         playAudio('audio-alexis');
 
@@ -995,12 +1184,13 @@ $(document).ready(function() {
 
                         var total_scan = document.getElementById('total_scan_buka');
                         if(total_scan) total_scan.innerText = parseInt(total_scan.innerText) + itemsCount;
+                        jaringRekaman(response);
 
                         playAudio('audio-alexis');
 
                         setTimeout(function() {
                             $('#bukaReturBulkModal').fadeOut();
-                            $("#form-scan-buka-retur").submit(); // Refresh table data
+                            muatTabelBuka($("#display_noresi_buka").text().trim()); // Refresh table data (bukan scan baru)
                         }, 1200);
                     } else {
                         handleBulkError(response || {});
@@ -1054,11 +1244,16 @@ $(document).ready(function() {
 
 <script type="text/javascript">
 (function () {
-  // Tahap 1: kamera saja. TANPA noresi/status -> PackerVideo hanya membuka kamera dan menampilkan panel.
+  // Saat halaman dimuat: TANPA noresi -> PackerVideo hanya membuka kamera dan menampilkan panel. Rekaman baru mulai
+  // lewat scan 1 di tab Buka Retur (prosesScanBuka).
   if (window.PackerVideo) {
     window.PackerVideo.sinkron({
+      jenis: 'R',
+      uploadUrl: '<?= base_url("packer/upload-video-packing") ?>',
+      izinUrl: '<?= base_url("packer/izin-unggah-video") ?>',
       uriMenu: 'scan-retur-webcam',
-      menuDarurat: { uri: 'retur/scan_retur', label: 'Lanjutkan di menu Scan Retur (tanpa kamera)' }
+      menuDarurat: { uri: 'retur/scan_retur', label: 'Lanjutkan di menu Scan Retur (tanpa kamera)' },
+      pemberitahu: function (i) { if (window.kabariReturWebcam) window.kabariReturWebcam(i); }
     });
   }
 

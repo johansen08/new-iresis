@@ -158,6 +158,9 @@
     // application/controllers/Packer.php harus ikut diturunkan dan tetap lebih
     // besar dari angka ini.
     var MAKS_DURASI_DTK  = 5400;    // 90 menit
+    // Rekaman Buka Retur (jenis R): jauh lebih pendek supaya rekaman tersangkut tidak menghabiskan penyimpanan
+    // (docs/RANCANGAN_SCAN_RETUR_WEBCAM.md K5, pengaman #1). Server menolak potongan sesudah 20 menit.
+    var MAKS_DURASI_RETUR_DTK = 900; // 15 menit
     var MAKS_PERCOBAAN   = 4;       // percobaan kirim ulang per potongan
     var JEDA_ULANG_MS    = 1500;    // jeda dasar antar percobaan (naik tiap gagal)
     // Menunggu giliran unggah (antrean lintas-PC di server, lihat
@@ -1693,9 +1696,10 @@
 
         // Pengaman kalau scan kedua tidak pernah datang (packer pindah kerjaan,
         // resi batal, dsb.) supaya kamera tidak merekam tanpa batas.
+        var batasDtk = (sesiIni.jenis === 'R') ? MAKS_DURASI_RETUR_DTK : MAKS_DURASI_DTK;
         timerMaks = window.setTimeout(function () {
             var noresiIni = sesi ? sesi.noresi : noresi;
-            var durasiIni = sesi ? Math.round((Date.now() - sesi.mulai) / 1000) : MAKS_DURASI_DTK;
+            var durasiIni = sesi ? Math.round((Date.now() - sesi.mulai) / 1000) : batasDtk;
 
             mentokBatas[noresiIni] = true;
             // Hentikan recorder milik timer ini, bukan sembarang recorder yang kebetulan aktif.
@@ -1710,9 +1714,9 @@
                 jenis:  'batas-habis',
                 noresi: noresiIni,
                 durasi: durasiIni,
-                batas:  MAKS_DURASI_DTK
+                batas:  batasDtk
             });
-        }, MAKS_DURASI_DTK * 1000);
+        }, batasDtk * 1000);
     }
 
     /** Batalkan start yang masih menunggu kamera/codec (lihat tokenMulai di mulai()). */
@@ -1883,7 +1887,7 @@
          */
         sinkron: function (opsi) {
             // Jenis rekaman dan menu aktif ditetapkan per halaman, sebelum apa pun.
-            jenisRekaman = opsi.jenis === 'F' ? 'F' : '';
+            jenisRekaman = (opsi.jenis === 'F' || opsi.jenis === 'R') ? opsi.jenis : '';
             uriMenuAktif = opsi.uriMenu || URI_MENU_WEBCAM;
             menuDarurat = (opsi.menuDarurat && opsi.menuDarurat.uri) ? opsi.menuDarurat : null;
 

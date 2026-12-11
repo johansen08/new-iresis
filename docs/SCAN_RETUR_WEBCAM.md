@@ -50,3 +50,29 @@ Rancangan: `docs/RANCANGAN_SCAN_RETUR_WEBCAM.md` (Tahap 1).
   tidak ada request unggah; tanpa kamera: panel gagal dengan tautan ke Scan Retur lama; role 3 tidak melihat menu
   dan ditolak (halaman dan endpoint); endpoint Terima/Buka Retur membalas benar di URL baru; Scan Resi Packer (Webcam)
   role 4 tetap normal (kamera siap, panel sama).
+
+## Tahap 2 + 3 — Rekam Buka Retur dua scan + pengaman tersangkut (rilis bersama)
+
+Aturan utuh ada di `docs/RANCANGAN_SCAN_RETUR_WEBCAM.md` (§2, §4 keputusan K1–K12). Ringkasan yang dipasang:
+
+**Alur (tab Buka Retur, role 1/2/6).** Server memutuskan di `Scan_retur_webcam::scan_buka` (state session `retur_webcam_scan`):
+- Scan 1 resi yang belum pernah direkam + kamera `siap` → `mulai`: `PackerVideo.sinkron({jenis:'R'})`, berkas `<noresi>-R.webm`, `tblvideopacking.jenis = 'RETUR'`.
+- Scan 2 resi yang sama → `selesai` (rekaman berhenti). Jeda minimum scan 1→2 = **10 detik** (`JEDA_MIN_DETIK`), double-Enter < 1,5 dtk diabaikan, dan potongan pertama harus sudah masuk server (kalau 60 detik tak masuk, siklus ditutup tanpa rekaman).
+- Scan resi lain saat satu masih direkam → popup "Selesaikan Resi X Dulu".
+- Scan ke-3 dst. resi yang sudah direkam → hanya memuat tabel Proses Buka Retur, **tanpa rekam**. Sama untuk kamera tidak siap (mode peringatan K3; kejadian ke `application/logs/kejadian_video.log`).
+- Tanpa tombol Batal Scan (K9 ketat). Rekaman TERPUTUS pun menghabiskan hak rekam (K8 ketat).
+- **Buka Kunci Rekam (K12)**: hanya role 1, alasan ≥ 10 karakter, INSERT ke `tblvideo_retur_buka_kunci`, mengizinkan satu rekaman `-R2`. Tombol muncul di banner "sudah direkam".
+
+**Pengaman rekaman tersangkut (Tahap 3).**
+1. Batas durasi 15 menit di browser (`MAKS_DURASI_RETUR_DTK=900`); server menolak potongan setelah 20 menit atau berkas > 250 MB (→ TERPUTUS).
+2. Banner kuning di menit 5, popup + bunyi di menit 10, berhenti otomatis di menit 15 (hak tetap terpakai).
+3. Jaring SKU: begitu semua SKU resi sisa 0 lewat Proses Buka Retur, rekaman ditutup otomatis.
+4. `Video_packing_fcd::tutup_retur_macet()` (lazy di setiap scan + cron `tutup_video_menggantung`): MEREKAM → TERPUTUS bila umur > 30 menit atau berkas tak bertambah 120 detik. Nilai di cron log: `retur_ditutup`.
+5. Satu rekaman aktif per akun; resi hanya boleh dari role 1/2/6, harus sudah Terima Retur biasa (komplain tidak ikut).
+6. Rekaman retur tidak bisa dibatalkan lewat `packer/batalkan-video-packing` (403).
+7. Rekaman selesai < 30 KB dibuang otomatis (status DIBATALKAN, hak kembali).
+8. Rekaman retur tidak masuk `Video_packing_fcd::get_by_resi()` dan hitungan `n_video` Audit Video (hanya jenis NORMAL/FAKE).
+
+**Adaptasi dari rancangan:** aturan "< 3 detik dibuang" diterapkan sebagai "berkas < 30 KB dibuang"; banner "rekaman macet" di Penyimpanan Video (#11) tidak dibuat karena cron menutup lebih awal — ditinjau lagi di Tahap 7. Migrasi (`BOOTSTRAP_VERSI 2026-12-11.5`): `ALTER TABLE tblvideopacking MODIFY jenis ENUM('NORMAL','FAKE','RETUR')` + tabel `tblvideo_retur_buka_kunci`. Setelah deploy jalankan `php index.php cron arsip_harian cek_skema` agar skema arsip sama.
+
+**Hasil uji (DB salinan, kamera palsu):** scan 1 → rekam, scan terlalu cepat ditolak, resi B saat A merekam → popup, scan 2 → SELESAI (`-R.webm` tersimpan), scan 3 tanpa rekam + banner, jaring SKU menutup rekaman, unggah ke resi yang sudah direkam 409, role 4 ditolak, batalkan 403, Buka Kunci (pendek/sah/ganda/belum-direkam), `-R2` satu kali, cron menutup sesi macet → TERPUTUS, berkas kosong dibuang; Scan Resi Packer dan Fake Video Packing tetap normal.
