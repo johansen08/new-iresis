@@ -55,8 +55,6 @@ if (!empty($akses_ditolak)): ?>
   .rk-tgl { font-weight: 600; color: #0f172a; margin-right: 8px; } .rk-jam { color: var(--muted); font-variant-numeric: tabular-nums; }
   .rk-oleh { font-weight: 600; color: #0f172a; }
   .rk-sku { font-weight: 700; color: #0f172a; word-break: break-all; }
-  .rk-qty { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #eef2ff; color: #4338ca; font-size: 12px; font-weight: 700; }
-  .rk-nama { font-size: 12px; color: var(--muted); max-width: 320px; }
   .rk-kosong { color: #cbd5e1; }
   .rk-res.pilih { background: #eef2ff; border-color: #a5b4fc; } .rk-res.pilih .rk-dot { background: #4f46e5; } .rk-res.pilih .rk-tt { color: #4338ca; }
   .rk-pilih { margin-top: 12px; padding: 14px 16px; border: 2px solid #a5b4fc; border-radius: 10px; background: #fff; display: none; }
@@ -255,7 +253,7 @@ if (!empty($akses_ditolak)): ?>
             var pesan = r.message || '';
             if (kode === 'ok' && r.scan_at) {
                 pesan = 'Disimpan ' + r.scan_at.substr(11, 8) + ' oleh ' + (r.scan_by || '-')
-                    + (r.sku ? ' · SKU kurang: ' + r.sku + (r.qty_kurang ? ' ×' + r.qty_kurang : '') : ' · resi tidak ditemukan di data, tanpa SKU');
+                    + (r.sku ? ' · SKU kurang: ' + r.sku : ' · resi tidak ditemukan di data, tanpa SKU');
             }
             banner(kls, kls === 'ok' ? '✓' : (kls === 'dbl' ? '!' : (kls === 'pilih' ? '?' : '✕')), JUDUL[kode] || 'Gagal', r.noresi || item, pesan);
         }
@@ -294,12 +292,9 @@ if (!empty($akses_ditolak)): ?>
         pilihan = {resi: d.noresi || item, item: item, opsi: d.opsi, kirim: false};
         var $o = $('#rk-opsi').empty();
         $.each(d.opsi, function (i, o) {
-            var nama = $.trim((o.nama || '') + (o.variasi ? ' - ' + o.variasi : ''));
             var $b = $('<button type="button" class="rk-op"></button>').attr('data-sku', o.sku);
             $b.append($('<span class="no"></span>').text(i + 1));
-            var $t = $('<span></span>').append($('<div class="sk"></div>').text(o.sku));
-            if (nama) { $t.append($('<div class="nm"></div>').text(nama)); }
-            $b.append($t).append($('<span class="q"></span>').text('Qty ' + o.qty + (o.rak ? ' · Rak ' + o.rak : '')));
+            $b.append($('<span></span>').append($('<div class="sk"></div>').text(o.sku)));
             $o.append($b);
         });
         $('#rk-pilih-resi').text(pilihan.resi);

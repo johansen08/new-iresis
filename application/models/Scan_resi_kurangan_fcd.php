@@ -88,7 +88,7 @@ class Scan_resi_kurangan_fcd extends CI_Model
      * SKU pada satu resi, digabung per SKU (resi satuan/spesial = 1 SKU, kombinasi = lebih dari 1).
      * Resi yang tidak ada di data live dicari ke arsip (pastikan_resi_live) sekali lagi.
      *
-     * @return array daftar objek {sku, jumlah, no_rak, nama_sku, variasi}; kosong kalau resi tidak ditemukan
+     * @return array daftar objek {sku}; kosong kalau resi tidak ditemukan
      */
     public function cari_sku_resi($noresi)
     {
@@ -96,8 +96,8 @@ class Scan_resi_kurangan_fcd extends CI_Model
             $pr = $this->db->select('id_printresi')->get_where('tblprintresi', ['noresi' => $noresi])->row();
             if ($pr) {
                 return $this->db->query(
-                    "SELECT d.sku, SUM(d.jumlah) AS jumlah, MIN(d.no_rak) AS no_rak, MAX(s.nama_sku) AS nama_sku, MAX(s.variasi) AS variasi
-                     FROM tbldetailprintresi d LEFT JOIN tblsku s ON s.id_sku = d.sku
+                    "SELECT d.sku, SUM(d.jumlah) AS jumlah, MIN(d.no_rak) AS no_rak
+                     FROM tbldetailprintresi d
                      WHERE d.id_resi = ? GROUP BY d.sku ORDER BY MIN(d.id_detail_resi)",
                     [(int) $pr->id_printresi]
                 )->result();
@@ -124,12 +124,12 @@ class Scan_resi_kurangan_fcd extends CI_Model
      * Simpan satu resi. Resi satuan/spesial (1 SKU) otomatis menyimpan SKU kurangnya; resi kombinasi (>1 SKU)
      * dijawab kode 'pilih' + daftar SKU, lalu dipanggil lagi dengan $sku_pilihan untuk menyimpan.
      *
-     * @return array ['kode', 'message', 'noresi', 'id', 'scan_at', 'scan_by', 'sku', 'qty_kurang', 'opsi']
+     * @return array ['kode', 'message', 'noresi', 'id', 'scan_at', 'scan_by', 'sku', 'opsi']
      */
     public function tambah($input, $id_user, $nama_user, $sku_pilihan = '')
     {
         $noresi = self::bersihkan($input);
-        $hasil  = ['kode' => '', 'message' => '', 'noresi' => $noresi, 'id' => null, 'scan_at' => null, 'scan_by' => null, 'sku' => null, 'qty_kurang' => null];
+        $hasil  = ['kode' => '', 'message' => '', 'noresi' => $noresi, 'id' => null, 'scan_at' => null, 'scan_by' => null, 'sku' => null];
 
         if ($noresi === '') {
             $hasil['kode']    = self::KODE_KOSONG;
@@ -151,7 +151,6 @@ class Scan_resi_kurangan_fcd extends CI_Model
         $sku_pilihan = trim((string) $sku_pilihan);
         $daftar_sku  = $this->cari_sku_resi($noresi);
         $sku = null;
-        $qty = null;
         if ($sku_pilihan !== '') {
             $dipilih = self::temukan_sku($daftar_sku, $sku_pilihan);
             if (!$dipilih) {
@@ -160,16 +159,13 @@ class Scan_resi_kurangan_fcd extends CI_Model
                 return $hasil;
             }
             $sku = $dipilih->sku;
-            $qty = (int) $dipilih->jumlah;
         } elseif (count($daftar_sku) === 1) {
             $sku = $daftar_sku[0]->sku;
-            $qty = (int) $daftar_sku[0]->jumlah;
         } elseif (count($daftar_sku) > 1) {
             $hasil['kode']    = self::KODE_PILIH;
             $hasil['message'] = 'Resi kombinasi (' . count($daftar_sku) . ' SKU). Klik SKU yang kurang.';
             $hasil['opsi']    = array_map(function ($d) {
-                return ['sku' => $d->sku, 'nama' => (string) $d->nama_sku, 'variasi' => (string) $d->variasi,
-                        'qty' => (int) $d->jumlah, 'rak' => (string) $d->no_rak];
+                return ['sku' => $d->sku];
             }, $daftar_sku);
             return $hasil;
         }
@@ -177,7 +173,7 @@ class Scan_resi_kurangan_fcd extends CI_Model
         $p   = self::pecah_nama_user($nama_user);
         $now = date('Y-m-d H:i:s');
 
-        list($ok, $kode_galat, $pesan_galat) = $this->tulis(function () use ($noresi, $now, $id_user, $p, $sku, $qty) {
+        list($ok, $kode_galat, $pesan_galat) = $this->tulis(function () use ($noresi, $now, $id_user, $p, $sku) {
             $this->db->insert(self::TABEL, [
                 'noresi'         => $noresi,
                 'noresi_aktif'   => $noresi,
@@ -186,7 +182,6 @@ class Scan_resi_kurangan_fcd extends CI_Model
                 'no_absen_input' => $p['absen'],
                 'nama_penginput' => $p['nama'],
                 'sku'            => $sku,
-                'qty_kurang'     => $qty,
             ]);
         });
         $id = $ok ? (int) $this->db->insert_id() : 0;
@@ -194,9 +189,8 @@ class Scan_resi_kurangan_fcd extends CI_Model
         if ($ok) {
             $hasil['kode']    = self::KODE_OK;
             $hasil['message'] = 'Resi ' . $noresi . ' berhasil ditambahkan sebagai resi kurangan'
-                . ($sku !== null ? ' (SKU kurang: ' . $sku . ', qty ' . $qty . ').' : ' (resi tidak ditemukan di data, tersimpan tanpa SKU).');
+                . ($sku !== null ? ' (SKU kurang: ' . $sku . ').' : ' (resi tidak ditemukan di data, tersimpan tanpa SKU).');
             $hasil['sku']     = $sku;
-            $hasil['qty_kurang'] = $qty;
             $hasil['id']      = $id;
             $hasil['scan_at'] = $now;
             $hasil['scan_by'] = self::label_penginput($p['absen'], $p['nama']);
@@ -252,14 +246,12 @@ class Scan_resi_kurangan_fcd extends CI_Model
         // Resi diganti -> SKU kurang ikut dihitung ulang: 1 SKU otomatis, kombinasi/tidak ditemukan dikosongkan.
         $daftar_sku = $this->cari_sku_resi($noresi);
         $sku = count($daftar_sku) === 1 ? $daftar_sku[0]->sku : null;
-        $qty = count($daftar_sku) === 1 ? (int) $daftar_sku[0]->jumlah : null;
 
-        list($ok, $kode_galat, $pesan_galat) = $this->tulis(function () use ($id, $noresi, $id_user, $sku, $qty) {
+        list($ok, $kode_galat, $pesan_galat) = $this->tulis(function () use ($id, $noresi, $id_user, $sku) {
             $this->db->where(['id_kurangan' => (int) $id, 'is_deleted' => 0])->update(self::TABEL, [
                 'noresi'       => $noresi,
                 'noresi_aktif' => $noresi,
                 'sku'          => $sku,
-                'qty_kurang'   => $qty,
                 'updated_at'   => date('Y-m-d H:i:s'),
                 'updated_by'   => (int) $id_user,
             ]);
@@ -277,7 +269,7 @@ class Scan_resi_kurangan_fcd extends CI_Model
 
     /**
      * Lengkapi SKU resi kurangan lama (dicatat sebelum kolom sku ada): resi satuan/spesial (tepat 1 SKU)
-     * diisi sku + qty-nya; resi kombinasi (>1 SKU) dan resi yang tidak ditemukan dibiarkan kosong.
+     * diisi SKU-nya; resi kombinasi (>1 SKU) dan resi yang tidak ditemukan dibiarkan kosong.
      * Hanya mengisi baris yang sku-nya masih NULL, jadi aman dijalankan berulang. Tidak ada DELETE.
      *
      * @return array ['dicek' => int, 'diisi' => int, 'kombinasi' => int, 'tidak_ditemukan' => int]
@@ -292,7 +284,7 @@ class Scan_resi_kurangan_fcd extends CI_Model
             $daftar = $this->cari_sku_resi($b->noresi);
             if (count($daftar) === 1) {
                 $this->db->where(['id_kurangan' => (int) $b->id_kurangan, 'is_deleted' => 0, 'sku' => null])
-                    ->update(self::TABEL, ['sku' => $daftar[0]->sku, 'qty_kurang' => (int) $daftar[0]->jumlah]);
+                    ->update(self::TABEL, ['sku' => $daftar[0]->sku]);
                 $hasil['diisi']++;
             } elseif (count($daftar) > 1) {
                 $hasil['kombinasi']++;
@@ -345,7 +337,7 @@ class Scan_resi_kurangan_fcd extends CI_Model
         if ($panjang > 0) {
             $this->db->limit($panjang, max(0, $mulai));
         }
-        $baris = $this->db->select('k.*, s.nama_sku, s.variasi')->get(self::TABEL . ' k')->result();
+        $baris = $this->db->get(self::TABEL . ' k')->result();
 
         $hari_ini = (int) $this->db->where('is_deleted', 0)->where('scan_at >=', date('Y-m-d 00:00:00'))->count_all_results(self::TABEL);
 
@@ -358,7 +350,7 @@ class Scan_resi_kurangan_fcd extends CI_Model
         $this->_filter($cari, $periode);
         $this->db->order_by('k.scan_at', 'DESC')->order_by('k.id_kurangan', 'DESC')->limit((int) $batas);
 
-        return $this->db->select('k.*, s.nama_sku, s.variasi')->get(self::TABEL . ' k')->result();
+        return $this->db->get(self::TABEL . ' k')->result();
     }
 
     /**
@@ -388,7 +380,6 @@ class Scan_resi_kurangan_fcd extends CI_Model
 
     private function _filter($cari, $periode = '')
     {
-        $this->db->join('tblsku s', 's.id_sku = k.sku', 'left');
         $this->db->where('k.is_deleted', 0);
         $p = self::parse_periode($periode);
         if ($p) {
@@ -401,7 +392,6 @@ class Scan_resi_kurangan_fcd extends CI_Model
             $this->db->group_start()
                 ->like('k.noresi', $cari)
                 ->or_like('k.sku', $cari)
-                ->or_like('s.nama_sku', $cari)
                 ->or_like('k.nama_penginput', $cari)
                 ->or_like('k.no_absen_input', $cari)
                 ->group_end();
