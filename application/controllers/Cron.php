@@ -597,6 +597,14 @@ class Cron extends CI_Controller
         $hasil = $this->video_packing_fcd->pindahkan_ke_utama($lanjut, $catat,
             $ffmpeg ? function ($path) use ($ffmpeg) { return $ffmpeg->terbaca($path); } : null);
         $hasil += $this->video_packing_fcd->rekonsiliasi($catat);
+
+        // Putaran kedua: video retur (Scan Retur Webcam) dengan folder sendiri, cara yang sama:
+        // C:/video-retur-cepat/ -> D:/video-retur/ (profil retur di Video_packing_fcd).
+        $hasil['retur'] = $this->pindah_video_retur($lanjut, $catat, $ffmpeg);
+        foreach (['gagal', 'konflik', 'hilang'] as $k) {
+            $hasil[$k] += (int) $hasil['retur'][$k];
+        }
+
         $hasil['spool_dibersihkan'] = $this->video_packing_fcd->bersihkan_spool_lama(6 * 3600);
         $hasil['detik']   = time() - $mulai;
         $hasil['success'] = ($hasil['gagal'] + $hasil['konflik'] + $hasil['hilang']) === 0;
@@ -607,6 +615,39 @@ class Cron extends CI_Controller
 
         flock($kunci, LOCK_UN);
         $this->_log('cron_pindah_video', $hasil);
+    }
+
+    /**
+     * Pindahkan video retur dari folder cepat retur ke folder utama retur. Selalu mengembalikan ringkasan
+     * (nol semua bila folder cepat retur belum ada = belum ada rekaman retur yang menunggu).
+     */
+    private function pindah_video_retur($lanjut, $catat, $ffmpeg)
+    {
+        $kosong = ['ditemukan' => 0, 'dipindah' => 0, 'byte' => 0, 'dilewati' => 0, 'gagal' => 0,
+                   'konflik' => 0, 'peringatan' => 0, 'sisa' => 0, 'masih_di_ssd' => 0, 'catatan_dibetulkan' => 0, 'hilang' => 0];
+
+        $this->video_packing_fcd->profil_retur(TRUE);
+        try {
+            $cepat = $this->video_packing_fcd->root_cepat();
+            $utama = $this->video_packing_fcd->root_upload();
+            if ($cepat === '' || !is_dir($cepat)) {
+                return $kosong;
+            }
+            if (!is_dir($utama) && !@mkdir($utama, 0777, TRUE) && !is_dir($utama)) {
+                $catat(['tahap' => 'RETUR', 'hasil' => 'GAGAL', 'keterangan' => 'folder HDD retur tidak bisa dibuat: ' . $utama]);
+
+                return ['gagal' => 1] + $kosong;
+            }
+
+            $catat(['tahap' => 'RETUR', 'hasil' => 'OK', 'keterangan' => $cepat . ' -> ' . $utama]);
+            $h = $this->video_packing_fcd->pindahkan_ke_utama($lanjut, $catat,
+                $ffmpeg ? function ($path) use ($ffmpeg) { return $ffmpeg->terbaca($path); } : null);
+            $h += $this->video_packing_fcd->rekonsiliasi($catat);
+
+            return $h + $kosong;
+        } finally {
+            $this->video_packing_fcd->profil_retur(FALSE);
+        }
     }
 
     /** Penulis log CSV pemindahan; tiap baris langsung ditulis supaya jejaknya ada walau proses mati. */
@@ -1180,7 +1221,7 @@ class Cron extends CI_Controller
     {
         $sumber = $this->video_packing_fcd->path_berkas($row);
         $nama   = $this->video_packing_fcd->nama_mp4_untuk($row);
-        $tujuan = $this->video_packing_fcd->path_tulis(Video_packing_fcd::SUBFOLDER_MP4 . '/' . $nama);
+        $tujuan = $this->video_packing_fcd->path_tulis_untuk($row, Video_packing_fcd::SUBFOLDER_MP4 . '/' . $nama);
 
         $hasil = $this->video_ffmpeg->ke_mp4($sumber, $tujuan);
 

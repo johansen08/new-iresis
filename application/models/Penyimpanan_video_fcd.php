@@ -117,11 +117,54 @@ class Penyimpanan_video_fcd extends CI_Model
             'batas_wajib_hapus' => self::BATAS_WAJIB_HAPUS_BYTE,
             'macet'          => ['jumlah' => $macet_n, 'byte' => $macet_byte, 'menit' => self::MACET_MENIT],
             'per_jenis'      => $per_jenis,
+            'folder_retur'   => $this->folder_retur(),
             'kejadian_retur' => $this->kejadian_retur_hari_ini(),
             'peringatan'     => $this->peringatan_dini(),
             'hari_perkiraan' => self::HARI_PERKIRAAN,
             'hari'           => array_reverse($hari), // terbaru di atas
             'dihitung_pada'  => date('Y-m-d H:i:s'),
+        ];
+    }
+
+    /**
+     * Folder video retur (profil retur di Video_packing_fcd): folder cepat (C:) tempat rekaman menunggu dipindah,
+     * folder utama (D:), sisa ruangnya, dan berkas yang masih menunggu di folder cepat.
+     */
+    private function folder_retur()
+    {
+        $this->load->model('video_packing_fcd');
+        $this->video_packing_fcd->profil_retur(TRUE);
+        try {
+            $cepat = $this->video_packing_fcd->root_cepat();
+            $utama = $this->video_packing_fcd->root_upload();
+        } finally {
+            $this->video_packing_fcd->profil_retur(FALSE);
+        }
+
+        $menunggu_n = 0;
+        $menunggu_byte = 0;
+        if ($cepat !== '' && is_dir($cepat)) {
+            $daftar = array_merge(
+                (array) glob($cepat . '*.{webm,mp4}', GLOB_BRACE),
+                (array) glob($cepat . Video_packing_fcd::SUBFOLDER_MP4 . '/*.mp4')
+            );
+            foreach ($daftar as $f) {
+                $menunggu_n++;
+                $menunggu_byte += (int) @filesize($f);
+            }
+        }
+
+        $sisa = @disk_free_space(is_dir($utama) ? $utama : dirname(rtrim($utama, '/')));
+        $sisa_cepat = ($cepat !== '' && is_dir($cepat)) ? @disk_free_space($cepat) : FALSE;
+
+        return [
+            'utama'         => $utama,
+            'cepat'         => $cepat,
+            'utama_ada'     => is_dir($utama),
+            'sisa_utama'    => $sisa === FALSE ? NULL : (int) $sisa,
+            'sisa_cepat'    => $sisa_cepat === FALSE ? NULL : (int) $sisa_cepat,
+            'menunggu_n'    => $menunggu_n,
+            'menunggu_byte' => $menunggu_byte,
         ];
     }
 

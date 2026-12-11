@@ -244,6 +244,14 @@ if (!empty($akses_ditolak)) : ?>
         '</td><td class="text-right">' + (r.n ? ukuran(r.rata_byte) : '-') + '</td><td class="text-right">' + nf(r.n_14) + ' video &middot; ' + ukuran(r.byte_14) + '</td></tr>';
     });
     h += '</tbody></table>';
+    var f = d.folder_retur;
+    if (f) {
+      h += '<div class="pv-alert aman" style="display:flex;"><i class="fa fa-folder-open"></i><span><b>Folder video retur</b> (terpisah dari video packing): ' +
+        (f.cepat ? 'ditulis dulu di <b>' + esc(f.cepat) + '</b> (' + (f.menunggu_n ? nf(f.menunggu_n) + ' berkas menunggu dipindah, ' + ukuran(f.menunggu_byte) : 'tidak ada yang menunggu') +
+          (f.sisa_cepat !== null ? '; sisa ' + ukuran(f.sisa_cepat) : '') + '), lalu dipindah malam hari ke ' : 'disimpan langsung di ') +
+        '<b>' + esc(f.utama) + '</b>' + (f.utama_ada ? '' : ' <span class="text-warning">(folder belum dibuat: terbentuk saat rekaman retur pertama dipindah)</span>') +
+        (f.sisa_utama !== null ? ' (sisa ruang ' + ukuran(f.sisa_utama) + ')' : '') + '.</span></div>';
+    }
     var k = d.kejadian_retur || { total: 0, jumlah: {} };
     if (k.total) {
       var arr = [];

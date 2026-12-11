@@ -2128,12 +2128,33 @@ class Cs extends MY_Controller
     // Video packing
     // -----------------------------------------------------------------------
 
+    /** TRUE saat melayani menu Retur -> Video Retur: hanya rekaman Buka Retur (-R). */
+    private $mode_video_retur = FALSE;
+
     /** Halaman cari video packing berdasarkan nomor resi. */
     public function video_packing()
     {
         $data['message'] = $this->session->flashdata('message');
 
         $this->show($data);
+    }
+
+    /**
+     * Menu Retur -> Video Retur: tampilan yang sama dengan Video Packing, tetapi hanya rekaman Buka Retur (-R)
+     * dari Scan Retur (Webcam). Pemutaran dan unduh MP4 memakai endpoint berbasis id yang sama dengan CS.
+     */
+    public function video_retur()
+    {
+        $data['message']  = $this->session->flashdata('message');
+        $data['vp_retur'] = TRUE;
+
+        $this->show($data, 'cs/video_packing');
+    }
+
+    public function get_video_retur()
+    {
+        $this->mode_video_retur = TRUE;
+        $this->get_video_packing();
     }
 
     /**
@@ -2161,10 +2182,11 @@ class Cs extends MY_Controller
         // Jalur umum: resi masih live, rekamannya langsung ketemu tanpa menyentuh
         // arsip. Hanya kalau kosong, resi lama yang sudah diarsipkan ditarik ke
         // prod dulu (dua query ke tblprintresi dihemat di setiap pencarian biasa).
-        $rows = $this->video_packing_fcd->get_by_resi($noresi, TRUE);
+        $mode_rows = $this->mode_video_retur ? 'SAJA' : TRUE;
+        $rows = $this->video_packing_fcd->get_by_resi($noresi, $mode_rows);
         if (empty($rows)) {
             pastikan_resi_live($noresi);
-            $rows = $this->video_packing_fcd->get_by_resi($noresi, TRUE);
+            $rows = $this->video_packing_fcd->get_by_resi($noresi, $mode_rows);
         }
 
         $list = [];
@@ -2216,7 +2238,7 @@ class Cs extends MY_Controller
         if (empty($list)) {
             echo json_encode([
                 'code'    => 404,
-                'message' => 'Belum ada video packing untuk resi ' . $noresi . '.',
+                'message' => ($this->mode_video_retur ? 'Belum ada video retur untuk resi ' : 'Belum ada video packing untuk resi ') . $noresi . '.',
                 'data'    => []
             ]);
             exit;

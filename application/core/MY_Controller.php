@@ -108,7 +108,7 @@ class MY_Controller extends CI_Controller
      * berkas ini. Itulah satu-satunya pemicu agar blok migrasi dijalankan ulang
      * di server, sekaligus membuang cache pohon menu semua pengguna.
      */
-    const BOOTSTRAP_VERSI = '2026-12-11.5';
+    const BOOTSTRAP_VERSI = '2026-12-11.6';
 
     /**
      * Menjalankan seluruh migrasi + auto-create menu SEKALI saja per versi.
@@ -209,6 +209,7 @@ class MY_Controller extends CI_Controller
         $this->run_update_picker_spesial_migration();
         $this->run_scan_resi_kurangan_migration();
         $this->run_scan_retur_webcam_migration();
+        $this->run_video_retur_menu_migration();
 
         @file_put_contents($penanda, self::BOOTSTRAP_VERSI, LOCK_EX);
 
@@ -3057,6 +3058,54 @@ class MY_Controller extends CI_Controller
             }
         }
         foreach (array_unique($role_boleh) as $roleid) {
+            if (!$this->db->get_where('roleaccess', ['roleid' => $roleid, 'menuid' => $menu_id])->row()) {
+                $this->db->insert('roleaccess', [
+                    'roleid'    => $roleid,
+                    'menuid'    => $menu_id,
+                    'created'   => date('Y-m-d H:i:s'),
+                    'createdby' => 1
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Menu Retur -> Video Retur (cs/video_retur): lihat dan putar rekaman Buka Retur. Hak akses = gabungan
+     * hak menu Scan Retur (retur/scan_retur) dan CS Video Packing (cs/video-packing), plus role 1 dan 2.
+     */
+    protected function run_video_retur_menu_migration()
+    {
+        $uri = 'retur/video-retur';
+        $induk = $this->db->order_by('id', 'ASC')->limit(1)->get_where('menu', ['uri' => 'retur/scan_retur'])->row();
+
+        $menu = $this->db->order_by('id', 'ASC')->limit(1)->get_where('menu', ['uri' => $uri])->row();
+        if (!$menu) {
+            $this->db->insert('menu', [
+                'name'        => 'Video Retur',
+                'parentid'    => $induk ? $induk->parentid : 30,
+                'uri'         => $uri,
+                'icon'        => 'fa fa-video-camera',
+                'sortorder'   => 12,
+                'description' => 'Cari dan putar video Buka Retur (rekaman Scan Retur Webcam) berdasarkan nomor resi.',
+                'isactive'    => 1,
+                'createdby'   => 1,
+                'created'     => date('Y-m-d H:i:s')
+            ]);
+            $menu_id = $this->db->insert_id();
+        } else {
+            $menu_id = $menu->id;
+        }
+
+        $role = [1, 2];
+        foreach (['retur/scan_retur', 'cs/video-packing'] as $uri_sumber) {
+            $sumber = $this->db->order_by('id', 'ASC')->limit(1)->get_where('menu', ['uri' => $uri_sumber])->row();
+            if ($sumber) {
+                foreach ($this->db->get_where('roleaccess', ['menuid' => $sumber->id])->result_array() as $r) {
+                    $role[] = (int) $r['roleid'];
+                }
+            }
+        }
+        foreach (array_unique($role) as $roleid) {
             if (!$this->db->get_where('roleaccess', ['roleid' => $roleid, 'menuid' => $menu_id])->row()) {
                 $this->db->insert('roleaccess', [
                     'roleid'    => $roleid,

@@ -92,3 +92,22 @@ Aturan utuh ada di `docs/RANCANGAN_SCAN_RETUR_WEBCAM.md` (§2, §4 keputusan K1�
 - **Rekaman retur macet** (pengaman #11): hitungan "rekaman macet" yang sudah ada di halaman ini (status Merekam > 120 menit) otomatis ikut mencakup jenis RETUR, jadi tidak perlu banner terpisah.
 - **Slot unggah bersama** (`SLOT_UNGGAH_BAWAAN = 3`, `unggah_slot_maks` di secrets) **tidak diubah**: hanya sedikit PC retur yang merekam bersamaan (satu rekaman aktif per akun, maks 15 menit) dan potongan 2 detik kecil, jadi tidak ada bukti PC retur menghambat packer. Pantau `antrean_penuh` / `potongan_ditahan` di peringatan halaman ini setelah rilis; naikkan `unggah_slot_maks` bila muncul.
 - Kualitas/bitrate (K2) tetap menunggu hasil ukur Tahap 0; belum ada perubahan.
+
+## Folder penyimpanan video retur terpisah + menu Retur → Video Retur
+
+**Alur penyimpanan (sama dengan video packing, folder terpisah):**
+
+| | Video packing | Video retur |
+|---|---|---|
+| Ditulis dulu (SSD) | `C:/video-packing-cepat/` | `C:/video-retur-cepat/` |
+| Folder utama (HDD) | `D:/video-packing/` | `D:/video-retur/` |
+| Dipindah | `Cron::pindah_video` 03.00–07.00 | **sama**, putaran kedua di cron yang sama (`pindah_video_retur`) |
+| Path di database | `tblvideopacking.path_simpan` (+ `dipindah_at`) | **sama** (jenis `RETUR`) |
+| Dibersihkan di C: | sumber dihapus setelah salinan di D: lolos cek SHA-1 + path tercatat | **sama**; rekonsiliasi dan pembersihan spool juga untuk retur |
+
+- Implementasi: "profil retur" di `Video_packing_fcd` (`profil_retur()`); semua method path (`root_upload`, `root_cepat`, `root_tulis`, `cari_berkas`, `path_tulis`, `dir_spool`, ...) mengikuti profil. Method per baris (`path_berkas`, `path_mp4`, `hapus_berkas`, `path_tulis_untuk`) memilih profil dari `jenis` baris, jadi pemutaran, remux, dan konversi MP4 otomatis memakai folder yang benar. `Video_unggah` memilih profil retur untuk unggahan `jenis=R`.
+- Kunci `secrets.php` **opsional**: `video_retur_dir`, `video_retur_dir_cepat`. Bila kosong diturunkan dari folder packing (folder `video-retur` / `video-retur-cepat` di sampingnya). Folder D:/video-retur/ dibuat otomatis saat pemindahan pertama.
+- Rekaman retur yang sudah terlanjur ada di folder packing (sebelum perubahan ini) tetap terbaca lewat `path_simpan` dan ikut dipindah oleh putaran packing seperti biasa.
+- **Penyimpanan Video** (Tim Monitoring): baris tambahan "Folder video retur": folder cepat + berkas yang menunggu dipindah + sisa ruang, folder utama + sisa ruang.
+
+**Menu Retur → Video Retur** (`retur/video-retur`, migrasi `run_video_retur_menu_migration`, `BOOTSTRAP_VERSI 2026-12-11.6`): halaman yang sama dengan CS → Video Packing (cari resi, pemutar, info resi + SKU, MP4) tetapi hanya menampilkan rekaman retur (`-R`). Hak akses = gabungan hak menu Scan Retur dan CS Video Packing, ditambah role 1 dan 2. Endpoint: `retur/get-video-retur` (`Cs::get_video_retur`); pemutaran dan unduh memakai endpoint id yang sama dengan CS. CS → Video Packing tetap menampilkan rekaman retur di bawah video packing resi yang sama.
