@@ -16,6 +16,25 @@ atau dihapus dari daftar.
   dari nama akun (`Cs_new::_pecah_nama_user`, salinannya di model).
 - Aksi: **Edit** (ganti nomor resi lewat modal; waktu & scanner tetap) dan **Hapus** (konfirmasi dulu).
 
+## SKU kurang (11 Des 2026)
+
+Saat resi discan, server mencari resinya di `tblprintresi` + `tbldetailprintresi` (digabung per SKU; resi lama yang
+tidak ada di data live dicari lewat `pastikan_resi_live`) dan menyimpan SKU yang kurang di `tblresi_kurangan.sku` + `qty_kurang`:
+
+- **Satuan / spesial (tepat 1 SKU)**: SKU dan qty (jumlah pada resi) disimpan otomatis. Banner menyebut SKU-nya.
+- **Kombinasi (>1 SKU)**: scan **belum disimpan**; server menjawab `data.kode = pilih` + `data.opsi` (sku, nama, qty, rak) dan layar
+  menampilkan daftar SKU. Satu klik pada SKU (atau ketik nomor urutnya / kode SKU di kolom scan lalu Enter) menyimpan resi
+  (POST `/scan` dengan `noresi` + `sku`; SKU divalidasi harus ada di resi itu), panel hilang, kolom scan kosong lagi.
+  **Esc** / tombol Batal = tidak menyimpan. Scan resi lain saat panel terbuka masuk antrean dan diproses setelahnya.
+- **Resi tidak ditemukan**: tetap tersimpan seperti dulu, tanpa SKU (banner memberi tahu).
+- Resi yang sudah tercatat langsung dijawab *Double* tanpa menampilkan pilihan SKU.
+- **Edit nomor resi** menghitung ulang SKU: 1 SKU otomatis; kombinasi / tidak ditemukan dikosongkan.
+- Tidak menyentuh `tbldetailprintresi.status_kurangan` (alur Kurangan Picker/CS tidak terpengaruh).
+- Kolom **SKU Kurang** (kode, ×qty, nama) di tabel dan Export Excel (SKU, Nama SKU, Qty); pencarian ikut mencari SKU & nama SKU.
+- **Data lama**: migrasi `BOOTSTRAP_VERSI` 2026-12-11.1 menambah kolom `sku`/`qty_kurang`, mencadangkan tabel ke
+  `tblresi_kurangan_bak_20261211`, lalu sekali jalan mengisi resi lama yang tepat 1 SKU (`lengkapi_sku_lama()`); resi kombinasi
+  dan yang tidak ditemukan dibiarkan kosong (strip di tabel). Di prod: 164 diisi, 30 kombinasi dibiarkan.
+
 ## Filter tanggal
 
 Pemilih rentang di kepala tabel (Semua Tanggal, Hari Ini, Kemarin, 7/30 Hari Terakhir, Bulan Ini/Lalu, atau kustom;
@@ -44,6 +63,7 @@ Tabel `tblresi_kurangan` (dibuat `MY_Controller::run_scan_resi_kurangan_migratio
 | `noresi` | resi apa adanya (spasi/CRLF/zero-width dibuang), maks. 100 karakter |
 | `noresi_aktif` | sama dengan `noresi` selama baris aktif, **NULL** setelah dihapus; kolom ini `UNIQUE` |
 | `scan_at`, `scan_by`, `no_absen_input`, `nama_penginput` | waktu + id user + snapshot absen/nama penscan |
+| `sku`, `qty_kurang` | SKU yang kurang + qty; NULL untuk kombinasi lama / resi tidak ditemukan |
 | `updated_at/by` | terakhir diedit |
 | `is_deleted`, `deleted_at/by` | soft-delete |
 
@@ -51,7 +71,7 @@ Tabel `tblresi_kurangan` (dibuat `MY_Controller::run_scan_resi_kurangan_migratio
   jadi scan beruntun tidak bisa menembusnya. Pencocokan tidak membedakan huruf besar/kecil.
 - **Tidak ada DELETE.** Hapus = `is_deleted = 1` + `noresi_aktif = NULL`; resi yang sudah dihapus boleh discan lagi
   (baris lama tetap ada sebagai jejak).
-- Resi **tidak divalidasi** ke `tblprintresi`: yang discan langsung dicatat.
+- Resi yang tidak ada di `tblprintresi` tetap dicatat (tanpa SKU); keberadaannya hanya dipakai untuk mengisi SKU.
 - PHP 8.1+ melempar `mysqli_sql_exception` pada duplikat; model menangkapnya (`tulis()`) supaya tidak
   mencetak halaman error HTML ke JSON.
 
@@ -63,5 +83,5 @@ dikosongkan (tabel ini tidak masuk `config/arsip.php`).
 
 ## Endpoint
 
-`scan-resi-kurangan` (halaman), `/scan`, `/get-data`, `/edit`, `/hapus` — semua POST kecuali halaman; respons
-lewat `make_ajax_response` (status di `code`, hasil scan di `data.kode`: `ok|double|kosong|gagal|ditolak`).
+`scan-resi-kurangan` (halaman), `/scan` (+ `sku` untuk resi kombinasi), `/get-data`, `/edit`, `/hapus` — semua POST kecuali halaman; respons
+lewat `make_ajax_response` (status di `code`, hasil scan di `data.kode`: `ok|pilih|double|kosong|gagal|ditolak`).

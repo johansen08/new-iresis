@@ -48,7 +48,10 @@ class Scan_resi_kurangan extends MY_Controller
         $this->show(['akses_ditolak' => !$this->boleh()]);
     }
 
-    /** POST noresi -> satu resi dicatat. Selalu HTTP 200; status ada di data.kode. */
+    /**
+     * POST noresi (+ sku untuk resi kombinasi) -> satu resi dicatat. Selalu HTTP 200; status ada di data.kode.
+     * Resi kombinasi tanpa sku dijawab kode 'pilih' + data.opsi (belum disimpan).
+     */
     public function scan()
     {
         $this->jaga_tulis();
@@ -56,7 +59,8 @@ class Scan_resi_kurangan extends MY_Controller
         $hasil = $this->scan_resi_kurangan_fcd->tambah(
             $this->input->post('noresi'),
             $this->data['user']['id_user'],
-            isset($this->data['user']['name']) ? $this->data['user']['name'] : ''
+            isset($this->data['user']['name']) ? $this->data['user']['name'] : '',
+            (string) $this->input->post('sku')
         );
 
         $this->make_ajax_response(200, $hasil['message'], $hasil);
@@ -111,8 +115,8 @@ class Scan_resi_kurangan extends MY_Controller
         $sheet = $xl->getActiveSheet();
         $sheet->setTitle('Resi Kurangan');
 
-        $kolom_akhir = 'F';
-        $judul_kolom = ['No', 'No. Resi', 'Tanggal Scan', 'Jam Scan', 'No. Absen', 'Scan By'];
+        $kolom_akhir = 'I';
+        $judul_kolom = ['No', 'No. Resi', 'SKU Kurang', 'Nama SKU', 'Qty Kurang', 'Tanggal Scan', 'Jam Scan', 'No. Absen', 'Scan By'];
 
         // Judul + keterangan
         $sheet->setCellValue('A1', 'DAFTAR RESI KURANGAN');
@@ -134,10 +138,13 @@ class Scan_resi_kurangan extends MY_Controller
             $sheet->setCellValue('A' . $r, $no++);
             // Resi sebagai teks: jangan dibaca Excel sebagai angka / notasi ilmiah
             $sheet->setCellValueExplicit('B' . $r, (string) $b->noresi, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
-            $sheet->setCellValue('C' . $r, \PhpOffice\PhpSpreadsheet\Shared\Date::PHPToExcel(new \DateTime(date('Y-m-d', $t)))  /* objek lokal: timestamp int dibaca UTC dan menggeser tanggal untuk jam 00-07 WIB */);
-            $sheet->setCellValue('D' . $r, ($t - strtotime(date('Y-m-d', $t))) / 86400);
-            $sheet->setCellValueExplicit('E' . $r, (string) $b->no_absen_input, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
-            $sheet->setCellValue('F' . $r, mb_strtoupper((string) $b->nama_penginput));
+            $sheet->setCellValueExplicit('C' . $r, (string) $b->sku, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValue('D' . $r, trim((string) $b->nama_sku . ((string) $b->variasi !== '' ? ' - ' . $b->variasi : '')));
+            $sheet->setCellValue('E' . $r, $b->qty_kurang === null ? '' : (int) $b->qty_kurang);
+            $sheet->setCellValue('F' . $r, \PhpOffice\PhpSpreadsheet\Shared\Date::PHPToExcel(new \DateTime(date('Y-m-d', $t)))  /* objek lokal: timestamp int dibaca UTC dan menggeser tanggal untuk jam 00-07 WIB */);
+            $sheet->setCellValue('G' . $r, ($t - strtotime(date('Y-m-d', $t))) / 86400);
+            $sheet->setCellValueExplicit('H' . $r, (string) $b->no_absen_input, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            $sheet->setCellValue('I' . $r, mb_strtoupper((string) $b->nama_penginput));
             $r++;
         }
         $akhir = max($r - 1, $hdr);
@@ -169,13 +176,13 @@ class Scan_resi_kurangan extends MY_Controller
                 $sheet->getStyle('A' . $i . ':' . $kolom_akhir . $i)->getFill()
                     ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('F8FAFC');
             }
-            foreach (['A', 'C', 'D', 'E'] as $k) {
+            foreach (['A', 'C', 'E', 'F', 'G', 'H'] as $k) {
                 $sheet->getStyle($k . ($hdr + 1) . ':' . $k . $akhir)->getAlignment()->setHorizontal($tengah);
             }
             $sheet->getStyle('B' . ($hdr + 1) . ':B' . $akhir)->getFont()->setBold(true);
             $sheet->getStyle('B' . ($hdr + 1) . ':B' . $akhir)->getAlignment()->setWrapText(true);
-            $sheet->getStyle('C' . ($hdr + 1) . ':C' . $akhir)->getNumberFormat()->setFormatCode('dd/mm/yyyy');
-            $sheet->getStyle('D' . ($hdr + 1) . ':D' . $akhir)->getNumberFormat()->setFormatCode('hh:mm:ss');
+            $sheet->getStyle('F' . ($hdr + 1) . ':F' . $akhir)->getNumberFormat()->setFormatCode('dd/mm/yyyy');
+            $sheet->getStyle('G' . ($hdr + 1) . ':G' . $akhir)->getNumberFormat()->setFormatCode('hh:mm:ss');
         } else {
             $sheet->setCellValue('A' . ($hdr + 1), 'Tidak ada data resi kurangan.');
             $sheet->mergeCells('A' . ($hdr + 1) . ':' . $kolom_akhir . ($hdr + 1));
@@ -185,7 +192,7 @@ class Scan_resi_kurangan extends MY_Controller
             ]);
         }
 
-        foreach (['A' => 7, 'B' => 34, 'C' => 15, 'D' => 12, 'E' => 12, 'F' => 30] as $k => $lebar) {
+        foreach (['A' => 7, 'B' => 30, 'C' => 20, 'D' => 34, 'E' => 11, 'F' => 14, 'G' => 11, 'H' => 11, 'I' => 28] as $k => $lebar) {
             $sheet->getColumnDimension($k)->setWidth($lebar);
         }
         $sheet->freezePane('A' . ($hdr + 1));
@@ -193,7 +200,7 @@ class Scan_resi_kurangan extends MY_Controller
 
         // Siap cetak: A4 portrait, judul tabel diulang tiap halaman
         $ps = $sheet->getPageSetup();
-        $ps->setOrientation(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_PORTRAIT);
+        $ps->setOrientation(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_LANDSCAPE);
         $ps->setPaperSize(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::PAPERSIZE_A4);
         $ps->setFitToWidth(1);
         $ps->setFitToHeight(0);
@@ -208,6 +215,18 @@ class Scan_resi_kurangan extends MY_Controller
         header('Cache-Control: max-age=0');
         (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($xl))->save('php://output');
         exit;
+    }
+
+    /** Sel kolom SKU: kode + nama + qty; kosong (strip) untuk resi kombinasi lama / resi tidak ditemukan. */
+    private function _sel_sku($r, $h)
+    {
+        if ((string) $r->sku === '') {
+            return '<span class="rk-kosong">&ndash;</span>';
+        }
+        $nama = trim((string) $r->nama_sku . ((string) $r->variasi !== '' ? ' - ' . $r->variasi : ''));
+        return '<span class="rk-sku">' . $h($r->sku) . '</span>'
+            . ($r->qty_kurang !== null ? '<span class="rk-qty">&times;' . (int) $r->qty_kurang . '</span>' : '')
+            . ($nama !== '' ? '<div class="rk-nama">' . $h($nama) . '</div>' : '');
     }
 
     /** DataTables server-side: baris berupa array string HTML (konvensi proyek). */
@@ -248,6 +267,7 @@ class Scan_resi_kurangan extends MY_Controller
             $label = Scan_resi_kurangan_fcd::label_penginput($r->no_absen_input, $r->nama_penginput);
             $baris[] = [
                 '<span class="rk-resi" data-id="' . (int) $r->id_kurangan . '">' . $h($r->noresi) . '</span>',
+                $this->_sel_sku($r, $h),
                 '<span class="rk-tgl">' . date('d/m/Y', strtotime($r->scan_at)) . '</span>'
                     . '<span class="rk-jam">' . date('H:i:s', strtotime($r->scan_at)) . '</span>',
                 '<span class="rk-oleh">' . $h($label) . '</span>',
