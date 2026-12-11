@@ -24,6 +24,22 @@ class Scan_retur_webcam extends MY_Controller
      */
     const ROLE_BOLEH = [1, 2, 6];
 
+    /** Jeda minimum scan 1 -> scan 2 (K4, hasil ukur Tahap 0 bisa menyesuaikan). Mencegah video kosong. */
+    const JEDA_MIN_DETIK = 10;
+
+    /** Dua masukan resi sama dalam jeda ini dianggap satu (double-Enter scanner). */
+    const DEBOUNCE_DETIK = 1.5;
+
+    /** Batas durasi rekaman di browser (K5) + toleransi; siklus yang lebih tua dianggap ditinggalkan. */
+    const BATAS_REKAM_DETIK = 900;
+    const TOLERANSI_DETIK   = 60;
+
+    /** Bila potongan pertama belum masuk sampai sini, scan 2 boleh menutup siklus tanpa rekaman. */
+    const TUNGGU_POTONGAN_PERTAMA_DETIK = 60;
+
+    /** Kunci session siklus scan (terpisah dari packer_double_scan_webcam dan fake_video_scan). */
+    const KUNCI_SESSION = 'retur_webcam_scan';
+
     private function role_boleh()
     {
         return !empty($this->data['user']['hakakses'])
@@ -34,6 +50,7 @@ class Scan_retur_webcam extends MY_Controller
     {
         parent::__construct();
         $this->load->model('scan_retur_webcam_fcd');
+        $this->load->model('video_packing_fcd');
 
         // Penolakan lewat JSON valid (show_404/redirect mengirim HTML dan merusak parsing SPA).
         if (!$this->role_boleh()) {
@@ -136,6 +153,261 @@ class Scan_retur_webcam extends MY_Controller
         }
 
         return "Resi $noresi belum discan Terima Retur. Scan Terima Retur dulu, baru bisa Buka Retur.";
+    }
+
+    // ==================== SIKLUS REKAMAN (Tahap 2 dan 3) ====================
+    // Aturan lengkap: docs/RANCANGAN_SCAN_RETUR_WEBCAM.md §2.1-§2.5.
+
+    private function catat_kejadian($noresi, $jenis, $detail = '')
+    {
+        $pc = isset($this->data['nama_pk']) ? $this->data['nama_pk'] : '-';
+        @file_put_contents(
+            APPPATH . 'logs/kejadian_video.log',
+            date('Y-m-d H:i:s') . ' ' . $pc . ' user=' . (int) $this->data['user']['id_user'] . ' ' . $noresi
+                . ' retur_webcam ' . $jenis . ' ' . $detail . PHP_EOL,
+            FILE_APPEND | LOCK_EX
+        );
+    }
+
+    private function siklus()
+    {
+        $st = $this->session->userdata(self::KUNCI_SESSION);
+        if (!is_array($st) || empty($st['noresi'])) {
+            return null;
+        }
+        // Siklus yang ditinggalkan (scan 2 tak pernah datang): batas browser + toleransi sudah lewat.
+        if (microtime(true) - $st['mulai'] > self::BATAS_REKAM_DETIK + self::TOLERANSI_DETIK) {
+            $this->catat_kejadian($st['noresi'], 'siklus_kedaluwarsa');
+            $this->tutup_siklus();
+            return null;
+        }
+        return $st;
+    }
+
+    private function tutup_siklus()
+    {
+        $this->session->unset_userdata(self::KUNCI_SESSION);
+    }
+
+    private function balas_scan($aksi, array $extra = [], $pesan = '')
+    {
+        $this->make_ajax_response(200, $pesan !== '' ? $pesan : $aksi, array_merge(['aksi' => $aksi], $extra));
+    }
+
+    /**
+     * POST: satu scan di tab Buka Retur. Server memutuskan apa yang terjadi:
+     *  - mulai    : scan 1, klien memulai rekaman (resi belum pernah direkam, kamera siap)
+     *  - selesai  : scan 2 resi yang sama sesudah jeda minimum, klien menutup rekaman
+     *  - lanjut   : resi dimuat untuk proses buka retur tanpa merekam (sudah direkam, kamera mati, dll.)
+     *  - tolak    : popup (terlalu cepat, belum merekam, resi lain masih direkam)
+     *  - abaikan  : double-Enter scanner
+     */
+    public function scan_buka()
+    {
+        if ($this->input->method() == 'get') {
+            $this->make_ajax_response(400, INVALID_REQUEST_METHOD);
+        }
+
+        $masukan = trim((string) $this->input->post('noresi'));
+        if ($masukan === '') {
+            $this->make_ajax_response(400, 'Resi kosong.');
+        }
+        $noresi = resolusi_noresi_retur($masukan);
+        $kamera = (string) $this->input->post('kamera');
+        $uid    = (int) $this->data['user']['id_user'];
+        $sekarang = microtime(true);
+
+        // Pengaman lazy: rekaman macet (umur/tak ada potongan) ditutup sebelum keputusan diambil.
+        $this->video_packing_fcd->tutup_retur_macet();
+
+        $st = $this->siklus();
+
+        if ($st) {
+            // Siklusnya mati di server (ditutup pengaman) padahal sesi browser masih menyimpan statusnya.
+            $hak_aktif = $this->video_packing_fcd->status_rekam_retur($st['noresi']);
+            $baris_aktif = $hak_aktif['baris'];
+            if ($baris_aktif && !$hak_aktif['merekam'] && $baris_aktif->mulai_at >= date('Y-m-d H:i:s', (int) $st['mulai'] - 5)) {
+                $this->catat_kejadian($st['noresi'], 'siklus_ditutup_pengaman', 'status=' . $baris_aktif->status);
+                $this->tutup_siklus();
+                $st = null;
+            }
+        }
+
+        if ($st) {
+            // Double-Enter scanner: masukan sama dalam jeda debounce diabaikan diam-diam.
+            if ($noresi === $st['noresi'] && ($sekarang - $st['terakhir']) < self::DEBOUNCE_DETIK) {
+                $this->balas_scan('abaikan');
+            }
+
+            if ($noresi !== $st['noresi']) {
+                $this->balas_scan('tolak', [
+                    'sebab'        => 'resi_lain',
+                    'noresi_aktif' => $st['noresi'],
+                    'judul'        => 'Selesaikan Resi ' . $st['noresi'] . ' Dulu',
+                ], 'Resi ' . $st['noresi'] . ' masih direkam. Scan resi ' . $st['noresi']
+                    . ' lagi setelah selesai membuka paket, baru scan resi ' . $noresi . '.');
+            }
+
+            // Scan resi yang sama: scan 2 (penutup).
+            $berjalan = $sekarang - $st['mulai'];
+            if ($berjalan < self::JEDA_MIN_DETIK) {
+                $st['terakhir'] = $sekarang; // hanya debounce; waktu mulai TIDAK diulang
+                $this->session->set_userdata(self::KUNCI_SESSION, $st);
+                $this->balas_scan('tolak', [
+                    'sebab'      => 'terlalu_cepat',
+                    'sisa_detik' => (int) ceil(self::JEDA_MIN_DETIK - $berjalan),
+                    'judul'      => 'Buka Paketnya Dulu',
+                ], 'Scan kedua terlalu cepat. Buka dan periksa paket dulu, baru scan lagi (tunggu '
+                    . (int) ceil(self::JEDA_MIN_DETIK - $berjalan) . ' detik).');
+            }
+
+            // Potongan pertama video harus sudah sampai di server; kalau tidak, tidak ada yang dihentikan.
+            $hak = $this->video_packing_fcd->status_rekam_retur($noresi);
+            if (!$hak['merekam'] && $berjalan < self::TUNGGU_POTONGAN_PERTAMA_DETIK) {
+                $st['terakhir'] = $sekarang;
+                $this->session->set_userdata(self::KUNCI_SESSION, $st);
+                $this->balas_scan('tolak', [
+                    'sebab' => 'belum_merekam',
+                    'judul' => 'Kamera Belum Merekam',
+                ], 'Kamera belum mulai merekam resi ini. Tunggu sebentar lalu scan lagi.');
+            }
+
+            $this->tutup_siklus();
+            if (!$hak['merekam']) {
+                $this->catat_kejadian($noresi, 'selesai_tanpa_rekaman', 'berjalan=' . (int) $berjalan . 's');
+            }
+            $this->balas_scan('selesai', ['noresi' => $noresi], 'Rekaman resi ' . $noresi . ' dihentikan.');
+        }
+
+        // ---- tidak ada rekaman berjalan di sesi ini ----
+        $err_buka = $this->_cek_boleh_buka_retur($noresi);
+        if ($err_buka !== null) {
+            // Resi tidak valid: tabel Buka Retur sendiri yang menampilkan pesannya (endpoint data), tanpa rekam.
+            $this->balas_scan('lanjut', ['noresi' => $noresi, 'rekam' => false, 'info' => 'gerbang']);
+        }
+
+        $hak = $this->video_packing_fcd->status_rekam_retur($noresi);
+
+        if ($hak['merekam']) {
+            $this->balas_scan('lanjut', [
+                'noresi' => $noresi, 'rekam' => false, 'info' => 'sedang_direkam_lain',
+                'petugas' => $hak['baris'] ? $hak['baris']->nama_petugas : '',
+            ]);
+        }
+
+        if (!$hak['boleh']) {
+            $b = $hak['baris'];
+            $this->balas_scan('lanjut', [
+                'noresi' => $noresi, 'rekam' => false, 'info' => 'sudah_direkam',
+                'status' => $b ? $b->status : '', 'selesai_at' => $b ? $b->selesai_at : null,
+                'durasi' => $b ? (int) $b->durasi_detik : 0, 'petugas' => $b ? $b->nama_petugas : '',
+                'bisa_buka_kunci' => ((int) $this->data['user']['hakakses'] === 1),
+            ]);
+        }
+
+        // Resi belum pernah direkam. Kamera harus siap; kalau tidak (mode peringatan, K3) scan tetap berjalan.
+        if ($kamera !== 'siap') {
+            $this->catat_kejadian($noresi, 'kamera_tidak_siap', 'status=' . $kamera);
+            $this->balas_scan('lanjut', ['noresi' => $noresi, 'rekam' => false, 'info' => 'kamera_tidak_siap']);
+        }
+
+        // Satu rekaman aktif per user: akun yang sama di tab/PC lain.
+        $lain = $this->video_packing_fcd->rekaman_retur_aktif_user($uid, $noresi);
+        if ($lain) {
+            $this->balas_scan('tolak', [
+                'sebab' => 'rekaman_lain_tab', 'judul' => 'Masih Ada Rekaman Lain',
+            ], 'Akun Anda masih merekam resi ' . $lain->noresi . ' (di tab atau PC lain). Selesaikan dulu.');
+        }
+
+        $this->session->set_userdata(self::KUNCI_SESSION, [
+            'noresi' => $noresi, 'mulai' => $sekarang, 'terakhir' => $sekarang,
+        ]);
+        $this->balas_scan('mulai', ['noresi' => $noresi, 'batas_detik' => self::BATAS_REKAM_DETIK], 'Rekaman resi ' . $noresi . ' dimulai.');
+    }
+
+    /** POST: browser menghentikan rekaman karena batas durasi (15 menit). Siklus ditutup, hak rekam sudah terpakai. */
+    public function tutup_batas()
+    {
+        if ($this->input->method() == 'get') {
+            $this->make_ajax_response(400, INVALID_REQUEST_METHOD);
+        }
+        $st = $this->session->userdata(self::KUNCI_SESSION);
+        if (is_array($st) && !empty($st['noresi'])) {
+            $this->catat_kejadian($st['noresi'], 'ditutup_batas_durasi');
+        }
+        $this->tutup_siklus();
+        $this->make_ajax_response(200, 'Siklus rekaman ditutup.');
+    }
+
+    /**
+     * POST (webmaster saja, K12): Buka Kunci Rekam. Mengizinkan SATU rekaman baru (-R2) untuk resi yang
+     * hak rekamnya sudah habis. Hanya INSERT ke tblvideo_retur_buka_kunci; berkas lama tidak dihapus.
+     */
+    public function buka_kunci()
+    {
+        if ($this->input->method() == 'get') {
+            $this->make_ajax_response(400, INVALID_REQUEST_METHOD);
+        }
+        if ((int) $this->data['user']['hakakses'] !== 1) {
+            $this->make_ajax_response(403, 'Buka Kunci Rekam hanya untuk webmaster.');
+        }
+
+        $noresi = resolusi_noresi_retur(trim((string) $this->input->post('noresi')));
+        $alasan = trim((string) $this->input->post('alasan'));
+        if ($noresi === '') {
+            $this->make_ajax_response(400, 'Resi kosong.');
+        }
+        if (mb_strlen($alasan) < 10) {
+            $this->make_ajax_response(400, 'Alasan wajib diisi (minimal 10 karakter).');
+        }
+        if (mb_strlen($alasan) > 255) {
+            $this->make_ajax_response(400, 'Alasan maksimal 255 karakter.');
+        }
+
+        $hak = $this->video_packing_fcd->status_rekam_retur($noresi);
+        if (!$hak['baris']) {
+            $this->make_ajax_response(409, 'Resi ini belum pernah direkam; tidak ada yang perlu dibuka.');
+        }
+        if ($hak['merekam']) {
+            $this->make_ajax_response(409, 'Resi ini sedang direkam.');
+        }
+        if ($hak['boleh']) {
+            $this->make_ajax_response(409, 'Kunci resi ini sudah dibuka dan belum dipakai.');
+        }
+
+        $this->video_packing_fcd->catat_buka_kunci($noresi, $alasan, $this->data['user']['id_user'], $hak['baris']->id_videopacking);
+        $this->catat_kejadian($noresi, 'buka_kunci', 'alasan=' . $alasan);
+        $this->make_ajax_response(201, 'Kunci rekam resi ' . $noresi . ' dibuka: satu rekaman baru diizinkan.');
+    }
+
+    /** Semua SKU resi sudah sisa 0 (Proses Buka Retur selesai)? */
+    private function semua_sku_selesai($noresi)
+    {
+        $baris = $this->scan_retur_webcam_fcd->get_receipt_for_buka_retur(['start' => 0, 'length' => 0], $noresi);
+        if (empty($baris)) {
+            return false;
+        }
+        foreach ($baris as $r) {
+            if ((int) ($r->jumlah ?? 0) > 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Jaring pengaman (§2.3 #3): bila resi yang sedang direkam sudah selesai diproses semua, siklus ditutup di server
+     * dan klien diminta menutup rekaman (scan 2 terlupa). Mengembalikan data tambahan untuk balasan ajax.
+     */
+    private function jaring_semua_selesai($noresi)
+    {
+        $st = $this->session->userdata(self::KUNCI_SESSION);
+        if (is_array($st) && ($st['noresi'] ?? '') === $noresi && $this->semua_sku_selesai($noresi)) {
+            $this->catat_kejadian($noresi, 'ditutup_jaring_sku_selesai');
+            $this->tutup_siklus();
+            return ['tutup_rekaman' => true, 'noresi' => $noresi];
+        }
+        return [];
     }
 
     private function _json_bersih($isi)
@@ -280,7 +552,7 @@ class Scan_retur_webcam extends MY_Controller
             }
         }
 
-        $this->make_ajax_response(201, "SKU $sku berhasil diproses dengan status $status_detail");
+        $this->make_ajax_response(201, "SKU $sku berhasil diproses dengan status $status_detail", $this->jaring_semua_selesai($noresi));
     }
 
     /** POST: Buka Retur banyak SKU sekaligus dengan status yang sama. */
@@ -393,6 +665,6 @@ class Scan_retur_webcam extends MY_Controller
         if (!empty($skipped_skus)) {
             $msg .= '. Dilewati karena qty sudah habis diproses: (' . implode(', ', $skipped_skus) . ')';
         }
-        $this->make_ajax_response(201, $msg);
+        $this->make_ajax_response(201, $msg, $this->jaring_semua_selesai($noresi));
     }
 }

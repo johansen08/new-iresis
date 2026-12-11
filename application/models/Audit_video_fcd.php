@@ -66,7 +66,7 @@ class Audit_video_fcd extends CI_Model
                        FROM tblprintresi pr JOIN tblpacking pk ON pk.id_resi = pr.id_printresi
                       WHERE pr.noresi = CONVERT(v.noresi USING latin1)) AS wall,
                     (SELECT COUNT(*) FROM tblvideopacking v2
-                      WHERE v2.noresi = v.noresi AND v2.status <> 'DIBATALKAN') AS n_video
+                      WHERE v2.noresi = v.noresi AND v2.status <> 'DIBATALKAN' AND v2.jenis <> 'RETUR') AS n_video
                FROM tblvideopacking v
               WHERE v.mulai_at >= ? AND v.mulai_at < ? + INTERVAL 1 DAY
                 AND v.status IN ('SELESAI','TERPUTUS') AND v.berkas_dihapus = 0

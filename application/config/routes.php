@@ -196,6 +196,9 @@ $route['retur/scan-retur-komplain'] = 'retur/scan_retur_komplain';
 // TIM RETUR -> Scan Retur (Webcam): salinan mandiri Scan Retur (docs/SCAN_RETUR_WEBCAM.md)
 $route['scan-retur-webcam']                          = 'scan_retur_webcam/index';
 $route['scan-retur-webcam/save-retur']               = 'scan_retur_webcam/save_retur';
+$route['scan-retur-webcam/scan-buka']                = 'scan_retur_webcam/scan_buka';
+$route['scan-retur-webcam/tutup-batas']              = 'scan_retur_webcam/tutup_batas';
+$route['scan-retur-webcam/buka-kunci']               = 'scan_retur_webcam/buka_kunci';
 $route['scan-retur-webcam/save-buka-retur-sku']      = 'scan_retur_webcam/save_buka_retur_sku';
 $route['scan-retur-webcam/save-buka-retur-sku-bulk'] = 'scan_retur_webcam/save_buka_retur_sku_bulk';
 $route['scan-retur-webcam/get-buka-retur-sku-data/(:any)'] = 'scan_retur_webcam/get_buka_retur_sku_data/$1';

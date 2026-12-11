@@ -341,6 +341,193 @@ class Video_packing_fcd extends CI_Model
         return ($row && $row->terakhir) ? ((int) $row->terakhir + 1) : 1;
     }
 
+    /** Rekaman Buka Retur dari menu Scan Retur (Webcam); namanya berakhiran -R. */
+    const JENIS_RETUR = 'RETUR';
+
+    /** Tanda hidup: rekaman retur MEREKAM yang tidak menerima potongan selama ini dianggap mati. */
+    const RETUR_IDLE_DETIK = 120;
+
+    /** Umur maksimum rekaman retur berstatus MEREKAM (batas browser 15 menit + sisa unggah). */
+    const RETUR_UMUR_MAKS_DETIK = 1800;
+
+    private $ada_jenis_retur = NULL;
+
+    /** Apakah ENUM jenis sudah memuat 'RETUR' (migrasi bootstrap Scan Retur Webcam sudah jalan)? */
+    public function punya_jenis_retur()
+    {
+        if ($this->ada_jenis_retur === NULL) {
+            $this->ada_jenis_retur = FALSE;
+            if ($this->punya_kolom_jenis()) {
+                $kol = $this->db->query("SHOW COLUMNS FROM tblvideopacking LIKE 'jenis'")->row_array();
+                $this->ada_jenis_retur = !empty($kol['Type']) && stripos($kol['Type'], "'RETUR'") !== FALSE;
+            }
+        }
+
+        return $this->ada_jenis_retur;
+    }
+
+    /**
+     * Nama berkas rekaman retur: "<noresi>-R.webm", lalu "-R2", "-R3" untuk rekaman
+     * sesudah Buka Kunci Rekam. Pembersihan nomor resinya sama dengan nama_file_untuk().
+     */
+    public function nama_file_retur($noresi, $urutan = 1)
+    {
+        $dasar = $this->nama_file_untuk($noresi, 1);
+        if ($dasar === '') {
+            return '';
+        }
+
+        $dasar  = preg_replace('/\.webm$/i', '', $dasar);
+        $urutan = max(1, (int) $urutan);
+
+        return $dasar . '-R' . ($urutan > 1 ? $urutan : '') . '.webm';
+    }
+
+    /** Nomor urut rekaman retur berikutnya untuk sebuah resi (nisan DIBATALKAN tidak dihitung). */
+    public function urutan_retur_berikutnya($noresi)
+    {
+        $row = $this->db
+            ->select('MAX(bagian) AS terakhir')
+            ->where('noresi', $noresi)
+            ->where('status !=', 'DIBATALKAN')
+            ->where('jenis', self::JENIS_RETUR)
+            ->get('tblvideopacking')
+            ->row();
+
+        return ($row && $row->terakhir) ? ((int) $row->terakhir + 1) : 1;
+    }
+
+    /**
+     * Hak rekam retur sebuah resi (docs/RANCANGAN_SCAN_RETUR_WEBCAM.md §2.1, §2.5).
+     *
+     * Satu resi hanya punya satu hak rekam: baris RETUR berstatus MEREKAM, SELESAI, ATAU TERPUTUS
+     * sudah memakainya (K8 versi ketat). Hak kembali hanya bila rekamannya DIBATALKAN (dibuang
+     * otomatis karena kosong) atau ada baris Buka Kunci Rekam (K12) yang lebih baru daripada
+     * rekaman terakhir.
+     *
+     * @return array {boleh: bool, merekam: bool, baris: object|null (rekaman retur terakhir)}
+     */
+    public function status_rekam_retur($noresi)
+    {
+        $out = ['boleh' => TRUE, 'merekam' => FALSE, 'baris' => NULL];
+        if (!$this->punya_jenis_retur()) {
+            return $out;
+        }
+
+        $baris = $this->db
+            ->select('v.*, u.name AS nama_petugas')
+            ->from('tblvideopacking v')
+            ->join('tbluser u', 'u.id_user = v.id_user', 'left')
+            ->where('v.noresi', $noresi)
+            ->where('v.jenis', self::JENIS_RETUR)
+            ->where('v.status !=', 'DIBATALKAN')
+            ->order_by('v.mulai_at', 'DESC')
+            ->order_by('v.id_videopacking', 'DESC')
+            ->limit(1)
+            ->get()->row();
+
+        if (!$baris) {
+            return $out;
+        }
+
+        $out['baris']   = $baris;
+        $out['merekam'] = ($baris->status === 'MEREKAM');
+        $out['boleh']   = $this->kunci_rekam_terbuka($noresi, $baris->mulai_at);
+
+        return $out;
+    }
+
+    /** Ada Buka Kunci Rekam untuk resi ini yang dibuat SESUDAH rekaman terakhir mulai? (belum terpakai) */
+    public function kunci_rekam_terbuka($noresi, $mulai_rekaman_terakhir)
+    {
+        if (!$this->db->table_exists('tblvideo_retur_buka_kunci')) {
+            return FALSE;
+        }
+
+        return (bool) $this->db
+            ->where('noresi', $noresi)
+            ->where('dibuka_at >', $mulai_rekaman_terakhir)
+            ->limit(1)
+            ->get('tblvideo_retur_buka_kunci')->row();
+    }
+
+    /** Catat Buka Kunci Rekam (hanya INSERT; "terpakai" diturunkan dari rekaman yang lebih baru). */
+    public function catat_buka_kunci($noresi, $alasan, $id_user, $id_video_asal)
+    {
+        return $this->db->insert('tblvideo_retur_buka_kunci', [
+            'noresi'         => $noresi,
+            'id_video_asal'  => $id_video_asal ?: NULL,
+            'alasan'         => $alasan,
+            'dibuka_by'      => (int) $id_user,
+            'dibuka_at'      => date('Y-m-d H:i:s'),
+        ]);
+    }
+
+    /** Rekaman retur MEREKAM milik user lain-resi ini (satu rekaman aktif per user). Mengembalikan baris atau NULL. */
+    public function rekaman_retur_aktif_user($id_user, $kecuali_noresi = '')
+    {
+        if (!$this->punya_jenis_retur()) {
+            return NULL;
+        }
+
+        $this->db->where('jenis', self::JENIS_RETUR)
+            ->where('status', 'MEREKAM')
+            ->where('id_user', (int) $id_user)
+            ->where('mulai_at >', date('Y-m-d H:i:s', time() - self::RETUR_UMUR_MAKS_DETIK));
+        if ($kecuali_noresi !== '') {
+            $this->db->where('noresi !=', $kecuali_noresi);
+        }
+
+        return $this->db->limit(1)->get('tblvideopacking')->row() ?: NULL;
+    }
+
+    /**
+     * Pengaman rekaman retur tersangkut (tahap 3): MEREKAM -> TERPUTUS bila umurnya melewati
+     * RETUR_UMUR_MAKS_DETIK ATAU berkasnya tidak bertambah selama RETUR_IDLE_DETIK (tanda hidup
+     * = mtime berkas; tiap potongan 2 detik menambahnya). Berkas tidak disentuh.
+     *
+     * @return int jumlah baris yang ditandai
+     */
+    public function tutup_retur_macet($noresi = '')
+    {
+        if (!$this->punya_jenis_retur()) {
+            return 0;
+        }
+
+        $this->db->select('id_videopacking, mulai_at, path_simpan, nama_file, folder')
+            ->where('jenis', self::JENIS_RETUR)
+            ->where('status', 'MEREKAM');
+        if ($noresi !== '') {
+            $this->db->where('noresi', $noresi);
+        }
+        $kandidat = $this->db->limit(200)->get('tblvideopacking')->result();
+
+        $n   = 0;
+        $now = time();
+        foreach ($kandidat as $r) {
+            $mati = strtotime($r->mulai_at) < $now - self::RETUR_UMUR_MAKS_DETIK;
+
+            if (!$mati) {
+                $sub  = (!empty($r->folder) ? $r->folder . '/' : '') . $r->nama_file;
+                $path = !empty($r->path_simpan) ? $r->path_simpan : $this->cari_berkas($sub);
+                $mt   = ($path !== '' && $path !== NULL && is_file($path)) ? @filemtime($path) : FALSE;
+                // Berkas belum ada sama sekali tidak dianggap mati selama masih muda (potongan pertama menyusul).
+                $terakhir = $mt ?: strtotime($r->mulai_at);
+                $mati = $terakhir < $now - self::RETUR_IDLE_DETIK;
+            }
+
+            if ($mati) {
+                $this->db->update('tblvideopacking', ['status' => 'TERPUTUS', 'selesai_at' => date('Y-m-d H:i:s')], [
+                    'id_videopacking' => (int) $r->id_videopacking,
+                    'status'          => 'MEREKAM',
+                ]);
+                $n += $this->db->affected_rows() > 0 ? 1 : 0;
+            }
+        }
+
+        return $n;
+    }
+
     /**
      * Apakah nama berkas ini sudah dipakai resi LAIN.
      *
@@ -624,6 +811,9 @@ class Video_packing_fcd extends CI_Model
         $this->db->where('v.berkas_dihapus', 0);
         // Rekaman asli dulu (menurut nomor bagian), rekaman ulang -F sesudahnya.
         if ($this->punya_kolom_jenis()) {
+            // Rekaman Buka Retur (-R) belum ditampilkan di Video Packing CS (Tahap 6 rancangan); jangan
+            // sampai tercampur sebagai "bagian" video packing.
+            $this->db->where('v.jenis !=', self::JENIS_RETUR);
             $this->db->order_by("(v.jenis = 'FAKE')", 'ASC', FALSE);
         }
         $this->db->order_by('v.bagian', 'ASC');

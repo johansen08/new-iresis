@@ -468,8 +468,13 @@ class Cron extends CI_Controller
         $this->load->model('video_packing_fcd');
         $spool_dibuang = $this->video_packing_fcd->bersihkan_spool_lama(6 * 3600);
 
+        // Rekaman Buka Retur (Scan Retur Webcam) punya ambang sendiri yang jauh lebih ketat: umur 30 menit atau
+        // berkas tidak bertambah 2 menit (tanda hidup). Lihat Video_packing_fcd::tutup_retur_macet().
+        $retur_ditutup = $this->video_packing_fcd->tutup_retur_macet();
+
         $this->_log('cron_tutup_video_menggantung', [
             'success'       => TRUE,
+            'retur_ditutup' => $retur_ditutup,
             'ditandai'      => $jumlah,
             'ambang_menit'  => $ambang_menit,
             'spool_dibuang' => $spool_dibuang,
