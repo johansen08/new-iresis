@@ -112,6 +112,35 @@ class Scan_resi_kurangan_fcd extends CI_Model
         return [];
     }
 
+    /**
+     * Cocokkan SKU pilihan user dengan SKU resi, buang duplikat, gabung dengan PEMISAH_SKU.
+     * @return array ['sku' => string|null (null kalau tidak ada pilihan), 'salah' => SKU yang tidak ada di resi atau null]
+     */
+    private function _gabung_sku(array $daftar_sku, array $pilihan)
+    {
+        $tersimpan = [];
+        foreach ($pilihan as $x) {
+            $x = trim((string) $x);
+            if ($x === '') {
+                continue;
+            }
+            $d = self::temukan_sku($daftar_sku, $x);
+            if (!$d) {
+                return ['sku' => null, 'salah' => $x];
+            }
+            if (!in_array($d->sku, $tersimpan, true)) {
+                $tersimpan[] = $d->sku;
+            }
+        }
+        return ['sku' => $tersimpan ? implode(self::PEMISAH_SKU, $tersimpan) : null, 'salah' => null];
+    }
+
+    /** SKU kurang yang tersimpan di satu baris (teks dipisah koma -> array). */
+    public static function pecah_sku($teks)
+    {
+        return preg_split('/\s*,\s*/', (string) $teks, -1, PREG_SPLIT_NO_EMPTY);
+    }
+
     /** Cari satu SKU (tanpa membedakan huruf besar/kecil) di hasil cari_sku_resi(). */
     private static function temukan_sku(array $daftar, $sku)
     {
@@ -162,19 +191,13 @@ class Scan_resi_kurangan_fcd extends CI_Model
         $daftar_sku = $this->cari_sku_resi($noresi);
         $sku = null;
         if ($pilihan_list) {
-            $tersimpan = [];
-            foreach ($pilihan_list as $x) {
-                $dipilih = self::temukan_sku($daftar_sku, $x);
-                if (!$dipilih) {
-                    $hasil['kode']    = self::KODE_GAGAL;
-                    $hasil['message'] = 'SKU ' . $x . ' tidak ada di resi ' . $noresi . '. Scan ulang resinya.';
-                    return $hasil;
-                }
-                if (!in_array($dipilih->sku, $tersimpan, true)) {
-                    $tersimpan[] = $dipilih->sku;
-                }
+            $g = $this->_gabung_sku($daftar_sku, $pilihan_list);
+            if ($g['salah'] !== null) {
+                $hasil['kode']    = self::KODE_GAGAL;
+                $hasil['message'] = 'SKU ' . $g['salah'] . ' tidak ada di resi ' . $noresi . '. Scan ulang resinya.';
+                return $hasil;
             }
-            $sku = implode(self::PEMISAH_SKU, $tersimpan);
+            $sku = $g['sku'];
         } elseif (count($daftar_sku) === 1) {
             $sku = $daftar_sku[0]->sku;
         } elseif (count($daftar_sku) > 1) {
@@ -241,7 +264,7 @@ class Scan_resi_kurangan_fcd extends CI_Model
     }
 
     /** Ganti nomor resi satu baris (untuk salah scan). @return array ['ok' => bool, 'message' => string] */
-    public function ubah($id, $input, $id_user)
+    public function ubah($id, $input, $id_user, $sku_pilihan = null)
     {
         $noresi = self::bersihkan($input);
         if ($noresi === '') {
@@ -255,13 +278,24 @@ class Scan_resi_kurangan_fcd extends CI_Model
         if (!$baris) {
             return ['ok' => FALSE, 'message' => 'Data tidak ditemukan atau sudah dihapus.'];
         }
-        if ($baris->noresi === $noresi) {
+
+        // SKU kurang: dipilih user lewat modal (array, boleh kosong) atau, kalau tidak dikirim,
+        // dihitung ulang saat resi diganti (1 SKU otomatis; kombinasi/tidak ditemukan dikosongkan).
+        $daftar_sku = $this->cari_sku_resi($noresi);
+        if ($sku_pilihan !== null) {
+            $g = $this->_gabung_sku($daftar_sku, (array) $sku_pilihan);
+            if ($g['salah'] !== null) {
+                return ['ok' => FALSE, 'message' => 'SKU ' . $g['salah'] . ' tidak ada di resi ' . $noresi . '.'];
+            }
+            $sku = $g['sku'];
+        } elseif ($baris->noresi === $noresi) {
+            return ['ok' => TRUE, 'message' => 'Tidak ada perubahan.'];
+        } else {
+            $sku = count($daftar_sku) === 1 ? $daftar_sku[0]->sku : null;
+        }
+        if ($baris->noresi === $noresi && (string) $baris->sku === (string) $sku) {
             return ['ok' => TRUE, 'message' => 'Tidak ada perubahan.'];
         }
-
-        // Resi diganti -> SKU kurang ikut dihitung ulang: 1 SKU otomatis, kombinasi/tidak ditemukan dikosongkan.
-        $daftar_sku = $this->cari_sku_resi($noresi);
-        $sku = count($daftar_sku) === 1 ? $daftar_sku[0]->sku : null;
 
         list($ok, $kode_galat, $pesan_galat) = $this->tulis(function () use ($id, $noresi, $id_user, $sku) {
             $this->db->where(['id_kurangan' => (int) $id, 'is_deleted' => 0])->update(self::TABEL, [
@@ -279,6 +313,9 @@ class Scan_resi_kurangan_fcd extends CI_Model
         if (!$ok) {
             log_message('error', 'Scan_resi_kurangan_fcd::ubah gagal: ' . $kode_galat . ' ' . $pesan_galat);
             return ['ok' => FALSE, 'message' => 'Gagal menyimpan perubahan.'];
+        }
+        if ($baris->noresi === $noresi) {
+            return ['ok' => TRUE, 'message' => 'SKU kurang resi ' . $noresi . ' diperbarui' . ($sku !== null ? ': ' . $sku : ' (dikosongkan)') . '.'];
         }
         return ['ok' => TRUE, 'message' => 'Resi ' . $baris->noresi . ' diubah menjadi ' . $noresi . '.'];
     }

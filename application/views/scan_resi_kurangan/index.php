@@ -83,6 +83,11 @@ if (!empty($akses_ditolak)): ?>
   .rk-pilih-a { flex: none; margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .rk-multi { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 0 10px; height: 32px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 13px; font-weight: 600; color: var(--txt); cursor: pointer; user-select: none; }
   .rk-multi input { margin: 0; }
+  .rk-eskus { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; }
+  .rk-eskus label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 600; font-size: 14px; cursor: pointer; }
+  .rk-eskus input { margin: 0; }
+  #rk-edit-skuwrap { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: none; }
+  #rk-edit-skuwrap .rk-eh { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--muted); }
   .rk-pilih-a .rk-btn { height: 32px; padding: 0 12px; }
   .rk-opsi .no { flex: none; width: 28px; height: 28px; border-radius: 50%; background: #4f46e5; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
   .rk-opsi .sk { font-size: 16px; font-weight: 700; color: #0f172a; word-break: break-all; }
@@ -131,6 +136,7 @@ if (!empty($akses_ditolak)): ?>
         <div class="rk-pilih-h">
           <div>Klik SKU yang kurang atau ketik nomornya. Lebih dari 1 SKU: centang opsi, pilih semua, lalu Simpan (Enter di kolom kosong). <span id="rk-pilih-resi" style="display:none"></span></div>
           <div class="rk-pilih-a">
+            <button type="button" class="rk-btn rk-btn-s" id="rk-pilih-semua" title="Tandai semua SKU pada resi ini sebagai kurang">Pilih semua</button>
             <label class="rk-multi" title="Centang kalau lebih dari 1 SKU pada resi ini yang kurang"><input type="checkbox" id="rk-multi"> Lebih dari 1 SKU kurang</label>
             <button type="button" class="rk-btn rk-btn-p" id="rk-pilih-simpan" style="display:none">Simpan (<span id="rk-n-pilih">0</span>)</button>
             <button type="button" class="rk-btn rk-btn-s" id="rk-pilih-batal">Batal (Esc)</button>
@@ -173,12 +179,16 @@ if (!empty($akses_ditolak)): ?>
     <div class="modal-content">
       <div class="modal-header">
         <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
-        <h4 class="modal-title">Edit Nomor Resi</h4>
+        <h4 class="modal-title">Edit Resi Kurangan</h4>
       </div>
       <div class="modal-body">
-        <p style="margin-bottom:10px;color:#64748b">Ganti nomor resi kalau salah scan. Waktu scan dan nama scanner tidak berubah.</p>
+        <p style="margin-bottom:10px;color:#64748b">Ganti nomor resi kalau salah scan, atau ubah SKU yang kurang. Waktu scan dan nama scanner tidak berubah.</p>
         <input type="text" class="form-control" id="rk-edit-resi" autocomplete="off" spellcheck="false">
         <input type="hidden" id="rk-edit-id">
+        <div id="rk-edit-skuwrap">
+          <div class="rk-eh"><span>SKU yang kurang pada resi ini:</span><a href="javascript:void(0)" id="rk-edit-semua">Pilih semua</a></div>
+          <div class="rk-eskus" id="rk-edit-skus"></div>
+        </div>
         <div class="text-danger" id="rk-edit-err" style="margin-top:8px;display:none"></div>
       </div>
       <div class="modal-footer">
@@ -195,6 +205,7 @@ if (!empty($akses_ditolak)): ?>
     var URL_DATA = '<?= base_url('scan-resi-kurangan/get-data') ?>';
     var URL_EDIT = '<?= base_url('scan-resi-kurangan/edit') ?>';
     var URL_EXPORT = '<?= base_url('scan-resi-kurangan/export') ?>';
+    var URL_OPSI = '<?= base_url('scan-resi-kurangan/opsi-sku') ?>';
     var URL_HAPUS = '<?= base_url('scan-resi-kurangan/hapus') ?>';
 
     var SUARA = {pilih: 'audio-alexis', ok: 'audio-alexis', 'double': 'audio-sudah-scan', kosong: 'audio-wrong', gagal: 'audio-wrong', ditolak: 'audio-wrong'};
@@ -405,6 +416,13 @@ if (!empty($akses_ditolak)): ?>
     $(document).on('click' + NS, '#rk-opsi .rk-op', function () { pilihSku($(this).attr('data-sku')); });
     $(document).on('click' + NS, '#rk-pilih-batal', function () { batalPilih(); });
     $(document).on('click' + NS, '#rk-pilih-simpan', function () { simpanPilihan(); });
+    $(document).on('click' + NS, '#rk-pilih-semua', function () {   // aktifkan mode multi + tandai semua SKU
+        if (!pilihan || pilihan.kirim) { return; }
+        $('#rk-multi').prop('checked', true);
+        ubahMode();
+        $.each(pilihan.opsi, function (i, o) { tandaiSku(o.sku); });
+        fokus();
+    });
     $(document).on('change' + NS, '#rk-multi', function () { ubahMode(); fokus(); });
     $(document).on('keydown' + NS, function (e) {
         if (!hidup() || !pilihan) { return; }
@@ -511,17 +529,53 @@ if (!empty($akses_ditolak)): ?>
         $('#rk-edit-id').val($(this).data('id'));
         $('#rk-edit-resi').val($(this).attr('data-noresi'));
         $('#rk-edit-err').hide();
+        muatSkuEdit(true);
         $('#rk-modal').modal('show');
     });
+
+    // Pilihan SKU kurang di modal edit: hanya tampil untuk resi dengan lebih dari 1 SKU
+    var skuEditSeq = 0, skuEditResi = '', tundaEdit = null;
+    function muatSkuEdit(awal) {
+        var seq = ++skuEditSeq, resi = $.trim($('#rk-edit-resi').val());
+        $('#rk-edit-skuwrap').hide(); $('#rk-edit-skus').empty();
+        if (!resi) { return; }
+        $.ajax({url: URL_OPSI, type: 'post', dataType: 'json', cache: false, timeout: 15000, data: {noresi: resi, id: $('#rk-edit-id').val()},
+            success: function (res) {
+                if (seq !== skuEditSeq) { return; }   // jawaban basi (resi sudah diganti lagi)
+                var d = (res && res.data) || {}, opsi = d.opsi || [], dipilih = d.dipilih || [];
+                if (opsi.length < 2) { return; }
+                var $w = $('#rk-edit-skus').empty();
+                $.each(opsi, function (i, sku) {
+                    var $l = $('<label></label>'), $c = $('<input type="checkbox" class="rk-es">').val(sku).prop('checked', $.inArray(sku, dipilih) >= 0);
+                    $w.append($l.append($c).append(document.createTextNode(' ' + sku)));
+                });
+                skuEditResi = resi;
+                $('#rk-edit-skuwrap').show();
+            }});
+    }
+    $('#rk-edit-resi').on('input change', function () {
+        $('#rk-edit-skuwrap').hide();   // resi berubah: pilihan lama tidak berlaku sampai opsi baru dimuat
+        clearTimeout(tundaEdit);
+        tundaEdit = setTimeout(function () { muatSkuEdit(false); }, 450);
+    });
+    $('#rk-edit-semua').on('click', function () { $('#rk-edit-skus .rk-es').prop('checked', true); });
     $('#rk-modal').on('shown.bs.modal', function () { $('#rk-edit-resi').focus().select(); })
                   .on('hidden.bs.modal', function () { fokus(); });
     $('#rk-edit-resi').on('keydown', function (e) { if (e.which === 13) { e.preventDefault(); $('#rk-edit-simpan').click(); } });
 
+    function editData() {
+        var d = {id: $('#rk-edit-id').val(), noresi: $('#rk-edit-resi').val()};
+        if ($('#rk-edit-skuwrap').is(':visible') && skuEditResi === $.trim($('#rk-edit-resi').val())) {   // resi kombinasi: kirim SKU yang dicentang (boleh kosong)
+            d.sku_ubah = 1;
+            d.sku = $('#rk-edit-skus .rk-es:checked').map(function () { return this.value; }).get();
+        }
+        return d;
+    }
     $('#rk-edit-simpan').on('click', function () {
         var $b = $(this).prop('disabled', true);
         $.ajax({
             url: URL_EDIT, type: 'post', dataType: 'json', cache: false, timeout: 15000,
-            data: {id: $('#rk-edit-id').val(), noresi: $('#rk-edit-resi').val()},
+            data: editData(),
             success: function (res) {
                 if (res && res.code === 200) {
                     $('#rk-modal').modal('hide');
