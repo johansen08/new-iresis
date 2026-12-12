@@ -298,12 +298,11 @@ class Packer extends MY_Controller
 	 * dibuka langsung. Penolakannya lewat show() supaya responsnya tetap JSON
 	 * yang valid -- show_404() mengirim halaman HTML dan merusak parsing SPA.
 	 */
-	const ROLE_BOLEH_WEBCAM = [1, 4, 11];
+	// Sejak 2026-12-12 semua role boleh; penjaga hanya memeriksa user login.
 
 	public function scan_packer_webcam()
 	{
-		if (empty($this->data['user']['hakakses'])
-			|| !in_array((int) $this->data['user']['hakakses'], self::ROLE_BOLEH_WEBCAM, TRUE)) {
+		if (empty($this->data['user']['hakakses'])) {
 			$this->show(['akses_ditolak' => TRUE], 'packer/scan_packer_webcam');
 			return;
 		}
@@ -1001,8 +1000,7 @@ class Packer extends MY_Controller
         if ($this->input->method() !== 'post') {
             $this->make_ajax_response(400, INVALID_REQUEST_METHOD);
         }
-        if (empty($this->data['user']['hakakses'])
-            || !in_array((int) $this->data['user']['hakakses'], self::ROLE_BOLEH_WEBCAM, TRUE)) {
+        if (empty($this->data['user']['hakakses'])) {
             $this->make_ajax_response(403, 'Role Anda tidak punya akses ke menu ini.');
         }
 
