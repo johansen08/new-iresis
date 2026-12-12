@@ -108,7 +108,7 @@ class MY_Controller extends CI_Controller
      * berkas ini. Itulah satu-satunya pemicu agar blok migrasi dijalankan ulang
      * di server, sekaligus membuang cache pohon menu semua pengguna.
      */
-    const BOOTSTRAP_VERSI = '2026-12-11.6';
+    const BOOTSTRAP_VERSI = '2026-12-12.1';
 
     /**
      * Menjalankan seluruh migrasi + auto-create menu SEKALI saja per versi.
@@ -1350,9 +1350,9 @@ class MY_Controller extends CI_Controller
      * (roleid 4) sejak 2026-09-16, lalu client orders (roleid 11) sejak 2026-11-17. Jangan disamakan dengan hak akses menu Scan
      * Resi Packer (menuid 25) yang dipegang hampir semua role.
      *
-     * Kalau dibuka untuk role lain lagi, tambahkan roleid-nya di $role_boleh
-     * DAN di Packer::ROLE_BOLEH_WEBCAM (penjaga di controller), lalu naikkan
-     * BOOTSTRAP_VERSI -- jangan menghapus baris roleaccess yang ada.
+     * Sejak 2026-12-12 dibuka untuk semua role (semua roleid di roleaccess);
+     * penjaga di controller hanya memeriksa user sudah login. Role baru
+     * butuh BOOTSTRAP_VERSI dinaikkan agar mendapat baris roleaccess.
      */
     protected function run_menu_scan_packer_webcam()
     {
@@ -1385,7 +1385,11 @@ class MY_Controller extends CI_Controller
             $menu_id = $menu->id;
         }
 
-        $role_boleh = [1, 4, 11];
+        // Sejak 2026-12-12 terbuka untuk SEMUA role: semua roleid yang punya
+        // baris di roleaccess (Packer::scan_packer_webcam tidak lagi membatasi role).
+        $role_boleh = array_map('intval', array_column(
+            $this->db->distinct()->select('roleid')->get('roleaccess')->result_array(), 'roleid'
+        ));
         foreach ($role_boleh as $roleid) {
             $akses_ada = $this->db->get_where('roleaccess', ['roleid' => $roleid, 'menuid' => $menu_id])->row();
             if (!$akses_ada) {
