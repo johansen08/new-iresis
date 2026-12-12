@@ -74,10 +74,36 @@ class Scan_resi_kurangan extends MY_Controller
         $h = $this->scan_resi_kurangan_fcd->ubah(
             (int) $this->input->post('id'),
             $this->input->post('noresi'),
-            $this->data['user']['id_user']
+            $this->data['user']['id_user'],
+            // sku_ubah=1: modal edit menampilkan pilihan SKU, jadi daftar sku[] (boleh kosong) dipakai apa adanya
+            $this->input->post('sku_ubah') ? (array) $this->input->post('sku') : null
         );
 
         $this->make_ajax_response($h['ok'] ? 200 : 400, $h['message']);
+    }
+
+    /**
+     * POST noresi (+ id baris yang sedang diedit) -> SKU pada resi itu untuk modal edit:
+     * data.opsi = semua SKU resi, data.dipilih = SKU kurang yang tersimpan di baris tsb (kalau resinya sama).
+     */
+    public function opsi_sku()
+    {
+        if ($this->input->method() !== 'post' || !$this->boleh()) {
+            $this->make_ajax_response(403, 'Anda tidak punya akses ke menu ini.');
+        }
+        $noresi = Scan_resi_kurangan_fcd::bersihkan($this->input->post('noresi'));
+        $opsi   = [];
+        $dipilih = [];
+        if ($noresi !== '' && mb_strlen($noresi) <= Scan_resi_kurangan_fcd::MAKS_PANJANG && !$this->session->userdata('mode_arsip')) {
+            foreach ($this->scan_resi_kurangan_fcd->cari_sku_resi($noresi) as $d) {
+                $opsi[] = $d->sku;
+            }
+            $baris = $this->db->get_where('tblresi_kurangan', ['id_kurangan' => (int) $this->input->post('id'), 'is_deleted' => 0])->row();
+            if ($baris && strcasecmp($baris->noresi, $noresi) === 0) {
+                $dipilih = Scan_resi_kurangan_fcd::pecah_sku($baris->sku);
+            }
+        }
+        $this->make_ajax_response(200, 'ok', ['opsi' => $opsi, 'dipilih' => $dipilih]);
     }
 
     /** POST id -> soft-delete. */
@@ -229,7 +255,7 @@ class Scan_resi_kurangan extends MY_Controller
         }
         // Lebih dari 1 SKU kurang: satu kapsul per SKU, masing-masing punya tombol salin
         $out = '';
-        foreach (preg_split('/\s*,\s*/', (string) $r->sku, -1, PREG_SPLIT_NO_EMPTY) as $sku) {
+        foreach (Scan_resi_kurangan_fcd::pecah_sku($r->sku) as $sku) {
             $out .= '<span class="rk-cp"><span class="rk-sku">' . $h($sku) . '</span>' . $this->_tombol_salin($sku, $h, 'SKU') . '</span>';
         }
         return '<div class="rk-skus">' . $out . '</div>';
