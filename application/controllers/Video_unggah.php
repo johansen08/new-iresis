@@ -513,6 +513,23 @@ class Video_unggah extends CI_Controller
             // MediaRecorder tidak bisa disambung jadi satu, dan potongan
             // lanjutannya tetap bukti yang dibutuhkan -- jadi disimpan
             // berdampingan dengan nama yang mirip, bukan saling menimpa.
+            $this->config->load('rekam_berulang');
+            $berulang = in_array((string) $noresi, $this->config->item('resi_rekam_berulang'), TRUE);
+            $maks_bagian = $berulang
+                ? (int) $this->config->item('maks_bagian_rekam_berulang')
+                : self::MAKS_BAGIAN_VIDEO;
+
+            // Resi rekam berulang direkam beberapa PC sekaligus. Tanpa kunci, dua sesi
+            // yang mulai bersamaan mendapat nomor bagian yang sama dan saling menimpa
+            // berkas. Kunci dipegang sampai barisnya tercatat (lepas di bawah, atau
+            // otomatis saat koneksi ditutup kalau request berhenti lebih awal).
+            if ($berulang) {
+                $kunci_nama = 'resi_' . md5((string) $noresi);
+                if (!$this->video_packing_fcd->kunci_sesi($kunci_nama)) {
+                    $this->make_ajax_response(500, 'Server masih menyiapkan rekaman PC lain, coba lagi.');
+                }
+            }
+
             $bagian = $this->video_packing_fcd->bagian_berikutnya($noresi);
             $nama   = $this->video_packing_fcd->nama_file_untuk($noresi, $bagian);
             $folder = '';
@@ -521,16 +538,12 @@ class Video_unggah extends CI_Controller
                 $this->make_ajax_response(400, 'Nomor resi tidak bisa dipakai sebagai nama berkas.');
             }
 
-            $this->config->load('rekam_berulang');
-            $maks_bagian = in_array((string) $noresi, $this->config->item('resi_rekam_berulang'), TRUE)
-                ? (int) $this->config->item('maks_bagian_rekam_berulang')
-                : self::MAKS_BAGIAN_VIDEO;
-
             // Nomor bagian dilewati kalau namanya sudah dipegang resi lain --
             // lihat nama_dipakai_resi_lain(). Lebih baik ada lompatan nomor
             // daripada satu video menimpa video resi lain.
             while ($bagian <= $maks_bagian
-                && $this->video_packing_fcd->nama_dipakai_resi_lain($noresi, $nama)) {
+                && ($this->video_packing_fcd->nama_dipakai_resi_lain($noresi, $nama)
+                    || ($berulang && $this->video_packing_fcd->cari_berkas($nama) !== ''))) {
                 $bagian++;
                 $nama = $this->video_packing_fcd->nama_file_untuk($noresi, $bagian);
             }
@@ -622,6 +635,10 @@ class Video_unggah extends CI_Controller
             }
 
             $this->video_packing_fcd->mulai_sesi($baris_sesi);
+
+            if (isset($kunci_nama)) {
+                $this->video_packing_fcd->lepas_kunci_sesi($kunci_nama);
+            }
         } else {
             // Tahap 1b: baris tabel TIDAK diperbarui di setiap potongan. Tiap UPDATE adalah
             // commit + fsync di disk yang juga menerima tulisan video; uji 9 Des 2026 mengukur
