@@ -1072,6 +1072,14 @@ class Packer extends MY_Controller
                 ]);
         }
 
+        // Resi rekam berulang: batas durasi hanya mengakhiri rekaman, bukan resinya.
+        if ($this->resi_rekam_berulang($noresi)) {
+            $this->tutup_siklus_scan($noresi);
+            $this->make_ajax_response(400, 'Resi belum selesai, scan lagi untuk rekaman berikutnya.', [
+                'resi' => $noresi, 'tersimpan' => FALSE, 'rekam_berulang' => TRUE,
+            ]);
+        }
+
         $save = $this->process_packer_save_webcam($noresi);
 
         // Siklus ditutup apa pun hasil simpannya, sama seperti jalur scan kedua.
@@ -1476,6 +1484,24 @@ class Packer extends MY_Controller
             }
         }
 
+        // Resi rekam berulang: scan kedua hanya menghentikan rekaman, packing BELUM
+        // disimpan. Status 'auto_save_success' dipakai karena itu yang membuat
+        // halaman menutup rekaman dan mengosongkan layar.
+        if ($this->resi_rekam_berulang($noresi)) {
+            $this->tutup_siklus_scan($noresi);
+
+            return [
+                'feedback' => [
+                    'status'     => 'auto_save_success',
+                    'type'       => 'warning',
+                    'message'    => 'Rekaman resi ' . $noresi . ' disimpan. Resi BELUM selesai: scan lagi untuk '
+                        . 'rekaman berikutnya, dan tekan Submit saat merekam koli terakhir.',
+                    'auto_saved' => false,
+                ],
+                'resi_tampil' => $noresi,
+            ];
+        }
+
         // Scan kedua yang sah: simpan, lalu tutup siklusnya apa pun hasilnya.
         $save = $this->process_packer_save_webcam($noresi);
 
@@ -1543,6 +1569,14 @@ class Packer extends MY_Controller
         }
 
         return $this->packer_fcd->save($packer, $this->data['user']);
+    }
+
+    /** Resi yang terdaftar di config/rekam_berulang.php. */
+    private function resi_rekam_berulang($noresi)
+    {
+        $this->config->load('rekam_berulang');
+
+        return in_array((string) $noresi, $this->config->item('resi_rekam_berulang'), TRUE);
     }
 
     /**

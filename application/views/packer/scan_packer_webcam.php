@@ -1245,6 +1245,18 @@
       success: function (res) {
         var berhasil = res && res.code && res.code < 400;
 
+        // Resi rekam berulang: hanya rekamannya yang berakhir.
+        if (res && res.data && res.data.rekam_berulang) {
+          tampilkanPopupVideo({
+            judul: 'Rekaman Berhenti',
+            ikon:  'fa-stop-circle',
+            warna: '#f0ad4e',
+            pesan: 'Rekaman resi ' + info.noresi + ' mencapai batas ' + lama + ' dan disimpan. ' + res.message
+          });
+          tutupTampilan();
+          return;
+        }
+
         tampilkanPopupVideo({
           judul: berhasil ? 'Rekaman Berhenti, Resi Ditutup' : 'Rekaman Berhenti',
           ikon:  'fa-stop-circle',
