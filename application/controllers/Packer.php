@@ -441,6 +441,10 @@ class Packer extends MY_Controller
         // walau halaman dibuka lewat GET (mis. setelah tab packer sempat mati).
         $data['scan_aktif'] = $this->resi_menunggu_scan_kedua();
 
+        // Resi rekam berulang: perekam di browser memotong rekaman otomatis.
+        $data['potong_detik'] = ($data['video_noresi'] !== '' && $this->resi_rekam_berulang($data['video_noresi']))
+            ? (int) $this->config->item('potong_detik_rekam_berulang') : 0;
+
         $data['akses_ditolak'] = FALSE;
 
         $this->show($data, 'packer/scan_packer_webcam');

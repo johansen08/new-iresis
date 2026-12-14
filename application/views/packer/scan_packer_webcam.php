@@ -897,6 +897,8 @@
         status: scanFeedback ? scanFeedback.status : null,
         uploadUrl: videoUploadUrl,
         izinUrl: videoIzinUrl,
+        // > 0 hanya untuk resi rekam berulang (config/rekam_berulang.php).
+        potongDetik: <?= isset($potong_detik) ? (int) $potong_detik : 0 ?>,
         // Diisi ulang tiap render, jadi selalu menunjuk ke DOM halaman yang
         // sekarang -- isi halaman diganti total setiap scan.
         pemberitahu: tanganiKabarVideo
