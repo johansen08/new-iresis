@@ -521,18 +521,23 @@ class Video_unggah extends CI_Controller
                 $this->make_ajax_response(400, 'Nomor resi tidak bisa dipakai sebagai nama berkas.');
             }
 
+            $this->config->load('rekam_berulang');
+            $maks_bagian = in_array((string) $noresi, $this->config->item('resi_rekam_berulang'), TRUE)
+                ? (int) $this->config->item('maks_bagian_rekam_berulang')
+                : self::MAKS_BAGIAN_VIDEO;
+
             // Nomor bagian dilewati kalau namanya sudah dipegang resi lain --
             // lihat nama_dipakai_resi_lain(). Lebih baik ada lompatan nomor
             // daripada satu video menimpa video resi lain.
-            while ($bagian <= self::MAKS_BAGIAN_VIDEO
+            while ($bagian <= $maks_bagian
                 && $this->video_packing_fcd->nama_dipakai_resi_lain($noresi, $nama)) {
                 $bagian++;
                 $nama = $this->video_packing_fcd->nama_file_untuk($noresi, $bagian);
             }
 
-            if ($bagian > self::MAKS_BAGIAN_VIDEO) {
+            if ($bagian > $maks_bagian) {
                 $this->make_ajax_response(400, 'Resi ' . $noresi . ' sudah punya '
-                    . self::MAKS_BAGIAN_VIDEO . ' bagian rekaman. Laporkan ke IT.');
+                    . $maks_bagian . ' bagian rekaman. Laporkan ke IT.');
             }
         }
 
