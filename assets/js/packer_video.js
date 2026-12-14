@@ -259,6 +259,12 @@
     // rekaman packing asli. Kosong = perilaku Scan Resi Packer (Webcam) yang lama.
     var jenisRekaman = '';
     var uriMenuAktif = URI_MENU_WEBCAM;
+    // Potong rekaman otomatis (detik), diisi sinkron({potongDetik}); 0 = tidak dipotong.
+    var potongDetik = 0;
+    // TRUE sejak halaman ini pernah merekam dengan potong otomatis: antrean unggah
+    // ditampilkan dan menutup tab minta konfirmasi.
+    var jagaAntrean = false;
+    var lencana = null;
     // Jalur darurat kamera bermasalah: menu pengganti tanpa video. Bawaan = Scan Resi Packer biasa;
     // halaman lain (Scan Retur Webcam) menimpanya lewat sinkron({menuDarurat}).
     var menuDarurat = null;
@@ -1627,7 +1633,30 @@
         throw errTerakhir || new Error('MediaRecorder tidak bisa dibuat');
     }
 
-    function jalankanRekaman(noresi) {
+    /** Penunjuk potongan yang belum diakui server; hanya untuk resi potong otomatis. */
+    function sisaUnggah() { return antrian.length + jumlahAktif; }
+
+    function segarkanLencana() {
+        if (!jagaAntrean) return;
+        if (!lencana) {
+            lencana = document.createElement('div');
+            lencana.id = 'pv-lencana-antrean';
+            lencana.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:99999;padding:8px 14px;' +
+                'border-radius:4px;color:#fff;font-weight:bold;font-size:14px;pointer-events:none;';
+            document.body.appendChild(lencana);
+        }
+        var n = sisaUnggah();
+        lencana.style.background = n > 5 ? '#d9534f' : (n ? '#f0ad4e' : '#5cb85c');
+        lencana.textContent = n
+            ? 'Belum terkirim: ' + n + ' potongan. Jangan tutup tab atau matikan PC.'
+            : 'Semua video sudah terkirim.';
+    }
+
+    window.setInterval(segarkanLencana, 1000);
+
+    // awalSiklus: waktu scan mulai; diteruskan ke potongan berikutnya supaya batas
+    // durasi dihitung dari scan, bukan dari potongan terakhir.
+    function jalankanRekaman(noresi, awalSiklus) {
         var rec;
         try {
             rec = buatRecorder();
@@ -1642,8 +1671,11 @@
             mulai:  Date.now(),
             seq:    0,
             jenis:  jenisRekaman,
-            mime:   codecAktif ? codecAktif.mime : ''
+            mime:   codecAktif ? codecAktif.mime : '',
+            awal:   awalSiklus || Date.now(),
+            potong: potongDetik
         };
+        if (sesiIni.potong) jagaAntrean = true;
         // Jangan pernah menimpa recorder yang masih hidup: hentikan dulu supaya tidak jadi yatim.
         if (recorder && recorder.state !== 'inactive') {
             recorder.sengaja = true;
@@ -1692,6 +1724,13 @@
             if (!sesi) return;
             var detik = Math.round((Date.now() - sesi.mulai) / 1000);
             setInfo('Resi ' + sesi.noresi + ' &middot; ' + formatDurasi(detik));
+
+            // Potong otomatis: rekaman lama ditutup dan yang baru langsung jalan.
+            // Tidak dilakukan saat ekor penutup berjalan (packer sudah scan berhenti).
+            if (sesi === sesiIni && sesiIni.potong && !timerEkor && detik >= sesiIni.potong) {
+                bersihkanTimer();
+                jalankanRekaman(sesiIni.noresi, sesiIni.awal);
+            }
         }, 1000);
 
         // Pengaman kalau scan kedua tidak pernah datang (packer pindah kerjaan,
@@ -1701,7 +1740,8 @@
             var noresiIni = sesi ? sesi.noresi : noresi;
             var durasiIni = sesi ? Math.round((Date.now() - sesi.mulai) / 1000) : batasDtk;
 
-            mentokBatas[noresiIni] = true;
+            // Resi potong otomatis boleh direkam lagi: batas hanya mengakhiri rekaman, bukan resinya.
+            if (!sesiIni.potong) mentokBatas[noresiIni] = true;
             // Hentikan recorder milik timer ini, bukan sembarang recorder yang kebetulan aktif.
             if (recorder === rec) {
                 hentikan();
@@ -1716,7 +1756,7 @@
                 durasi: durasiIni,
                 batas:  batasDtk
             });
-        }, batasDtk * 1000);
+        }, Math.max(1000, batasDtk * 1000 - (Date.now() - sesiIni.awal)));
     }
 
     /** Batalkan start yang masih menunggu kamera/codec (lihat tokenMulai di mulai()). */
@@ -1889,6 +1929,7 @@
             // Jenis rekaman dan menu aktif ditetapkan per halaman, sebelum apa pun.
             jenisRekaman = (opsi.jenis === 'F' || opsi.jenis === 'R') ? opsi.jenis : '';
             uriMenuAktif = opsi.uriMenu || URI_MENU_WEBCAM;
+            potongDetik = opsi.potongDetik > 0 ? opsi.potongDetik : 0;
             menuDarurat = (opsi.menuDarurat && opsi.menuDarurat.uri) ? opsi.menuDarurat : null;
 
             uploadUrl = opsi.uploadUrl || uploadUrl;
@@ -2026,7 +2067,14 @@
 
     // Tutup rapi saat tab ditinggalkan; potongan yang sudah terkirim tetap aman
     // walau potongan terakhir belum sempat naik.
-    window.addEventListener('beforeunload', function () {
+    window.addEventListener('beforeunload', function (e) {
+        // Resi potong otomatis: minta konfirmasi dan JANGAN hentikan rekaman di sini --
+        // packer masih bisa memilih tetap di halaman.
+        if (jagaAntrean && (sedangMerekam() || sisaUnggah())) {
+            e.preventDefault();
+            e.returnValue = '';
+            return;
+        }
         if (sedangMerekam()) {
             laporKejadian('tab_ditutup', 'beforeunload saat merekam');
             hentikan();
