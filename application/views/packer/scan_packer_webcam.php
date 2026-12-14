@@ -429,6 +429,18 @@
 
   $().ready(function() {
 
+    // Handler yang menempel di document selamat dari pergantian isi halaman SPA.
+    // Tanpa dilepas dulu, tiap scan menambah satu salinan lagi (klik Check-in jadi
+    // mengirim ratusan permintaan) dan browser packer makin berat.
+    $(document).off('.scanPackerWebcam');
+
+    // Tabel SKU render sebelumnya: elemennya sudah dibuang SPA, tapi DataTables
+    // masih menyimpan referensinya sampai di-destroy.
+    if (window.tabelScanPackerWebcam) {
+      try { window.tabelScanPackerWebcam.destroy(); } catch (e) { /* sudah lepas */ }
+      window.tabelScanPackerWebcam = null;
+    }
+
     // Timer jeda packing disimpan di window: isi halaman diganti total tiap
     // scan, jadi timer dari render sebelumnya harus dimatikan -- kalau tidak, ia
     // akan mengunci kolom resi milik scan berikutnya.
@@ -454,7 +466,7 @@
     });
     
     // Packer Monitoring Session JS
-    $(document).on('click', '.btn-session', function() {
+    $(document).on('click.scanPackerWebcam', '.btn-session', function() {
       var action = $(this).data('action');
       var $btn = $(this);
       console.log('Session button clicked:', action);
@@ -529,16 +541,20 @@
           type: 'POST',
         },
       });
+
+      if ($('.datatable-masalah-picker').length) {
+        window.tabelScanPackerWebcam = table;
+      }
     });
 
     // ====================== modal masalah picker ======================
 
     // tampilkan modal masalah picker
-    $(document).on('click', '.saveMasalahPickera', function() {
+    $(document).on('click.scanPackerWebcam', '.saveMasalahPickera', function() {
       alert('Fitur ini belum bisa digunakan');
     });
 
-    $(document).on('click', '.saveMasalahPicker', function() {
+    $(document).on('click.scanPackerWebcam', '.saveMasalahPicker', function() {
 
       event.preventDefault();
 
@@ -574,7 +590,7 @@
     });
 
     // tutup modal masalah picker
-    $(document).on('click', '.btn-cancel-popup', function() {
+    $(document).on('click.scanPackerWebcam', '.btn-cancel-popup', function() {
       $('#masalahPickerModal').hide();
       $("#div_container_latest_receipt").removeClass("tile-danger").addClass("tile-default");
     });
@@ -594,7 +610,7 @@
     });
 
     // aksi button submit dari modal masalah picker, simpan ke tblmasalahpicker per sku
-    $(document).on('click', '.btn-submit-popup', function () {
+    $(document).on('click.scanPackerWebcam', '.btn-submit-popup', function () {
 
       var jvalidate = $("#from_scan_packer").validate({
         ignore: [],
@@ -654,7 +670,7 @@
     // ====================== modal foto ======================
 
     // event ketika klik gambar foto yang ada di tabel
-    $(document).on('click', '.foto-preview', function() {
+    $(document).on('click.scanPackerWebcam', '.foto-preview', function() {
       var fotoUrl = $(this).data('foto');
 
         if (fotoUrl && fotoUrl.trim() !== '') {
@@ -666,7 +682,7 @@
     });
 
     // event ketika klik button lihat foto (for backward compatibility)
-    $(document).on('click', '.lihat-foto', function() {
+    $(document).on('click.scanPackerWebcam', '.lihat-foto', function() {
       var fotoUrl = $(this).data('foto');
 
         if (fotoUrl && fotoUrl.trim() !== '') {
@@ -678,20 +694,20 @@
     });
 
     // Tombol close
-    $(document).on('click', '#closeModal', function() {
+    $(document).on('click.scanPackerWebcam', '#closeModal', function() {
       $('#fotoModal').hide();
     });
 
     // ====================== modal foto ======================
 
     // Select/Deselect semua checkbox saat klik #select-all
-    $(document).on('change', '#select-all', function() {
+    $(document).on('change.scanPackerWebcam', '#select-all', function() {
       var isChecked = $(this).is(':checked');
       $('.row-select').prop('checked', isChecked);
     });
 
     // Kalau ada 1 checkbox di-uncheck manual, #select-all juga ikut uncheck
-    $(document).on('change', '.row-select', function() {
+    $(document).on('change.scanPackerWebcam', '.row-select', function() {
       if (!$(this).is(':checked')) {
         $('#select-all').prop('checked', false);
       } else {
