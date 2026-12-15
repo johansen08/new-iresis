@@ -57,7 +57,7 @@ Aturan utuh ada di `docs/RANCANGAN_SCAN_RETUR_WEBCAM.md` (§2, §4 keputusan K1�
 
 **Alur (tab Buka Retur, role 1/2/6).** Server memutuskan di `Scan_retur_webcam::scan_buka` (state session `retur_webcam_scan`):
 - Scan 1 resi yang belum pernah direkam + kamera `siap` → `mulai`: `PackerVideo.sinkron({jenis:'R'})`, berkas `<noresi>-R.webm`, `tblvideopacking.jenis = 'RETUR'`.
-- Scan 2 resi yang sama → `selesai` (rekaman berhenti). Jeda minimum scan 1→2 = **10 detik** (`JEDA_MIN_DETIK`), double-Enter < 1,5 dtk diabaikan, dan potongan pertama harus sudah masuk server (kalau 60 detik tak masuk, siklus ditutup tanpa rekaman).
+- Scan 2 resi yang sama → `selesai` (rekaman berhenti). Jeda minimum scan 1→2 = **5 detik** (`JEDA_MIN_DETIK`), double-Enter < 1,5 dtk diabaikan, dan potongan pertama harus sudah masuk server (kalau 60 detik tak masuk, siklus ditutup tanpa rekaman).
 - Scan resi lain saat satu masih direkam → popup "Selesaikan Resi X Dulu".
 - Scan ke-3 dst. resi yang sudah direkam → hanya memuat tabel Proses Buka Retur, **tanpa rekam**. Sama untuk kamera tidak siap (mode peringatan K3; kejadian ke `application/logs/kejadian_video.log`).
 - Tanpa tombol Batal Scan (K9 ketat). Rekaman TERPUTUS pun menghabiskan hak rekam (K8 ketat).
