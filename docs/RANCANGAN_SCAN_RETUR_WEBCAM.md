@@ -135,7 +135,7 @@ Angka K2 (kualitas), K4 (jeda 10 dtk), dan K5 (batas 15 mnt) adalah nilai awal; 
 | K1 | Rekam di tab mana? | **Buka Retur saja dulu**. Terima Retur opsional (Tahap 5) |
 | K2 | Kualitas rekaman retur | Satu tingkat di bawah packing (mis. 720p) untuk menekan penyimpanan. Perlu 1 hari uji ukur |
 | K3 | Kamera wajib atau boleh dilewati? | Mulai dari **mode peringatan** (kamera mati: peringatan, scan tetap jalan, kejadian dicatat). Wajib hanya setelah Tahap 8 disetujui |
-| K4 | Jeda minimum scan 1 ke scan 2 | **10 detik** |
+| K4 | Jeda minimum scan 1 ke scan 2 | **10 detik** (diubah jadi **5 detik**, 15 Des 2026) |
 | K5 | Batas durasi rekaman retur | **15 menit** (ditutup otomatis) |
 | K6 | Hak akses | Role 1, 2, 6 |
 | K7 | Retur komplain | Tidak ikut (menu ini retur biasa) |

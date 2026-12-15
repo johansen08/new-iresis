@@ -21,7 +21,7 @@ Catat hasilnya per PC: nama PC, kamera siap atau tidak, pesan galat bila ada. PC
 
 1. **Scan resi sekali** → rekaman mulai (bilah merah "MEREKAM resi ...").
 2. Buka paket dan periksa isinya sambil terekam.
-3. **Scan resi yang sama sekali lagi** → rekaman berhenti dan tersimpan. Tunggu minimal **10 detik** sejak scan pertama; kalau terlalu cepat akan muncul popup, cukup scan lagi sesudahnya.
+3. **Scan resi yang sama sekali lagi** → rekaman berhenti dan tersimpan. Tunggu minimal **5 detik** sejak scan pertama; kalau terlalu cepat akan muncul popup, cukup scan lagi sesudahnya.
 4. Isi **Proses Buka Retur** per SKU seperti biasa (tidak merekam lagi). Boleh scan resi yang sama lagi kapan saja untuk memuat tabel.
 5. Satu resi hanya bisa direkam **satu kali**. Resi lain tidak bisa discan saat satu resi masih direkam (muncul popup "Selesaikan Resi X Dulu").
 6. Jangan menutup tab saat merekam. Rekaman otomatis berhenti di menit ke-15 atau saat semua SKU sudah selesai diproses.

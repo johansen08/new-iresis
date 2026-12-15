@@ -25,7 +25,7 @@ class Scan_retur_webcam extends MY_Controller
     const ROLE_BOLEH = [1, 2, 6];
 
     /** Jeda minimum scan 1 -> scan 2 (K4, hasil ukur Tahap 0 bisa menyesuaikan). Mencegah video kosong. */
-    const JEDA_MIN_DETIK = 10;
+    const JEDA_MIN_DETIK = 5;
 
     /** Dua masukan resi sama dalam jeda ini dianggap satu (double-Enter scanner). */
     const DEBOUNCE_DETIK = 1.5;
