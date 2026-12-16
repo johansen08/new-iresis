@@ -1358,6 +1358,203 @@
         ].join(' ');
     }
 
+    // ------------------------------------------------- pemantau jogging rekaman
+    //
+    // Bukti pembanding kalau ada komplain "video/layar packer patah-patah".
+    // Selama merekam, tiap detik dihitung fps yang BENAR-BENAR tiba dari kamera
+    // (hitungFrame) dan seberapa sibuk halaman (selisih jadwal timer + Long
+    // Tasks). Fps di bawah ambang >= 2 detik berturut-turut = satu "episode lag";
+    // saat episode berakhir dikirim satu baris `lag_rekaman` berisi mulai di
+    // detik ke berapa dari video, lamanya, fps terendah, dan dugaan penyebab.
+    // Di akhir tiap rekaman dikirim `lag_ringkas` (juga untuk rekaman yang
+    // sehat), jadi "tidak ada lag" pun punya catatan. Disimpan server di
+    // application/logs/lag_rekaman.log. Penjelasan: docs/CATAT_LAG_REKAMAN.md.
+    var RASIO_FPS_LAG   = 0.65;   // fps terukur < 65% target = jogging
+    var DETIK_MULAI_LAG = 2;      // 2 detik rendah berturut-turut = episode resmi
+    var DETIK_AKHIR_LAG = 2;      // 2 detik normal berturut-turut = episode selesai
+    var pantauLag = null;
+    var tugasMaksJendela = 0;     // Long Task terpanjang (ms) sejak jendela 1 detik terakhir
+    var pengamatTugas = null;
+
+    function pasangPengamatTugas() {
+        if (pengamatTugas || typeof window.PerformanceObserver !== 'function') return;
+        try {
+            pengamatTugas = new window.PerformanceObserver(function (daftar) {
+                daftar.getEntries().forEach(function (e) {
+                    if (e.duration > tugasMaksJendela) tugasMaksJendela = e.duration;
+                });
+            });
+            pengamatTugas.observe({ entryTypes: ['longtask'] });
+        } catch (e) { pengamatTugas = null; }
+    }
+
+    function catatChunkLag() {
+        if (pantauLag) pantauLag.chunkAkhir = window.performance.now();
+    }
+
+    function episodeBaru() {
+        return { n: 0, rendah: 0, resmi: false, mulaiMs: 0, fpsJumlah: 0, fpsMin: 9999, drift: 0, tugas: 0,
+                 gap: 0, antrean: 0, unggahMaks: 0, unggahLambat: false, tersembunyi: false, mute: false,
+                 heap: 0, kameraFps: 0 };
+    }
+
+    function tentukanPenyebab(ep) {
+        if (ep.tersembunyi) return 'tab_tersembunyi';
+        if (ep.mute) return 'kamera_mute';
+        if (ep.drift >= 300 || ep.tugas >= 200) return 'browser_pc_sibuk';
+        if (ep.fpsMin < 0.5) return 'kamera_beku_tanpa_frame';
+        if (ep.gap > JEDA_CHUNK_MS * 2 + 1000) return 'encoder_tidak_mengejar';
+        if (ep.antrean >= 4 || ep.unggahLambat) return 'diduga_unggah_jaringan';
+        return 'kamera_lambat';
+    }
+
+    function detailLag(p, ep) {
+        var track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+        var set   = (track && track.getSettings) ? track.getSettings() : {};
+        var enc   = codecAktif && codecAktif.label
+            ? codecAktif.label + (codecAktif.gpu === true ? '/GPU' : (codecAktif.gpu === false ? '/CPU' : '/?'))
+            : '-';
+        return 'penyebab=' + tentukanPenyebab(ep) +
+            ' dtk_video=' + Math.max(0, Math.round((ep.mulaiMs - p.s.mulai) / 1000)) +
+            ' lama=' + ep.n + 's' +
+            ' fps_min=' + (ep.fpsMin === 9999 ? 0 : ep.fpsMin.toFixed(1)) +
+            ' fps_rata=' + (ep.n ? (ep.fpsJumlah / ep.n).toFixed(1) : 0) +
+            ' target=' + FPS_IDEAL +
+            ' drift_maks=' + Math.round(ep.drift) + 'ms' +
+            ' tugas_maks=' + Math.round(ep.tugas) + 'ms' +
+            ' jeda_chunk_maks=' + Math.round(ep.gap) + 'ms' +
+            ' antrean=' + ep.antrean +
+            ' unggah_maks=' + Math.round(ep.unggahMaks) + 'ms' +
+            ' ram_js=' + ep.heap + 'MB' +
+            ' cpu=' + (navigator.hardwareConcurrency || 0) +
+            ' enc=' + enc +
+            ' kamera=' + (set.frameRate ? Math.round(set.frameRate) : 0) + 'fps ' + (set.width || 0) + 'x' + (set.height || 0);
+    }
+
+    function tutupEpisodeLag(p) {
+        var ep = p.ep;
+        p.ep = null;
+        if (!ep || !ep.resmi) return;
+        p.total.episode++;
+        p.total.lagDtk += ep.n;
+        laporKejadian('lag_rekaman', detailLag(p, ep), p.s.noresi);
+    }
+
+    function jendelaLag(p, kini) {
+        var lama = kini - p.tJendela;
+        var fps  = (hitungFrame.total - p.frameAkhir) * 1000 / lama;
+        var track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+        var set   = (track && track.getSettings) ? track.getSettings() : {};
+        var rendah = fps < FPS_IDEAL * RASIO_FPS_LAG;
+
+        p.tJendela = kini;
+        p.frameAkhir = hitungFrame.total;
+
+        p.total.detik++;
+        p.total.fpsJumlah += fps;
+        if (fps < p.total.fpsMin) p.total.fpsMin = fps;
+        if (p.driftJendela > p.total.drift) p.total.drift = p.driftJendela;
+
+        if (rendah) {
+            if (!p.ep) { p.ep = episodeBaru(); p.ep.mulaiMs = Date.now() - lama; }
+            var ep = p.ep;
+            ep.n++;
+            ep.rendah++;
+            ep.normal = 0;
+            if (ep.rendah >= DETIK_MULAI_LAG) ep.resmi = true;
+            ep.fpsJumlah += fps;
+            if (fps < ep.fpsMin) ep.fpsMin = fps;
+            ep.drift = Math.max(ep.drift, p.driftJendela);
+            ep.tugas = Math.max(ep.tugas, tugasMaksJendela);
+            ep.gap = Math.max(ep.gap, kini - p.chunkAkhir);
+            ep.antrean = Math.max(ep.antrean, antrian.length);
+            ep.unggahMaks = Math.max(ep.unggahMaks, statUnggah.maks || 0);
+            if (perluIzin && statUnggah.maks > BATAS_LAMBAT_IZIN_MS) ep.unggahLambat = true;
+            if (p.tersembunyiJendela) ep.tersembunyi = true;
+            if (track && track.muted) ep.mute = true;
+            if (window.performance && window.performance.memory) {
+                ep.heap = Math.max(ep.heap, Math.round(window.performance.memory.usedJSHeapSize / 1048576));
+            }
+            ep.kameraFps = set.frameRate ? Math.round(set.frameRate) : 0;
+        } else if (p.ep) {
+            p.ep.normal = (p.ep.normal || 0) + 1;
+            p.ep.rendah = 0;
+            if (p.ep.normal >= DETIK_AKHIR_LAG) tutupEpisodeLag(p);
+        }
+
+        p.driftJendela = 0;
+        p.tersembunyiJendela = false;
+        tugasMaksJendela = 0;
+    }
+
+    function mulaiPantauLag(s) {
+        try {
+            akhiriPantauLag();
+            pasangPengamatTugas();
+
+            var kini = window.performance.now();
+            var p = pantauLag = {
+                s: s, timer: null, tTik: kini, tJendela: kini, frameAkhir: hitungFrame.total,
+                chunkAkhir: kini, driftJendela: 0, tersembunyiJendela: false, ep: null,
+                total: { detik: 0, fpsJumlah: 0, fpsMin: 9999, drift: 0, episode: 0, lagDtk: 0 }
+            };
+            tugasMaksJendela = 0;
+
+            p.timer = window.setInterval(function () {
+                try {
+                    var t = window.performance.now();
+                    var drift = (t - p.tTik) - 250;
+                    p.tTik = t;
+                    if (drift > p.driftJendela) p.driftJendela = drift;
+                    if (document.hidden) p.tersembunyiJendela = true;
+                    if (t - p.tJendela >= 1000) jendelaLag(p, t);
+                } catch (e) { /* pemantau tidak boleh mengganggu rekaman */ }
+            }, 250);
+        } catch (e) { pantauLag = null; }
+    }
+
+    function akhiriPantauLag(s) {
+        var p = pantauLag;
+        if (!p || (s && p.s !== s)) return;
+        pantauLag = null;
+        try {
+            window.clearInterval(p.timer);
+            tutupEpisodeLag(p);
+            if (p.total.detik >= 3) {
+                laporKejadian('lag_ringkas',
+                    'status=' + (p.total.episode ? 'ada_lag' : 'sehat') +
+                    ' episode=' + p.total.episode +
+                    ' lag_dtk=' + p.total.lagDtk +
+                    ' fps_rata=' + (p.total.fpsJumlah / p.total.detik).toFixed(1) +
+                    ' fps_min=' + p.total.fpsMin.toFixed(1) +
+                    ' target=' + FPS_IDEAL +
+                    ' drift_maks=' + Math.round(p.total.drift) + 'ms', p.s.noresi);
+            }
+        } catch (e) { /* diabaikan */ }
+    }
+
+    // Respons scan yang lambat (server/jaringan) -- dicatat dari sisi browser,
+    // karena yang dirasakan packer adalah layar yang diam menunggu.
+    var BATAS_SCAN_LAMBAT_MS = 2500;
+    function pasangPantauScan() {
+        if (!window.jQuery) return;
+        window.jQuery(document).ajaxSend(function (e, xhr, opsi) { opsi.catatT0 = window.performance.now(); })
+            .ajaxComplete(function (e, xhr, opsi) {
+                try {
+                    if (!opsi || !opsi.catatT0 || !document.getElementById(ID_ROOT_WEBCAM)) return;
+                    var url = String(opsi.url || '');
+                    if (url.indexOf('packer/') === -1 || /upload|izin|catat|batalkan|update_session|update-session/.test(url)) return;
+                    var ms = Math.round(window.performance.now() - opsi.catatT0);
+                    if (ms >= BATAS_SCAN_LAMBAT_MS) {
+                        laporKejadian('lag_scan', 'endpoint=' + url.replace(/[?#].*$/, '').slice(-60) + ' respons=' + ms + 'ms' +
+                            ' merekam=' + (sedangMerekam() ? 1 : 0) + ' antrean=' + antrian.length +
+                            ' unggah_maks=' + (statUnggah.maks || 0) + 'ms');
+                    }
+                } catch (err) { /* diabaikan */ }
+            });
+    }
+    pasangPantauScan();
+
     function kirimPotonganLangsung(item, percobaan, token, g) {
         var mulaiMs = Date.now();
         tandaiProgres(g);
@@ -1691,6 +1888,7 @@
 
         rec.ondataavailable = function (e) {
             if (!e.data || !e.data.size) return;
+            catatChunkLag();
             // stop() memindahkan state ke 'inactive' sebelum melepas potongan
             // sisanya, jadi state di sini yang menandai potongan penutup sesi.
             antreChunk(sesiIni, e.data, rec.state === 'inactive');
@@ -1707,6 +1905,7 @@
         };
 
         rec.onstop = function () {
+            akhiriPantauLag(sesiIni);
             // Berhenti tanpa lewat hentikan()/penggantian recorder = bukan
             // kehendak aplikasi (kamera mati, Chrome menghentikan recorder).
             if (!rec.sengaja && sesi === sesiIni && !sesiRusak[sesiIni.kode]) {
@@ -1717,6 +1916,7 @@
         };
 
         rec.start(JEDA_CHUNK_MS);
+        mulaiPantauLag(sesiIni);
 
         setStatus('MEREKAM', '#d9534f');
         setInfo('Resi ' + noresi);

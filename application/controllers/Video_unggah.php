@@ -272,11 +272,14 @@ class Video_unggah extends CI_Controller
 
         $jenis  = $bersih($this->input->post('jenis'), 30);
         $noresi = $bersih($this->input->post('noresi'), 100);
-        $detail = $bersih($this->input->post('detail'), 200);
+        // Kejadian lag/jogging (lag_rekaman, lag_ringkas, lag_scan) punya detail lebih panjang dan
+        // ditulis ke berkasnya sendiri supaya tidak tenggelam di log kejadian video.
+        $kejadian_lag = (strpos($jenis, 'lag_') === 0);
+        $detail = $bersih($this->input->post('detail'), $kejadian_lag ? 450 : 200);
         $durasi = (int) $this->input->post('durasi');
 
         if ($jenis !== '') {
-            $this->tulis_log_kejadian($noresi, $durasi, $jenis, $detail);
+            $this->tulis_log_kejadian($noresi, $durasi, $jenis, $detail, $kejadian_lag ? 'lag_rekaman.log' : 'kejadian_video.log');
         }
 
         $this->make_ajax_response(200, 'ok');
@@ -289,14 +292,14 @@ class Video_unggah extends CI_Controller
      * Dipanggil juga oleh server sendiri (potongan_duplikat, potongan_tertunda).
      * Gagal menulis log tidak boleh mengganggu unggahan.
      */
-    private function tulis_log_kejadian($noresi, $durasi, $jenis, $detail)
+    private function tulis_log_kejadian($noresi, $durasi, $jenis, $detail, $berkas = 'kejadian_video.log')
     {
         $pc   = isset($this->data['nama_pk']) ? $this->data['nama_pk'] : '-';
         $user = isset($this->data['user']['id_user']) ? (int) $this->data['user']['id_user'] : 0;
         $ip   = preg_replace('/[^0-9a-fA-F:.]/', '', (string) $this->input->ip_address());
 
         @file_put_contents(
-            APPPATH . 'logs/kejadian_video.log',
+            APPPATH . 'logs/' . $berkas,
             date('Y-m-d H:i:s') . ' ' . $pc . ' user=' . $user . ' ' . $noresi
                 . ' dur=' . (int) $durasi . 's ' . $jenis . ' ' . $detail . ' ip=' . $ip . PHP_EOL,
             FILE_APPEND | LOCK_EX
