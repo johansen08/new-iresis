@@ -679,6 +679,67 @@ class Video_packing_fcd extends CI_Model
         return $n;
     }
 
+    /** Rekaman MEREKAM tanpa potongan baru selama ini (detik) ditutup cron; lihat tutup_macet_tanpa_tanda_hidup(). */
+    const IDLE_TUTUP_DETIK = 600;
+
+    /**
+     * Tutup rekaman packing (bukan retur) berstatus MEREKAM yang sudah tidak menerima potongan:
+     * MEREKAM -> TERPUTUS bila umurnya lebih dari $idle_detik DAN tanda hidupnya (mtime berkas video
+     * atau status.json spool, yang ditulis tiap potongan masuk, tiap 2 detik) lebih tua dari itu.
+     * Berbeda dari penutup berumur 120 menit di Cron::tutup_video_menggantung: rekaman yang tab/PC-nya
+     * mati ketahuan dalam ±10 menit, bukan 2 jam. Berkas tidak disentuh. Potongan yang datang
+     * belakangan membuka kembali sesi selama belum difinalisasi (Video_unggah::upload_video_packing).
+     * $idle_detik tidak boleh kurang dari 300: watchdog antrean browser baru memulihkan unggahan
+     * setelah ±150 detik hening.
+     *
+     * @return int jumlah baris yang ditandai
+     */
+    public function tutup_macet_tanpa_tanda_hidup($idle_detik = self::IDLE_TUTUP_DETIK)
+    {
+        $idle_detik = max(300, (int) $idle_detik);
+        $now        = time();
+
+        $this->db->where('status', 'MEREKAM')
+            ->where('mulai_at <', date('Y-m-d H:i:s', $now - $idle_detik));
+        if ($this->punya_kolom_jenis()) {
+            $this->db->where('jenis !=', self::JENIS_RETUR);
+        }
+        $kandidat = $this->db->limit(300)->get('tblvideopacking')->result();
+
+        $n = 0;
+        foreach ($kandidat as $r) {
+            $hidup = strtotime($r->mulai_at);
+
+            $berkas = $this->path_berkas($r);
+            $mt     = ($berkas !== '' && is_file($berkas)) ? @filemtime($berkas) : FALSE;
+            if ($mt && $mt > $hidup) {
+                $hidup = $mt;
+            }
+
+            $dir = $this->dir_spool($r->kode_sesi);
+            $ms  = $dir !== '' ? @filemtime($dir . 'status.json') : FALSE;
+            if ($ms && $ms > $hidup) {
+                $hidup = $ms;
+            }
+
+            if ($hidup >= $now - $idle_detik) {
+                continue;
+            }
+
+            $this->db->update('tblvideopacking', ['status' => 'TERPUTUS'], [
+                'id_videopacking' => (int) $r->id_videopacking,
+                'status'          => 'MEREKAM',
+            ]);
+            if ($this->db->affected_rows() > 0) {
+                $n++;
+                $this->catat_terputus($r, 'cron_tanpa_potongan',
+                    'idle=' . round(($now - $hidup) / 60) . 'mnt umur=' . round(($now - strtotime($r->mulai_at)) / 60) . 'mnt');
+            }
+        }
+
+        return $n;
+    }
+
     /**
      * Satu baris di application/logs/kejadian_video.log setiap kali sebuah rekaman
      * ditandai TERPUTUS, supaya penyebabnya bisa ditelusuri tanpa menebak:
@@ -1616,6 +1677,8 @@ class Video_packing_fcd extends CI_Model
             ->set('finalisasi_at', date('Y-m-d H:i:s'))
             ->where('id_videopacking', $kandidat->id_videopacking)
             ->where('finalisasi', 'BELUM')
+            // Sesi yang dibuka kembali oleh potongan terlambat (status MEREKAM lagi) tidak boleh difinalisasi.
+            ->where_in('status', ['SELESAI', 'TERPUTUS'])
             ->update('tblvideopacking');
 
         return $this->db->affected_rows() > 0 ? $this->get_by_id($kandidat->id_videopacking) : null;
