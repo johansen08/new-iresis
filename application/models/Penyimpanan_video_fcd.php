@@ -120,6 +120,7 @@ class Penyimpanan_video_fcd extends CI_Model
             'folder_retur'   => $this->folder_retur(),
             'kejadian_retur' => $this->kejadian_retur_hari_ini(),
             'peringatan'     => $this->peringatan_dini(),
+            'terputus'       => $this->laporan_terputus(),
             'hari_perkiraan' => self::HARI_PERKIRAAN,
             'hari'           => array_reverse($hari), // terbaru di atas
             'dihitung_pada'  => date('Y-m-d H:i:s'),
@@ -290,6 +291,20 @@ class Penyimpanan_video_fcd extends CI_Model
             log_message('error', 'peringatan video gagal: ' . $e->getMessage());
 
             return [];
+        }
+    }
+
+    /** Laporan video terputus 14 hari (Audit_video_fcd::laporan_terputus); kegagalan membacanya tidak boleh merusak halaman. */
+    private function laporan_terputus()
+    {
+        try {
+            $this->load->model('audit_video_fcd');
+
+            return $this->audit_video_fcd->laporan_terputus(14);
+        } catch (Throwable $e) {
+            log_message('error', 'laporan terputus gagal: ' . $e->getMessage());
+
+            return NULL;
         }
     }
 }
