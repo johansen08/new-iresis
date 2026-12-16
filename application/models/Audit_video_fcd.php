@@ -348,6 +348,164 @@ class Audit_video_fcd extends CI_Model
         return $hasil;
     }
 
+    /** Lonjakan harian: >= 3 terputus dan >= 0,2% dari rekaman selesai+terputus. */
+    const LONJAKAN_MIN = 3;
+    const LONJAKAN_PCT = 0.2;
+    /** Gelombang serempak: >= 3 PC berbeda kena kejadian henti dalam satu menit. */
+    const GELOMBANG_MIN_PC = 3;
+
+    /**
+     * Laporan video terputus untuk halaman Penyimpanan Video (Tahap 2 analisis terputus):
+     * per tanggal (total, terputus, %, PC terbanyak, jejak penyebab), per PC, per jam, dan
+     * gelombang serempak. Jumlah dari tblvideopacking; penyebab dari baris `terputus_*` di
+     * kejadian_video.log (ditulis Video_packing_fcd::catat_terputus sejak 16 Des 2026, jadi
+     * tanggal sebelumnya tanpa penyebab). Baca-saja.
+     *
+     * @return array|null NULL bila query gagal
+     */
+    public function laporan_terputus($hari = 14)
+    {
+        $hari = max(1, min(60, (int) $hari));
+        $dari = date('Y-m-d', strtotime('-' . ($hari - 1) . ' day'));
+
+        $db_debug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        $q_hari = $this->db->query(
+            "SELECT DATE(mulai_at) AS tgl, SUM(status IN ('SELESAI','TERPUTUS')) AS total, SUM(status = 'TERPUTUS') AS putus
+               FROM tblvideopacking WHERE mulai_at >= ? AND jenis = 'NORMAL' GROUP BY DATE(mulai_at)", [$dari]);
+        $q_pc = $this->db->query(
+            "SELECT DATE(mulai_at) AS tgl, COALESCE(NULLIF(nama_komputer, ''), '-') AS pc, COUNT(*) AS n, HOUR(mulai_at) AS jam
+               FROM tblvideopacking WHERE mulai_at >= ? AND jenis = 'NORMAL' AND status = 'TERPUTUS'
+              GROUP BY DATE(mulai_at), pc, HOUR(mulai_at)", [$dari]);
+        $this->db->db_debug = $db_debug;
+
+        if (!$q_hari || !$q_pc) {
+            return NULL;
+        }
+
+        $per_hari = [];
+        foreach ($q_hari->result_array() as $r) {
+            $per_hari[$r['tgl']] = ['total' => (int) $r['total'], 'putus' => (int) $r['putus']];
+        }
+
+        $pc_hari = [];   // tgl => pc => n
+        $pc_total = [];
+        $jam = array_fill(0, 24, 0);
+        foreach ($q_pc->result_array() as $r) {
+            $n = (int) $r['n'];
+            $pc_hari[$r['tgl']][$r['pc']] = ($pc_hari[$r['tgl']][$r['pc']] ?? 0) + $n;
+            $pc_total[$r['pc']] = ($pc_total[$r['pc']] ?? 0) + $n;
+            $jam[(int) $r['jam']] += $n;
+        }
+        arsort($pc_total);
+
+        $log = $this->baca_log_terputus($dari);
+
+        $baris = [];
+        $sum_total = 0;
+        $sum_putus = 0;
+        for ($i = 0; $i < $hari; $i++) {
+            $tgl = date('Y-m-d', strtotime('-' . $i . ' day'));
+            $d = $per_hari[$tgl] ?? ['total' => 0, 'putus' => 0];
+            $pct = $d['total'] > 0 ? round(100 * $d['putus'] / $d['total'], 2) : 0;
+            $pc = $pc_hari[$tgl] ?? [];
+            arsort($pc);
+            $baris[] = [
+                'tanggal'  => $tgl,
+                'total'    => $d['total'],
+                'putus'    => $d['putus'],
+                'pct'      => $pct,
+                'lonjakan' => $d['putus'] >= self::LONJAKAN_MIN && $pct >= self::LONJAKAN_PCT,
+                'pc'       => array_slice($pc, 0, 3, TRUE),
+                'petunjuk' => $log['petunjuk'][$tgl] ?? [],
+                'penyebab' => $log['penyebab'][$tgl] ?? [],
+            ];
+            $sum_total += $d['total'];
+            $sum_putus += $d['putus'];
+        }
+
+        return [
+            'hari_jendela' => $hari,
+            'total'        => $sum_total,
+            'putus'        => $sum_putus,
+            'pct'          => $sum_total > 0 ? round(100 * $sum_putus / $sum_total, 2) : 0,
+            'hari'         => $baris,
+            'per_pc'       => array_slice($pc_total, 0, 8, TRUE),
+            'per_jam'      => $jam,
+            'gelombang'    => $log['gelombang'],
+            'log_dari'     => $log['log_dari'],
+            'lonjakan_min' => self::LONJAKAN_MIN,
+            'lonjakan_pct' => self::LONJAKAN_PCT,
+        ];
+    }
+
+    /**
+     * Baca ujung kejadian_video.log: baris `terputus_*` (penyebab + petunjuk per tanggal) dan
+     * gelombang serempak (>= GELOMBANG_MIN_PC PC berbeda kena kejadian henti pada menit yang sama).
+     */
+    private function baca_log_terputus($dari)
+    {
+        $hasil = ['penyebab' => [], 'petunjuk' => [], 'gelombang' => [], 'log_dari' => NULL];
+        $berkas = APPPATH . 'logs/kejadian_video.log';
+        $f = is_file($berkas) ? @fopen($berkas, 'rb') : FALSE;
+        if (!$f) {
+            return $hasil;
+        }
+        $ukuran = filesize($berkas);
+        if ($ukuran > self::BACA_LOG_BYTE) {
+            fseek($f, -self::BACA_LOG_BYTE, SEEK_END);
+            fgets($f); // buang baris yang terpotong
+        }
+
+        $henti = ['tab_ditutup', 'pindah_menu', 'kamera_ended', 'potongan_gagal', 'antrean_penuh', 'mati_tak_terduga'];
+        $menit = []; // "tgl jam:mnt" => ['pc' => [..], 'jenis' => [..]]
+
+        while (($l = fgets($f)) !== FALSE) {
+            $tgl = substr($l, 0, 10);
+            if ($hasil['log_dari'] === NULL && preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl)) {
+                $hasil['log_dari'] = $tgl;
+            }
+            if ($tgl < $dari) {
+                continue;
+            }
+            $t = preg_split('/\s+/', trim($l));
+            foreach ($t as $i => $kata) {
+                if (!preg_match('/^dur=\d+s$/', $kata)) {
+                    continue;
+                }
+                $j = $t[$i + 1] ?? '';
+                if (strncmp($j, 'terputus_', 9) === 0) {
+                    $sebab = substr($j, 9);
+                    $hasil['penyebab'][$tgl][$sebab] = ($hasil['penyebab'][$tgl][$sebab] ?? 0) + 1;
+                    $pet = 'tidak_ada_jejak';
+                    foreach ($t as $kk) {
+                        if (strncmp($kk, 'petunjuk=', 9) === 0) {
+                            $pet = substr($kk, 9);
+                        }
+                    }
+                    $hasil['petunjuk'][$tgl][$pet] = ($hasil['petunjuk'][$tgl][$pet] ?? 0) + 1;
+                } elseif (in_array($j, $henti, TRUE)) {
+                    $kunci = $tgl . ' ' . substr($t[1] ?? '', 0, 5);
+                    $menit[$kunci]['pc'][$t[2] ?? '-'] = TRUE;
+                    $menit[$kunci]['jenis'][$j] = ($menit[$kunci]['jenis'][$j] ?? 0) + 1;
+                }
+                break;
+            }
+        }
+        fclose($f);
+
+        foreach ($menit as $kunci => $m) {
+            if (count($m['pc']) >= self::GELOMBANG_MIN_PC) {
+                arsort($m['jenis']);
+                $hasil['gelombang'][] = ['waktu' => $kunci, 'pc' => count($m['pc']), 'jenis' => array_keys($m['jenis'])];
+            }
+        }
+        usort($hasil['gelombang'], function ($a, $b) { return strcmp($b['waktu'], $a['waktu']); });
+        $hasil['gelombang'] = array_slice($hasil['gelombang'], 0, 10);
+
+        return $hasil;
+    }
+
     private function pc_teratas(array $per_pc)
     {
         if (!$per_pc) {

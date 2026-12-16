@@ -111,6 +111,7 @@ if (!empty($akses_ditolak)) : ?>
   <div class="pv-alert" id="pv_alert" role="alert" hidden></div>
   <div class="pv-alert waspada" id="pv_macet" role="alert" hidden></div>
   <div id="pv_peringatan"></div>
+  <div id="pv_terputus" style="margin:0 0 14px;"></div>
   <div id="pv_jenis" style="margin:0 0 14px;"></div>
 
   <div class="pv-cards">
@@ -282,6 +283,43 @@ if (!empty($akses_ditolak)) : ?>
     }).join('');
   }
 
+  // Laporan video terputus 14 hari (Audit_video_fcd::laporan_terputus): per tanggal, PC, jam, gelombang serempak.
+  function isiTerputus(d) {
+    var el = $e('pv_terputus'), t = d.terputus;
+    if (!t) { el.innerHTML = ''; return; }
+    var bulan = function (v) { var p = v.split('-'); return Number(p[2]) + ' ' + BLN[Number(p[1]) - 1]; };
+    var daftar = function (o, ganti) {
+      var k = Object.keys(o || {});
+      if (!k.length) { return '-'; }
+      k.sort(function (a, b) { return o[b] - o[a]; });
+      return k.map(function (x) { return esc(ganti ? x.replace(/_/g, ' ') : x) + ' <b>' + nf(o[x]) + '</b>'; }).join(' &middot; ');
+    };
+    var h = '<div style="font-weight:700;margin-bottom:6px;"><i class="fa fa-chain-broken"></i> Video terputus ' + t.hari_jendela + ' hari terakhir: ' +
+      nf(t.putus) + ' dari ' + nf(t.total) + ' rekaman (' + String(t.pct).replace('.', ',') + '%)</div>' +
+      '<table class="table table-condensed" style="max-width:980px;margin:0 0 8px;"><thead><tr><th>Tanggal</th><th class="text-right">Rekaman</th>' +
+      '<th class="text-right">Terputus</th><th class="text-right">%</th><th>PC terbanyak</th><th>Jejak penyebab</th></tr></thead><tbody>';
+    t.hari.forEach(function (r) {
+      var gaya = r.lonjakan ? ' style="background:#fef3c7;"' : '';
+      h += '<tr' + gaya + '><td>' + esc(bulan(r.tanggal)) + (r.lonjakan ? ' <span class="pv-macet">lonjakan</span>' : '') + '</td><td class="text-right">' + nf(r.total) +
+        '</td><td class="text-right">' + (r.putus ? '<b>' + nf(r.putus) + '</b>' : '0') + '</td><td class="text-right">' + String(r.pct).replace('.', ',') +
+        '</td><td>' + daftar(r.pc, false) + '</td><td>' + daftar(r.petunjuk, true) + '</td></tr>';
+    });
+    h += '</tbody></table>';
+
+    var jam = t.per_jam.map(function (n, i) { return [i, n]; }).filter(function (x) { return x[1] > 0; })
+      .sort(function (a, b) { return b[1] - a[1]; }).slice(0, 3)
+      .map(function (x) { return (x[0] < 10 ? '0' : '') + x[0] + '.00 <b>' + nf(x[1]) + '</b>'; }).join(' &middot; ');
+    h += '<div class="cat" style="color:#4b5563;line-height:1.7;">PC terbanyak (periode ini): ' + daftar(t.per_pc, false) + '<br>Jam tersibuk: ' + (jam || '-') + '</div>';
+
+    if (t.gelombang && t.gelombang.length) {
+      h += '<div class="pv-alert waspada" style="display:flex;margin-top:8px;"><i class="fa fa-exclamation-circle"></i><span><b>Kejadian serempak</b> (&ge; 3 PC berhenti dalam satu menit, tanda gangguan bersama): ' +
+        t.gelombang.slice(0, 5).map(function (g) { return esc(bulan(g.waktu.substr(0, 10))) + ' ' + esc(g.waktu.substr(11)) + ' &mdash; ' + g.pc + ' PC (' + esc(g.jenis.join(', ').replace(/_/g, ' ')) + ')'; }).join('; ') + '.</span></div>';
+    }
+    h += '<div class="cat" style="color:#9ca3af;font-size:12px;margin-top:6px;">Jejak penyebab hanya tercatat sejak 16 Des 2026 (kolom kosong "-" untuk tanggal sebelumnya). &ldquo;tidak ada jejak&rdquo; = PC/jaringan mati tanpa sempat melapor. Lonjakan: &ge; ' +
+      t.lonjakan_min + ' video dan &ge; ' + String(t.lonjakan_pct).replace('.', ',') + '%. Hitungan hanya jenis video packing.</div>';
+    el.innerHTML = h;
+  }
+
   function isiTabel(d) {
     var baris = d.hari.map(function (h) {
       return [h.tanggal, h.total_video, h.byte_total, h.total_video ? h.byte_total / h.total_video : 0, [h.n_macet, h.byte_macet], h.kumulatif];
@@ -342,14 +380,14 @@ if (!empty($akses_ditolak)) : ?>
     $('#pv_muat').on('click', function () {
       var $b = $(this).prop('disabled', true);
       $.ajax({ url: URL_DATA, dataType: 'json', timeout: 120000 }).done(function (r) {
-        if (r && r.code == 200 && r.data) { isiKartu(r.data); isiWajibHapus(r.data); isiMacet(r.data); isiJenis(r.data); isiPeringatan(r.data); isiTabel(r.data); }
+        if (r && r.code == 200 && r.data) { isiKartu(r.data); isiWajibHapus(r.data); isiMacet(r.data); isiJenis(r.data); isiPeringatan(r.data); isiTerputus(r.data); isiTabel(r.data); }
         else { banner('bahaya', 'fa-exclamation-triangle', (r && r.message) || 'Data gagal dimuat.'); }
       }).fail(function (x) {
         banner('bahaya', 'fa-exclamation-triangle', 'Data gagal dimuat (' + (x.status || 'tidak ada respon') + '). Coba lagi.');
       }).always(function () { $b.prop('disabled', false); });
     });
 
-    if (DATA) { isiKartu(DATA); isiWajibHapus(DATA); isiMacet(DATA); isiJenis(DATA); isiPeringatan(DATA); isiTabel(DATA); }
+    if (DATA) { isiKartu(DATA); isiWajibHapus(DATA); isiMacet(DATA); isiJenis(DATA); isiPeringatan(DATA); isiTerputus(DATA); isiTabel(DATA); }
     else { banner('bahaya', 'fa-exclamation-triangle', 'Data penyimpanan gagal dihitung. Klik Muat ulang.'); }
   }
 
