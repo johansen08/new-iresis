@@ -421,6 +421,25 @@ class Video_unggah extends CI_Controller
             $this->make_ajax_response(200, 'Rekaman melewati batas durasi, potongan diabaikan.');
         }
 
+        // Sesi yang sempat ditutup cron (TERPUTUS karena lama tanpa potongan) dibuka kembali kalau
+        // potongan susulan tiba SEBELUM difinalisasi: UPDATE tunggal, kalah-menang dengan
+        // klaim_finalisasi() ditentukan database. Sudah difinalisasi = berkas tidak boleh disambung lagi.
+        if ($sesi && !$sesi_retur && $sesi->status === 'TERPUTUS') {
+            $this->db->update('tblvideopacking', ['status' => 'MEREKAM', 'selesai_at' => NULL], [
+                'id_videopacking' => (int) $sesi->id_videopacking,
+                'status'          => 'TERPUTUS',
+                'finalisasi'      => 'BELUM',
+                'berkas_dihapus'  => 0,
+            ]);
+            if ($this->db->affected_rows() > 0) {
+                $sesi->status = 'MEREKAM';
+                $this->tulis_log_kejadian($noresi, $durasi, 'rekaman_dibuka_kembali', 'potongan susulan seq=' . $seq);
+            } else {
+                $this->tulis_log_kejadian($noresi, $durasi, 'potongan_ditolak_tertutup', 'sudah difinalisasi seq=' . $seq);
+                $this->make_ajax_response(200, 'Rekaman sudah ditutup, potongan diabaikan.');
+            }
+        }
+
         // Rekaman retur: batas ukuran berkas (pengaman tersangkut). Dicek sebelum potongan ditulis.
         if ($sesi_retur && $sesi->status === 'MEREKAM' && !empty($sesi->path_simpan)
             && is_file($sesi->path_simpan) && @filesize($sesi->path_simpan) > self::MAKS_UKURAN_RETUR_BYTE) {

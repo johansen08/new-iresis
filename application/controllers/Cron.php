@@ -437,8 +437,9 @@ class Cron extends CI_Controller
      * Jalankan berkala, mis. tiap 15 menit:
      *   php index.php cron tutup_video_menggantung
      *   php index.php cron tutup_video_menggantung 45   (ambang khusus)
+     *   php index.php cron tutup_video_menggantung 120 10   (ambang umur, ambang tanpa potongan baru: menit)
      */
-    public function tutup_video_menggantung($menit = null)
+    public function tutup_video_menggantung($menit = null, $idle = null)
     {
         // Ambang HARUS lebih longgar dari batas durasi rekaman di browser
         // (MAKS_DURASI_DTK di assets/js/packer_video.js = 90 menit). Kalau lebih
@@ -477,6 +478,14 @@ class Cron extends CI_Controller
                 'umur=' . round((time() - strtotime($r->mulai_at)) / 60) . 'mnt ambang=' . $ambang_menit . 'mnt');
         }
 
+        // Rekaman packing yang berhenti menerima potongan (tab/PC mati) ditutup tanpa menunggu umur
+        // penuh: umur > idle DAN tanda hidup berkas/spool lebih tua dari idle. Bawaan 10 menit.
+        $idle_menit = (int) ($idle !== null ? $idle : $this->input->get('idle'));
+        if ($idle_menit <= 0) {
+            $idle_menit = (int) (Video_packing_fcd::IDLE_TUTUP_DETIK / 60);
+        }
+        $idle_ditutup = $this->video_packing_fcd->tutup_macet_tanpa_tanda_hidup($idle_menit * 60);
+
         // Rekaman yang mati di tengah jalan meninggalkan status urutan dan potongan
         // yatim di folder spool; sesi yang masih berjalan selalu menulis ulang
         // statusnya tiap 2 detik, jadi 6 jam tanpa sentuhan pasti sudah mati.
@@ -491,6 +500,8 @@ class Cron extends CI_Controller
             'success'       => TRUE,
             'retur_ditutup' => $retur_ditutup,
             'ditandai'      => $jumlah,
+            'idle_ditutup'  => $idle_ditutup,
+            'idle_menit'    => $idle_menit,
             'ambang_menit'  => $ambang_menit,
             'spool_dibuang' => $spool_dibuang,
         ]);
