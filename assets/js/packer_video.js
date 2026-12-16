@@ -251,6 +251,11 @@
     // mematikan kamera.
     var JEDA_PANTAU_HALAMAN_MS   = 2000;
     var AMBANG_HILANG_HALAMAN    = 12;   // 12 x 2 detik = 24 detik
+    // Root hilang karena spinner "loading" atau panel galat muat (server lambat/macet, bukan
+    // packer pindah menu): rekaman diberi waktu jauh lebih lama sebelum ditutup (3 menit).
+    // Dulu semua keadaan memakai 24 detik, sehingga server yang tersendat bersamaan
+    // memutus rekaman di beberapa PC sekaligus (log 15 Des 2026 18:35, tiga PC dalam satu detik).
+    var AMBANG_MUAT_LAMA_HALAMAN = 90;   // 90 x 2 detik = 3 menit
     // -----------------------------------------------------------------------
 
     // Diisi PackerVideo.sinkron() dari halaman yang sedang aktif. jenisRekaman 'F'
@@ -1900,6 +1905,17 @@
     // penanda (lihat definisinya di atas untuk alasan angkanya), supaya
     // rekaman yang sedang jalan tidak ikut terpotong oleh jeda muat halaman
     // normal.
+    /**
+     * Apa yang sedang tampil di area halaman saat root halaman perekam hilang:
+     * 'muat' = spinner loading plugins.js, 'galat' = panel gagal-muat, 'menu_lain' = menu lain sudah termuat.
+     */
+    function keadaanHalaman() {
+        var area = document.querySelector('.page-content-wrap');
+        if (area && area.querySelector('.jogger-wrap')) return 'muat';
+        if (area && area.querySelector('.panel-danger')) return 'galat';
+        return 'menu_lain';
+    }
+
     function pantauHalaman() {
         var hilang = 0;
 
@@ -1911,13 +1927,58 @@
 
             if (!panel || panel.style.display === 'none') return;
 
-            if (++hilang < AMBANG_HILANG_HALAMAN) return;
+            var keadaan = keadaanHalaman();
+            var batas = keadaan === 'menu_lain' ? AMBANG_HILANG_HALAMAN : AMBANG_MUAT_LAMA_HALAMAN;
+            if (++hilang < batas) return;
 
-            if (sedangMerekam()) laporKejadian('pindah_menu', 'rekaman dihentikan, halaman hilang 24 detik');
+            if (sedangMerekam()) {
+                laporKejadian('pindah_menu', 'rekaman dihentikan, halaman hilang ' + (hilang * JEDA_PANTAU_HALAMAN_MS / 1000) +
+                    ' detik keadaan=' + keadaan + ' menu=' + String(window.location.hash || '').replace(/^#menu=/, ''));
+            }
             hentikan();
             tutupKamera();
             tampilkanPanel(false);
         }, JEDA_PANTAU_HALAMAN_MS);
+    }
+
+    /**
+     * Penjaga pindah menu: selama rekaman berjalan, klik menu sidebar (a.link) ke menu LAIN
+     * ditahan dan packer ditanya dulu. Pindah menu diam-diam memutus rekaman di tengah packing
+     * (jenis kejadian 'pindah_menu' di kejadian_video.log). Menu yang sama dengan halaman aktif
+     * lolos. Pilihan packer dicatat: pindah_menu_sengaja / pindah_menu_dibatalkan. Listener di fase
+     * capture di document, jadi jalan sebelum handler jQuery plugins.js.
+     */
+    function pasangPenjagaMenu() {
+        var izin = false;
+
+        document.addEventListener('click', function (e) {
+            if (izin || !sedangMerekam()) return;
+
+            var a = e.target && e.target.closest ? e.target.closest('a.link') : null;
+            if (!a) return;
+
+            var uri = a.getAttribute('href');
+            if (!uri || uri === '#' || uri === uriMenuAktif) return;
+
+            e.preventDefault();
+            e.stopImmediatePropagation();
+
+            var resi = sesi ? sesi.noresi : '';
+            var dtk = sesi ? Math.round((Date.now() - sesi.mulai) / 1000) : 0;
+            var yakin = window.confirm('Rekaman resi ' + resi + ' masih berjalan (' + dtk + ' detik).\n\n' +
+                'Pindah menu sekarang akan menghentikan rekaman dan videonya terpotong.\n' +
+                'Selesaikan packing dulu (scan kedua).\n\nTetap pindah menu?');
+
+            if (!yakin) {
+                laporKejadian('pindah_menu_dibatalkan', 'packer memilih tetap di halaman menu=' + uri);
+                return;
+            }
+
+            laporKejadian('pindah_menu_sengaja', 'dikonfirmasi packer menu=' + uri);
+            hentikan();
+            izin = true;
+            window.setTimeout(function () { a.click(); izin = false; }, 0);
+        }, true);
     }
 
     window.PackerVideo = {
@@ -2055,6 +2116,7 @@
     };
 
     pantauHalaman();
+    pasangPenjagaMenu();
     pantauUnggahMacet();
     bacaVersiJsKlien();
     pantauVersiJs();
