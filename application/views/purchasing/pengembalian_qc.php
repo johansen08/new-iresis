@@ -116,25 +116,28 @@
                                     <td class="text-center">
                                         <input type="checkbox" name="ids[]" class="chk-item"
                                             value="<?= $pqc['id_pengembalian'] ?>"
-                                            data-sku="<?= $pqc['sku'] ?>"
+                                            data-sku="<?= htmlspecialchars($pqc['sku'], ENT_QUOTES, 'UTF-8') ?>"
                                             data-qty="<?= $pqc['qty'] ?>">
                                     </td>
                                     <td><?= $i++ ?></td>
-                                    <td class="text-center" style="width:70px;">
+                                    <td class="text-center sku-foto-sel" style="width:80px;white-space:nowrap;">
                                         <?php
-                                            // Coba ambil gambar dari tblsku berdasarkan SKU
-                                            $sku_img = base_url('assets/img/no-image.png');
+                                            $attr_foto = 'class="sku-thumb" alt="' . htmlspecialchars($pqc['sku'], ENT_QUOTES, 'UTF-8') . '" loading="lazy"'
+                                                . ' style="width:50px;height:50px;object-fit:cover;border-radius:6px;cursor:pointer;border:1px solid #ddd;" onerror="skuFotoGagal(this)"';
+                                            $tag_foto = foto_sku_img($pqc['link_foto'], $pqc['foto_lokal'], $attr_foto);
+                                            if ($tag_foto === '') {
+                                                $tag_foto = '<img src="' . base_url('assets/img/no-image.png') . '" ' . $attr_foto . '>';
+                                            }
+                                            echo $tag_foto;
                                         ?>
-                                        <img src="<?= base_url('purchasing/get_sku_img?sku='.urlencode($pqc['sku'])) ?>"
-                                             alt="<?= $pqc['sku'] ?>"
-                                             class="sku-thumb"
-                                             data-sku="<?= $pqc['sku'] ?>"
-                                             style="width:50px;height:50px;object-fit:cover;border-radius:6px;cursor:pointer;border:1px solid #ddd;"
-                                             onerror="if(!this.dataset.cadangan){this.dataset.cadangan=1;this.src='<?= base_url('purchasing/get_sku_img?sku='.urlencode($pqc['sku']).'&sumber=lokal') ?>';}else{this.onerror=null;this.src='<?= base_url('assets/img/no-image.png') ?>';}"
-                                             onclick="openSkuImg(this.src, '<?= $pqc['sku'] ?>')">
+                                        <a href="javascript:void(0)" class="btn-lihat-foto" title="Lihat gambar penuh" style="margin-left:4px;color:#555;"><i class="fa fa-eye"></i></a>
                                     </td>
                                     <td><?= $pqc['tanggal'] ?></td>
-                                    <td><?= $pqc['sku'] ?></td>
+                                    <td class="sku-sel" data-id="<?= (int) $pqc['id_pengembalian'] ?>" style="position:relative;min-width:170px;">
+                                        <span class="sku-teks"><?= htmlspecialchars($pqc['sku'], ENT_QUOTES, 'UTF-8') ?></span>
+                                        <a href="javascript:void(0)" class="btn-edit-sku" title="Edit SKU" style="margin-left:6px;color:#3498db;"><i class="fa fa-pencil"></i></a>
+                                        <div class="sku-nama small text-muted"><?= htmlspecialchars((string) $pqc['nama_sku'], ENT_QUOTES, 'UTF-8') ?></div>
+                                    </td>
                                     <td><?= $pqc['no_rak'] ?></td>
                                     <td><?= $pqc['qty'] ?></td>
                                     <td><?= $pqc['kondisi'] ?></td>
@@ -384,6 +387,160 @@ function openSkuImg(src, sku) {
     $('#modal_sku_img_src').attr('src', src);
     $('#modal_sku_img').modal('show');
 }
+
+// Foto gagal dimuat: cadangan lokal/asli ditangani assets/js/foto_sku.js (error pertama);
+// kalau tetap gagal, pakai gambar default.
+function skuFotoGagal(img) {
+    img.__gagal = (img.__gagal || 0) + 1;
+    var batas = img.getAttribute('data-foto-lokal') ? 2 : 1;
+    if (img.__gagal >= batas) {
+        img.removeAttribute('data-foto-lokal');
+        img.onerror = null;
+        img.src = '<?= base_url('assets/img/no-image.png') ?>';
+    }
+}
+
+// Klik gambar / ikon mata -> gambar penuh
+$(document).on('click', '#table-pengembalian-qc .sku-thumb, #table-pengembalian-qc .btn-lihat-foto', function (e) {
+    e.preventDefault();
+    var $td = $(this).closest('td');
+    var img = $td.find('img.sku-thumb')[0];
+    if (!img) return;
+    var sku = $td.closest('tr').find('.sku-teks').text();
+    $('#modal_sku_img_src').removeAttr('data-foto-lokal');
+    if (img.getAttribute('data-foto-lokal')) $('#modal_sku_img_src').attr('data-foto-lokal', img.getAttribute('data-foto-lokal'));
+    openSkuImg(img.getAttribute('src'), sku);
+});
+
+// ===== Edit SKU (ikon pensil) dengan rekomendasi live =====
+var skuEdit = { xhr: null, timer: null, idx: -1 };
+
+function skuEsc(t) { return $('<div>').text(t == null ? '' : t).html(); }
+
+function skuTutupEdit($td) {
+    $td = $td || $('#table-pengembalian-qc .sku-sel.sedang-edit');
+    clearTimeout(skuEdit.timer);
+    if (skuEdit.xhr) { skuEdit.xhr.abort(); skuEdit.xhr = null; }
+    $td.removeClass('sedang-edit').find('.sku-editor').remove();
+    $td.find('.sku-teks, .btn-edit-sku, .sku-nama').show();
+}
+
+$(document).on('click', '#table-pengembalian-qc .btn-edit-sku', function (e) {
+    e.preventDefault();
+    var $td = $(this).closest('.sku-sel');
+    skuTutupEdit();
+    $td.addClass('sedang-edit').find('.sku-teks, .btn-edit-sku, .sku-nama').hide();
+    var $ed = $('<div class="sku-editor">' +
+        '<div class="input-group input-group-sm">' +
+        '<input type="text" class="form-control sku-input" autocomplete="off" placeholder="Ketik SKU baru...">' +
+        '<span class="input-group-btn">' +
+        '<button type="button" class="btn btn-success btn-simpan-sku" title="Simpan"><i class="fa fa-check"></i></button>' +
+        '<button type="button" class="btn btn-default btn-batal-sku" title="Batal"><i class="fa fa-times"></i></button>' +
+        '</span></div>' +
+        '<div class="list-group sku-saran" style="display:none;position:absolute;left:8px;right:8px;z-index:1000;max-height:220px;overflow-y:auto;box-shadow:0 4px 12px rgba(0,0,0,.2);margin:2px 0 0;"></div>' +
+        '<small class="sku-pesan help-block" style="margin:3px 0 0;"></small></div>');
+    $td.append($ed);
+    $ed.find('.sku-input').val($td.find('.sku-teks').text()).focus().select();
+});
+
+function skuTampilSaran($td, list) {
+    var $d = $td.find('.sku-saran').empty();
+    skuEdit.idx = -1;
+    if (!list || !list.length) { $d.hide(); return; }
+    $.each(list, function (i, it) {
+        var $a = $('<a href="javascript:void(0)" class="list-group-item sku-saran-item" style="padding:6px 10px;"></a>').attr('data-sku', it.id_sku);
+        $a.append($('<strong></strong>').text(it.id_sku));
+        if (it.nama_sku) $a.append($('<div class="small text-muted"></div>').text(it.nama_sku));
+        $d.append($a);
+    });
+    $d.show();
+}
+
+$(document).on('input', '#table-pengembalian-qc .sku-input', function () {
+    var $td = $(this).closest('.sku-sel');
+    var q = $.trim($(this).val());
+    $td.find('.sku-pesan').text('');
+    clearTimeout(skuEdit.timer);
+    if (skuEdit.xhr) { skuEdit.xhr.abort(); skuEdit.xhr = null; }
+    if (q.length < 2) { skuTampilSaran($td, []); return; }
+    skuEdit.timer = setTimeout(function () {
+        skuEdit.xhr = $.ajax({
+            url: '<?= base_url('qc-return/get-sku-suggestions') ?>', type: 'GET',
+            data: { q: q }, dataType: 'json'
+        }).done(function (res) {
+            if ($.trim($td.find('.sku-input').val()) !== q) return;
+            skuTampilSaran($td, res && res.data ? res.data.results : []);
+        });
+    }, 180);
+});
+
+$(document).on('mousedown', '#table-pengembalian-qc .sku-saran-item', function (e) {
+    e.preventDefault(); // pertahankan fokus input
+    var $td = $(this).closest('.sku-sel');
+    $td.find('.sku-input').val($(this).attr('data-sku'));
+    skuTampilSaran($td, []);
+    skuSimpan($td);
+});
+
+$(document).on('keydown', '#table-pengembalian-qc .sku-input', function (e) {
+    var $td = $(this).closest('.sku-sel');
+    var $items = $td.find('.sku-saran-item');
+    if (e.which === 40 || e.which === 38) {
+        e.preventDefault();
+        if (!$items.length) return;
+        skuEdit.idx = (skuEdit.idx + (e.which === 40 ? 1 : -1) + $items.length) % $items.length;
+        $items.css('background', '').eq(skuEdit.idx).css('background', '#d9edf7')[0].scrollIntoView({ block: 'nearest' });
+        $td.find('.sku-input').val($items.eq(skuEdit.idx).attr('data-sku'));
+    } else if (e.which === 13) {
+        e.preventDefault(); // jangan submit form bulk
+        skuSimpan($td);
+    } else if (e.which === 27) {
+        e.preventDefault();
+        skuTutupEdit($td);
+    }
+});
+
+$(document).on('click', '#table-pengembalian-qc .btn-batal-sku', function () { skuTutupEdit($(this).closest('.sku-sel')); });
+$(document).on('click', '#table-pengembalian-qc .btn-simpan-sku', function () { skuSimpan($(this).closest('.sku-sel')); });
+
+function skuSimpan($td) {
+    var sku = $.trim($td.find('.sku-input').val());
+    var $pesan = $td.find('.sku-pesan');
+    if (sku === '') { $pesan.attr('class', 'sku-pesan help-block text-danger').text('SKU wajib diisi.'); return; }
+    if ($td.data('menyimpan')) return;
+    $td.data('menyimpan', true);
+    $td.find('.btn-simpan-sku').prop('disabled', true);
+    $.ajax({
+        url: '<?= base_url('purchasing/update-sku-qc') ?>', type: 'POST', dataType: 'json',
+        data: { id: $td.attr('data-id'), sku: sku }
+    }).done(function (res) {
+        if (!res || res.code !== 200) {
+            $pesan.attr('class', 'sku-pesan help-block text-danger').text(res && res.message ? res.message : 'Gagal menyimpan.');
+            return;
+        }
+        var d = res.data, $tr = $td.closest('tr');
+        $td.find('.sku-teks').text(d.sku);
+        $td.find('.sku-nama').text(d.nama_sku);
+        $tr.find('.chk-item').attr('data-sku', d.sku).data('sku', d.sku);
+        var $fotoTd = $tr.find('.sku-foto-sel');
+        var $img = $(d.foto || '<img src="<?= base_url('assets/img/no-image.png') ?>" class="sku-thumb" style="width:50px;height:50px;object-fit:cover;border-radius:6px;cursor:pointer;border:1px solid #ddd;">');
+        $img.attr('onerror', 'skuFotoGagal(this)').attr('alt', d.sku);
+        $fotoTd.find('img.sku-thumb').replaceWith($img);
+        skuTutupEdit($td);
+        var dt = $('#table-pengembalian-qc').DataTable();
+        dt.cell($td[0]).invalidate('dom');
+    }).fail(function () {
+        $pesan.attr('class', 'sku-pesan help-block text-danger').text('Terjadi kesalahan pada server.');
+    }).always(function () {
+        $td.data('menyimpan', false);
+        $td.find('.btn-simpan-sku').prop('disabled', false);
+    });
+}
+
+// Klik di luar editor menutup rekomendasi
+$(document).on('mousedown', function (e) {
+    if (!$(e.target).closest('.sku-editor').length) $('#table-pengembalian-qc .sku-saran').hide();
+});
 
 // Buka modal sesuai action
 function openModalBulk(action) {

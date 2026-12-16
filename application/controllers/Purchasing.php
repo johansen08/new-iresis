@@ -28,6 +28,25 @@ class Purchasing extends MY_Controller
         $this->show($data);
     }
 
+    // Ganti SKU satu baris Pengembalian QC (ikon pensil di kolom SKU). Balasan JSON via make_ajax_response.
+    public function update_sku_qc()
+    {
+        if ($this->input->method() !== 'post') {
+            $this->make_ajax_response(400, 'Metode request tidak valid.');
+        }
+        $hasil = $this->Pengembalian_qc->ganti_sku($this->input->post('id'), $this->input->post('sku'));
+        if (!$hasil['ok']) {
+            $this->make_ajax_response(400, $hasil['pesan']);
+        }
+        $m = $hasil['sku'];
+        $this->make_ajax_response(200, $hasil['pesan'], [
+            'sku'      => $m['id_sku'],
+            'nama_sku' => (string) $m['nama_sku'],
+            'foto'     => foto_sku_img($m['link_foto'], $m['foto_lokal'],
+                'class="sku-thumb" style="width:50px;height:50px;object-fit:cover;border-radius:6px;cursor:pointer;border:1px solid #ddd;" loading="lazy"'),
+        ]);
+    }
+
     public function mark_notif_read()
     {
         $id = $this->input->post('id');

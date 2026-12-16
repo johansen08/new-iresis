@@ -14,26 +14,65 @@ class Pengembalian_qc extends CI_Model {
     {
         // Hanya tampilkan data dengan kondisi REJECT yang belum disortir (status_sortir=0)
         // dan belum diproses (status masih PENDING atau APPROVED)
-        $this->db->select('*');
-        $this->db->from($this->_table);
-        $this->db->where('kondisi', 'REJECT');
-        $this->db->where('dihapus_at IS NULL', NULL, FALSE);
-        $this->db->where('status_sortir', 0);
-        $this->db->where_not_in('status', ['REJECTED', 'REPAIR', 'GIVEAWAY', 'BARANG_TIDAK_ADA']);
+        // LEFT JOIN tblsku (PK id_sku) supaya foto + nama SKU ikut terambil dalam satu query,
+        // tanpa request get_sku_img per baris.
+        $this->db->select('t.*, s.nama_sku, s.link_foto, s.foto_lokal');
+        $this->db->from($this->_table . ' t');
+        $this->db->join('tblsku s', 's.id_sku = t.sku', 'left');
+        $this->db->where('t.kondisi', 'REJECT');
+        $this->db->where('t.dihapus_at IS NULL', NULL, FALSE);
+        $this->db->where('t.status_sortir', 0);
+        $this->db->where_not_in('t.status', ['REJECTED', 'REPAIR', 'GIVEAWAY', 'BARANG_TIDAK_ADA']);
 
         if (!empty($range) && strpos($range, ' - ') !== false) {
             $dates = explode(' - ', $range);
             if (count($dates) == 2) {
                 $start = trim($dates[0]);
                 $end   = trim($dates[1]);
-                $this->db->where('tanggal >=', $start);
-                $this->db->where('tanggal <=', $end);
+                $this->db->where('t.tanggal >=', $start);
+                $this->db->where('t.tanggal <=', $end);
             }
         }
-        
-        $this->db->order_by('tanggal', 'DESC');
+
+        $this->db->order_by('t.tanggal', 'DESC');
 
         return $this->db->get();
+    }
+
+    /**
+     * Ganti SKU satu baris Pengembalian QC yang belum diproses.
+     * SKU baru wajib terdaftar di tblsku (dicocokkan persis, tanpa peduli besar/kecil huruf)
+     * dan dipakai dalam bentuk standarnya (id_sku).
+     *
+     * @return array ['ok'=>bool, 'pesan'=>string, 'sku'=>baris tblsku|null]
+     */
+    public function ganti_sku($id_pengembalian, $sku_baru)
+    {
+        $sku_baru = trim((string) $sku_baru);
+        if ((int) $id_pengembalian <= 0 || $sku_baru === '') {
+            return ['ok' => false, 'pesan' => 'Data tidak lengkap.', 'sku' => null];
+        }
+
+        $master = $this->db->select('id_sku, nama_sku, no_rak, link_foto, foto_lokal')
+            ->where('id_sku', $sku_baru)->get('tblsku')->row_array();
+        if (!$master) {
+            return ['ok' => false, 'pesan' => 'SKU "' . $sku_baru . '" belum terdaftar. Pilih dari rekomendasi.', 'sku' => null];
+        }
+
+        $baris = $this->db->where('id_pengembalian', (int) $id_pengembalian)
+            ->where('kondisi', 'REJECT')->where('status_sortir', 0)
+            ->where('dihapus_at IS NULL', NULL, FALSE)
+            ->get($this->_table)->row_array();
+        if (!$baris) {
+            return ['ok' => false, 'pesan' => 'Data tidak ditemukan atau sudah diproses.', 'sku' => null];
+        }
+
+        if ($baris['sku'] !== $master['id_sku']) {
+            $this->db->where('id_pengembalian', (int) $id_pengembalian)
+                ->where('status_sortir', 0)
+                ->update($this->_table, ['sku' => $master['id_sku'], 'updated_at' => date('Y-m-d H:i:s')]);
+        }
+        return ['ok' => true, 'pesan' => 'SKU berhasil diperbarui.', 'sku' => $master];
     }
     public function get_giveaway($range = null)
     {
