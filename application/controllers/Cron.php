@@ -456,11 +456,26 @@ class Cron extends CI_Controller
 
         $batas = date('Y-m-d H:i:s', time() - ($ambang_menit * 60));
 
+        $this->load->model('video_packing_fcd');
+
+        // Daftar yang akan ditandai dibaca dulu hanya untuk dicatat penyebabnya di
+        // kejadian_video.log (Video_packing_fcd::catat_terputus); penandaannya sendiri tidak berubah.
+        $akan_putus = $this->db->select('id_videopacking, noresi, nama_komputer, id_user, durasi_detik, ukuran_byte, mulai_at')
+            ->where('status', 'MEREKAM')
+            ->where('mulai_at <', $batas)
+            ->limit(500)
+            ->get('tblvideopacking')->result();
+
         $this->db->where('status', 'MEREKAM');
         $this->db->where('mulai_at <', $batas);
         $this->db->update('tblvideopacking', ['status' => 'TERPUTUS']);
 
         $jumlah = $this->db->affected_rows();
+
+        foreach ($akan_putus as $r) {
+            $this->video_packing_fcd->catat_terputus($r, 'cron_menggantung',
+                'umur=' . round((time() - strtotime($r->mulai_at)) / 60) . 'mnt ambang=' . $ambang_menit . 'mnt');
+        }
 
         // Rekaman yang mati di tengah jalan meninggalkan status urutan dan potongan
         // yatim di folder spool; sesi yang masih berjalan selalu menulis ulang

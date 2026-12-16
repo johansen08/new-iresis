@@ -667,11 +667,102 @@ class Video_packing_fcd extends CI_Model
                     'id_videopacking' => (int) $r->id_videopacking,
                     'status'          => 'MEREKAM',
                 ]);
-                $n += $this->db->affected_rows() > 0 ? 1 : 0;
+                if ($this->db->affected_rows() > 0) {
+                    $n++;
+                    $umur_dtk = $now - strtotime($r->mulai_at);
+                    $this->catat_terputus($r, $umur_dtk > self::RETUR_UMUR_MAKS_DETIK ? 'retur_umur' : 'retur_idle',
+                        'umur=' . round($umur_dtk / 60) . 'mnt');
+                }
             }
         }
 
         return $n;
+    }
+
+    /**
+     * Satu baris di application/logs/kejadian_video.log setiap kali sebuah rekaman
+     * ditandai TERPUTUS, supaya penyebabnya bisa ditelusuri tanpa menebak:
+     *   tanggal jam PC user=ID resi dur=Ns terputus_<penyebab> <detail> petunjuk=<jejak> ip=ALAMAT
+     * Penyebab: cron_menggantung, batas_umur, retur_umur, retur_idle. `petunjuk` diambil dari
+     * kejadian terakhir resi itu di log yang sama (tab_ditutup, pindah_menu, kamera_ended,
+     * potongan_gagal, antrean_penuh, ...); `tidak_ada_jejak` berarti PC/jaringan mati tanpa
+     * sempat melapor. Format kolom sama dengan Video_unggah::tulis_log_kejadian. Gagal menulis
+     * log tidak boleh mengganggu penandaan status.
+     *
+     * @param object|array $baris  baris tblvideopacking (butuh noresi; nama_komputer, id_user, durasi_detik, ukuran_byte bila ada)
+     * @param string       $ip     alamat PC bila diketahui (permintaan HTTP), '-' untuk cron
+     */
+    public function catat_terputus($baris, $penyebab, $detail = '', $ip = '-')
+    {
+        try {
+            $b = (object) $baris;
+            $bersih = function ($teks, $maks) {
+                return preg_replace('/[^A-Za-z0-9 =x:\/._,()\-]/', '', substr((string) $teks, 0, $maks));
+            };
+
+            $noresi = $bersih(isset($b->noresi) ? $b->noresi : '', 100);
+            $pc     = $bersih(!empty($b->nama_komputer) ? $b->nama_komputer : '-', 50);
+            $user   = isset($b->id_user) ? (int) $b->id_user : 0;
+            $durasi = isset($b->durasi_detik) ? (int) $b->durasi_detik : 0;
+            $ukuran = isset($b->ukuran_byte) ? (int) $b->ukuran_byte : 0;
+            $ip     = preg_replace('/[^0-9a-fA-F:.\-]/', '', (string) $ip);
+
+            $detail = trim($detail . ' ukuran=' . $ukuran . 'B');
+            $petunjuk = $this->petunjuk_dari_log($noresi);
+
+            @file_put_contents(
+                APPPATH . 'logs/kejadian_video.log',
+                date('Y-m-d H:i:s') . ' ' . ($pc !== '' ? $pc : '-') . ' user=' . $user . ' ' . $noresi
+                    . ' dur=' . $durasi . 's terputus_' . $bersih($penyebab, 30) . ' ' . $bersih($detail, 150)
+                    . ' petunjuk=' . $petunjuk . ' ip=' . ($ip !== '' ? $ip : '-') . PHP_EOL,
+                FILE_APPEND | LOCK_EX
+            );
+        } catch (Throwable $e) {
+            // log tidak boleh mengganggu
+        }
+    }
+
+    /**
+     * Jenis kejadian terakhir resi ini di kejadian_video.log (hanya jenis yang menandai
+     * rekaman berhenti), dibaca dari ±1 MB ujung berkas. 'tidak_ada_jejak' bila tidak ada.
+     */
+    private function petunjuk_dari_log($noresi)
+    {
+        $berkas = APPPATH . 'logs/kejadian_video.log';
+        if ($noresi === '' || !is_file($berkas)) {
+            return 'tidak_ada_jejak';
+        }
+
+        $ukuran = @filesize($berkas);
+        $fp     = @fopen($berkas, 'rb');
+        if (!$fp) {
+            return 'tidak_ada_jejak';
+        }
+        $baca = 1048576;
+        if ($ukuran > $baca) {
+            fseek($fp, -$baca, SEEK_END);
+            fgets($fp); // buang baris pertama yang terpotong
+        }
+        $isi = (string) stream_get_contents($fp);
+        fclose($fp);
+
+        $penanda = ['tab_ditutup', 'pindah_menu', 'kamera_ended', 'potongan_gagal', 'antrean_penuh',
+            'antrean_macet_dipulihkan', 'mati_tak_terduga', 'selesai_tanpa_rekaman', 'retur_batas_ukuran'];
+        $hasil = 'tidak_ada_jejak';
+
+        foreach (explode("\n", $isi) as $baris) {
+            if (strpos($baris, ' ' . $noresi . ' dur=') === FALSE) {
+                continue;
+            }
+            foreach ($penanda as $p) {
+                if (strpos($baris, 's ' . $p . ' ') !== FALSE) {
+                    $hasil = $p; // baris terakhir yang cocok menang
+                    break;
+                }
+            }
+        }
+
+        return $hasil;
     }
 
     /**
