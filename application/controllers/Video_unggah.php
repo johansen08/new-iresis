@@ -412,6 +412,11 @@ class Video_unggah extends CI_Controller
                     'id_videopacking' => (int) $sesi->id_videopacking,
                     'status'          => 'MEREKAM'
                 ]);
+                if ($this->db->affected_rows() > 0) {
+                    $this->video_packing_fcd->catat_terputus($sesi, 'batas_umur',
+                        'umur=' . round((time() - strtotime($sesi->mulai_at)) / 60) . 'mnt seq=' . $seq,
+                        $this->input->ip_address());
+                }
             }
             $this->make_ajax_response(200, 'Rekaman melewati batas durasi, potongan diabaikan.');
         }
