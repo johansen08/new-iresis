@@ -2327,18 +2327,20 @@
         window.setTimeout(pulihkanSisaPenyangga, JEDA_PULIH_ULANG_MS);
     });
 
-    // Tutup rapi saat tab ditinggalkan; potongan yang sudah terkirim tetap aman
-    // walau potongan terakhir belum sempat naik.
+    // Tab ditutup / di-refresh saat merekam: minta konfirmasi dulu. Di beforeunload rekaman TIDAK
+    // dihentikan karena packer masih bisa memilih tetap di halaman; penghentian dan lognya baru di
+    // pagehide (halaman benar-benar pergi). Potongan yang sudah terkirim tetap aman walau potongan
+    // terakhir belum sempat naik. Antrean unggah juga dijaga bila resi potong otomatis.
     window.addEventListener('beforeunload', function (e) {
-        // Resi potong otomatis: minta konfirmasi dan JANGAN hentikan rekaman di sini --
-        // packer masih bisa memilih tetap di halaman.
-        if (jagaAntrean && (sedangMerekam() || sisaUnggah())) {
+        if (sedangMerekam() || (jagaAntrean && sisaUnggah())) {
             e.preventDefault();
             e.returnValue = '';
-            return;
         }
+    });
+
+    window.addEventListener('pagehide', function () {
         if (sedangMerekam()) {
-            laporKejadian('tab_ditutup', 'beforeunload saat merekam');
+            laporKejadian('tab_ditutup', 'halaman ditinggalkan saat merekam');
             hentikan();
         }
     });
