@@ -34,7 +34,8 @@ class Xlsx_cepat
      *
      * @param string $path       Lokasi file .xlsx
      * @param string $kolom_maks Kolom terakhir yang dibaca (mis. 'W'); kolom di
-     *                           kanannya diabaikan supaya array tetap ramping
+     *                           kanannya diabaikan supaya array tetap ramping.
+     *                           '' = ikuti lebar baris header (baris pertama)
      * @return array             Baris ala toArray() dengan referensi sel
      * @throws Exception         Bila file bukan xlsx yang bisa dibaca
      */
@@ -187,7 +188,8 @@ class Xlsx_cepat
             throw new Exception('XML lembar kerja tidak bisa dibaca');
         }
 
-        $idx_maks = $this->indeks_kolom($kolom_maks);
+        $ikut_header = $kolom_maks === '';
+        $idx_maks = $ikut_header ? 16384 : $this->indeks_kolom($kolom_maks); // 16384 = XFD
         $kolom = [];
         for ($i = 1; $i <= $idx_maks; $i++) {
             $kolom[$i] = $this->huruf_kolom($i);
@@ -247,6 +249,18 @@ class Xlsx_cepat
                         $baris[$kolom[$sel_idx]] = $this->konversi_nilai($sel_tipe, $nilai);
                     }
                 } elseif ($nama === 'row' && $baris !== null) {
+                    // Mode ikut header: setelah baris pertama, pangkas ke lebarnya
+                    // supaya baris data tidak membawa ribuan kolom kosong.
+                    if ($ikut_header) {
+                        $ikut_header = false;
+                        $idx_maks = 0;
+                        foreach (array_values($baris) as $i => $isi) {
+                            if ($isi !== null) $idx_maks = $i + 1;
+                        }
+                        $baris = array_slice($baris, 0, $idx_maks, true);
+                        $kolom = array_slice($kolom, 0, $idx_maks, true);
+                        $baris_kosong = array_slice($baris_kosong, 0, $idx_maks, true);
+                    }
                     $rows[$no_baris] = $baris;
                     $baris = null;
                 }
