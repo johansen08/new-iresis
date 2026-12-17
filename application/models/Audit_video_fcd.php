@@ -377,9 +377,11 @@ class Audit_video_fcd extends CI_Model
             "SELECT DATE(mulai_at) AS tgl, COALESCE(NULLIF(nama_komputer, ''), '-') AS pc, COUNT(*) AS n, HOUR(mulai_at) AS jam
                FROM tblvideopacking WHERE mulai_at >= ? AND jenis = 'NORMAL' AND status = 'TERPUTUS'
               GROUP BY DATE(mulai_at), pc, HOUR(mulai_at)", [$dari]);
+        $q_resi = $this->db->query(
+            "SELECT DATE(mulai_at) AS tgl, noresi FROM tblvideopacking WHERE mulai_at >= ? AND jenis = 'NORMAL' AND status = 'TERPUTUS'", [$dari]);
         $this->db->db_debug = $db_debug;
 
-        if (!$q_hari || !$q_pc) {
+        if (!$q_hari || !$q_pc || !$q_resi) {
             return NULL;
         }
 
@@ -401,6 +403,25 @@ class Audit_video_fcd extends CI_Model
 
         $log = $this->baca_log_terputus($dari);
 
+        // Dihentikan sebelum scan kedua tetapi TIDAK berstatus TERPUTUS (biasanya tercatat SELESAI),
+        // supaya tidak terhitung dua kali dengan kolom Terputus.
+        $resi_putus = [];
+        foreach ($q_resi->result_array() as $r) {
+            $resi_putus[$r['tgl']][$r['noresi']] = TRUE;
+        }
+        $dini_hari = [];
+        $dini_daftar = [];
+        foreach ($log['dihentikan'] as $tgl => $per_resi) {
+            foreach ($per_resi as $resi => $e) {
+                if (isset($resi_putus[$tgl][$resi])) {
+                    continue;
+                }
+                $dini_hari[$tgl][$e['sebab']] = ($dini_hari[$tgl][$e['sebab']] ?? 0) + 1;
+                $dini_daftar[] = $e;
+            }
+        }
+        usort($dini_daftar, function ($a, $b) { return strcmp($b['waktu'], $a['waktu']); });
+
         $baris = [];
         $sum_total = 0;
         $sum_putus = 0;
@@ -419,6 +440,8 @@ class Audit_video_fcd extends CI_Model
                 'pc'       => array_slice($pc, 0, 3, TRUE),
                 'petunjuk' => $log['petunjuk'][$tgl] ?? [],
                 'penyebab' => $log['penyebab'][$tgl] ?? [],
+                'dini'     => array_sum($dini_hari[$tgl] ?? []),
+                'dini_sebab' => $dini_hari[$tgl] ?? [],
             ];
             $sum_total += $d['total'];
             $sum_putus += $d['putus'];
@@ -433,6 +456,8 @@ class Audit_video_fcd extends CI_Model
             'per_pc'       => array_slice($pc_total, 0, 8, TRUE),
             'per_jam'      => $jam,
             'gelombang'    => $log['gelombang'],
+            'dini'         => count($dini_daftar),
+            'dini_daftar'  => array_slice($dini_daftar, 0, 30),
             'log_dari'     => $log['log_dari'],
             'lonjakan_min' => self::LONJAKAN_MIN,
             'lonjakan_pct' => self::LONJAKAN_PCT,
@@ -445,7 +470,7 @@ class Audit_video_fcd extends CI_Model
      */
     private function baca_log_terputus($dari)
     {
-        $hasil = ['penyebab' => [], 'petunjuk' => [], 'gelombang' => [], 'log_dari' => NULL];
+        $hasil = ['penyebab' => [], 'petunjuk' => [], 'gelombang' => [], 'dihentikan' => [], 'log_dari' => NULL];
         $berkas = APPPATH . 'logs/kejadian_video.log';
         $f = is_file($berkas) ? @fopen($berkas, 'rb') : FALSE;
         if (!$f) {
@@ -474,6 +499,18 @@ class Audit_video_fcd extends CI_Model
                     continue;
                 }
                 $j = $t[$i + 1] ?? '';
+                // Rekaman dihentikan sebelum scan kedua: satu per resi per tanggal (kejadian pertama).
+                $resi = $t[$i - 1] ?? '';
+                $sebab_dini = $this->sebab_dihentikan($j, $l);
+                if ($sebab_dini !== NULL && $resi !== '' && strncmp($resi, 'user=', 5) !== 0 && !isset($hasil['dihentikan'][$tgl][$resi])) {
+                    $hasil['dihentikan'][$tgl][$resi] = [
+                        'waktu' => $tgl . ' ' . substr($t[1] ?? '', 0, 5),
+                        'pc'    => $t[2] ?? '-',
+                        'resi'  => $resi,
+                        'dtk'   => (int) substr($kata, 4),
+                        'sebab' => $sebab_dini,
+                    ];
+                }
                 if (strncmp($j, 'terputus_', 9) === 0) {
                     $sebab = substr($j, 9);
                     $hasil['penyebab'][$tgl][$sebab] = ($hasil['penyebab'][$tgl][$sebab] ?? 0) + 1;
@@ -504,6 +541,26 @@ class Audit_video_fcd extends CI_Model
         $hasil['gelombang'] = array_slice($hasil['gelombang'], 0, 10);
 
         return $hasil;
+    }
+
+    /** Sebab yang ditampilkan bila kejadian log berarti rekaman dihentikan sebelum scan kedua; NULL bila bukan. */
+    private function sebab_dihentikan($jenis, $baris)
+    {
+        switch ($jenis) {
+            case 'pindah_menu_sengaja':
+                return 'sengaja pindah menu';
+            case 'pindah_menu':
+                if (strpos($baris, 'keadaan=galat') !== FALSE) {
+                    return 'halaman galat';
+                }
+                return strpos($baris, 'keadaan=muat') !== FALSE ? 'halaman macet memuat' : 'pindah menu';
+            case 'tab_ditutup':
+                return 'tab ditutup';
+            case 'mati_tak_terduga':
+                return 'kamera/recorder mati';
+        }
+
+        return NULL;
     }
 
     private function pc_teratas(array $per_pc)
