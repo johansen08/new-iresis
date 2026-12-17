@@ -22,6 +22,7 @@ class Scan_paket_ndd_new extends MY_Controller
     {
         parent::__construct();
         $this->load->model('scan_logistic_fcd');
+        $this->load->model('receipt_fcd');
         $this->load->model('scan_paket_ndd_new_fcd');
         $this->load->model('lost_scan_picker_fcd');
         $this->load->model('lost_scan_selesai_fcd');
@@ -54,21 +55,30 @@ class Scan_paket_ndd_new extends MY_Controller
             $this->make_ajax_response(400, INVALID_REQUEST_METHOD);
         }
 
-        $noresi = $this->input->post('noresi');
+        // Barcode yang discan boleh no resi atau no pesanan.
+        $scan   = $this->receipt_fcd->resi_dari_scan($this->input->post('noresi'));
+        $noresi = $scan['noresi'];
         $is_ndd = $this->input->post('is_ndd');
         $type   = ($is_ndd === 'true') ? 'NDD' : 'HO';
+
+        if ($scan['ganda']) {
+            $this->make_ajax_response(400, $this->receipt_fcd->pesan_pesanan_ganda($noresi, $scan['ganda']),
+                $this->tempel_waktu(['EXCEPTION_CODE' => 'ORDER_AMBIGUOUS'], $t_masuk));
+        }
 
         $save = $this->scan_logistic_fcd->save_scan($noresi, $this->data['user'], $type);
 
         if (isset($save['error'])) {
             $code = isset($save['code']) ? $save['code'] : 400;
             $data = isset($save['data']) ? $save['data'] : [];
+            $data['noresi'] = $noresi;
             $this->make_ajax_response($code, $save['message'], $this->tempel_waktu($data, $t_masuk));
         }
 
         if (isset($save['affected_rows']) && $save['affected_rows'] > 0) {
             $msg = isset($save['message']) ? $save['message'] : 'Data berhasil disimpan';
             $this->make_ajax_response(201, $msg, $this->tempel_waktu([
+                'noresi'       => $noresi,
                 'type'         => $save['type'],
                 'ho_inserted'  => !empty($save['ho_inserted']),
                 'ndd_inserted' => !empty($save['ndd_inserted']),

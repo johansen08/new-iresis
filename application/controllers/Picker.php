@@ -45,7 +45,15 @@ class Picker extends MY_Controller
             $this->make_ajax_response(400, INVALID_REQUEST_METHOD);
         }
 
-        $picking['noresi'] = $this->input->post('noresi');
+        // Barcode yang discan boleh no resi atau no pesanan.
+        $this->load->model('receipt_fcd');
+        $scan = $this->receipt_fcd->resi_dari_scan($this->input->post('noresi'));
+        if ($scan['ganda']) {
+            $this->make_ajax_response(400, $this->receipt_fcd->pesan_pesanan_ganda($scan['noresi'], $scan['ganda']), ['EXCEPTION_CODE' => 'ORDER_AMBIGUOUS']);
+        }
+        $noresi = $scan['noresi'];
+
+        $picking['noresi'] = $noresi;
         $picking['yangambil_pegawai'] = $this->input->post('id_pegawaipicker');
         $picking['pending'] = '';
         
@@ -140,7 +148,7 @@ class Picker extends MY_Controller
             // JS terpaksa menebak dari teks pesan -- tebakannya meleset karena pesan
             // double berbunyi "sudah di-picker", tidak cocok dengan kata kunci yang
             // dicari, jadi double dan resi tidak ditemukan berbunyi sama.
-            $this->make_ajax_response($save['code'], $save['message'], $save['data'] ?? []);
+            $this->make_ajax_response($save['code'], $save['message'], ($save['data'] ?? []) + ['noresi' => $noresi]);
         }
 
         if ($save['affected_rows'] > 0) {
@@ -152,6 +160,7 @@ class Picker extends MY_Controller
             echo json_encode([
                 'code' => 201,
                 'message' => SUCCESS_SAVE_DATA,
+                'noresi' => $noresi,
                 'items' => $save['items'] ?? []
             ]);
             exit;

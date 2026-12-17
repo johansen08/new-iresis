@@ -251,6 +251,53 @@ class Receipt_fcd extends CI_Model
         return !empty($row) ? $row['noresi'] : null;
     }
 
+    /**
+     * Nomor resi untuk meja scan (Picker, Packer Webcam, HO/NDD New) yang juga
+     * menerima barcode no pesanan. Lihat docs/SCAN_NO_PESANAN.md.
+     *
+     * Nomor resi didahulukan. Kalau bukan resi, dicari sebagai no pesanan.
+     * Beda dengan resolve_noresi(): pesanan dengan lebih dari satu resi TIDAK
+     * dipilihkan, karena salah pilih berarti salah paket.
+     *
+     * @return array ['noresi' => string, 'ganda' => string[]]. Kalau 'ganda'
+     *               terisi, scan harus ditolak. Keyword yang tidak dikenal
+     *               dikembalikan apa adanya supaya ditolak jalur "tidak ditemukan".
+     */
+    function resi_dari_scan($keyword)
+    {
+        $keyword = trim((string) $keyword);
+        $hasil = ['noresi' => $keyword, 'ganda' => []];
+
+        if ($keyword === ''
+            || $this->db->where('noresi', $keyword)->count_all_results('tblprintresi') > 0) {
+            return $hasil;
+        }
+
+        $rows = $this->db->distinct()
+            ->select('t.noresi')
+            ->from('tbldetailprintresi d')
+            ->join('tblprintresi t', 't.id_printresi = d.id_resi')
+            ->where('d.no_pesanan', $keyword)
+            ->limit(5)
+            ->get()
+            ->result_array();
+
+        if (count($rows) === 1) {
+            $hasil['noresi'] = $rows[0]['noresi'];
+        } elseif (count($rows) > 1) {
+            $hasil['ganda'] = array_column($rows, 'noresi');
+        }
+
+        return $hasil;
+    }
+
+    /** Pesan penolakan untuk no pesanan yang punya lebih dari satu resi. */
+    function pesan_pesanan_ganda($no_pesanan, array $daftar_resi)
+    {
+        return 'No pesanan ' . $no_pesanan . ' punya lebih dari satu resi ('
+            . implode(', ', $daftar_resi) . '). Scan nomor resi di paketnya.';
+    }
+
     function get_total_scan_user($id_user)
     {
         $this->db->select('count(1) as total_scan');

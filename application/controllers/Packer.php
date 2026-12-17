@@ -347,11 +347,19 @@ class Packer extends MY_Controller
             // tidak ada sama sekali -- browser tanpa JS, atau permintaan yang
             // dirakit di luar halaman -- kamera dianggap tidak siap, karena
             // packing tanpa rekaman memang tidak boleh dimulai.
-            $scan = $this->handle_double_scan_state_webcam(
-                $noresi,
-                (string) $this->input->post('kamera_status'),
-                $data['session_status']
-            );
+            // Barcode yang discan boleh no resi atau no pesanan. Diubah ke no
+            // resi SEBELUM siklus double-scan, supaya scan pertama dan kedua
+            // dikenali sebagai resi yang sama dan video memakai no resi.
+            $dari_scan = $this->receipt_fcd->resi_dari_scan($noresi);
+            $noresi    = $dari_scan['noresi'];
+
+            $scan = $dari_scan['ganda']
+                ? $this->tolak_pesanan_ganda($noresi, $dari_scan['ganda'])
+                : $this->handle_double_scan_state_webcam(
+                    $noresi,
+                    (string) $this->input->post('kamera_status'),
+                    $data['session_status']
+                );
 
             $scan_feedback = $scan ? $scan['feedback'] : null;
             $resi_tampil   = $scan ? $scan['resi_tampil'] : $noresi;
@@ -449,6 +457,25 @@ class Packer extends MY_Controller
 
         $this->show($data, 'packer/scan_packer_webcam');
 	}
+
+    /**
+     * No pesanan dengan lebih dari satu resi: ditolak tanpa menyentuh siklus
+     * scan, dan layar tetap menampilkan resi yang sedang dikerjakan (kalau ada).
+     */
+    private function tolak_pesanan_ganda($no_pesanan, array $daftar_resi)
+    {
+        $state = $this->session->userdata('packer_double_scan_webcam');
+
+        return [
+            'feedback' => [
+                'status'     => 'pesanan_ganda',
+                'type'       => 'error',
+                'message'    => $this->receipt_fcd->pesan_pesanan_ganda($no_pesanan, $daftar_resi),
+                'auto_saved' => false,
+            ],
+            'resi_tampil' => (!empty($state['resi']) && !empty($state['count'])) ? $state['resi'] : '',
+        ];
+    }
 
     /**
      * Resi mana yang boleh direkam pada request ini.
