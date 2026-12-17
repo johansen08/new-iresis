@@ -47,6 +47,19 @@ class Purchasing extends MY_Controller
         ]);
     }
 
+    // Ganti Tgl Masuk satu baris Pengembalian QC (ikon pensil di kolom Tgl Masuk).
+    public function update_tanggal_qc()
+    {
+        if ($this->input->method() !== 'post') {
+            $this->make_ajax_response(400, 'Metode request tidak valid.');
+        }
+        $hasil = $this->Pengembalian_qc->ganti_tanggal($this->input->post('id'), $this->input->post('tanggal'));
+        if (!$hasil['ok']) {
+            $this->make_ajax_response(400, $hasil['pesan']);
+        }
+        $this->make_ajax_response(200, $hasil['pesan'], ['tanggal' => $hasil['tanggal']]);
+    }
+
     public function mark_notif_read()
     {
         $id = $this->input->post('id');
