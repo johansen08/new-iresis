@@ -2006,6 +2006,10 @@ class Receipt_fcd extends CI_Model
                         if ($marketplace === 'lazada' && ($kurir === '' || in_array($kurir, ['jne', 'ninja', 'j&t', 'jnt', 'jnt-fierra', 'jnt-kav-dpr', 'sicepat', 'sicepat - rekom'], true))) {
                             $kurir = 'lazada';
                         }
+                        // Resi GTL (GoTo Logistics) tetap GOTO walau teks kurir di file kosong/tidak dikenali.
+                        if ($kurir === '' && stripos((string) $noresi, 'GTL') === 0) {
+                            $kurir = 'goto';
+                        }
                         if ($kurir === 'jnt') {
                             $tanggal_pesan_date = $combineDateTime($excelDateToPhpDate($row['D'] ?? null), $excelTimeToPhpTime($row['E'] ?? null));
                             $dateStr = $tanggal_pesan_date ? substr($tanggal_pesan_date, 0, 10) : '';
@@ -2111,6 +2115,10 @@ class Receipt_fcd extends CI_Model
                 // Override: if marketplace is Lazada but detected courier is JNE, Ninja, J&T, or SiCepat, force Lazada courier
                 if ($marketplace === 'lazada' && ($kurir === '' || in_array($kurir, ['jne', 'ninja', 'j&t', 'jnt', 'jnt-fierra', 'jnt-kav-dpr', 'sicepat', 'sicepat - rekom'], true))) {
                     $kurir = 'lazada';
+                }
+                // Resi GTL (GoTo Logistics) tetap GOTO walau teks kurir di file kosong/tidak dikenali.
+                if ($kurir === '' && stripos((string) $noresi, 'GTL') === 0) {
+                    $kurir = 'goto';
                 }
                 if ($kurir === 'jnt') {
                     $tanggal_pesan_date = $combineDateTime($excelDateToPhpDate($row['D'] ?? null), $excelTimeToPhpTime($row['E'] ?? null));
