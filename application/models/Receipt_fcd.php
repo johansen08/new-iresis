@@ -1514,6 +1514,82 @@ class Receipt_fcd extends CI_Model
     }
 
     /**
+     * Dari daftar id_printresi, kembalikan yang belum punya satu pun baris rincian.
+     * $kunci = true (hanya di dalam transaksi): header dikunci dan rincian dibaca versi
+     * terbaru, bukan snapshot awal transaksi.
+     */
+    private function id_tanpa_rincian(array $ids, bool $kunci = false): array
+    {
+        $kosong = [];
+        foreach (array_chunk(array_values(array_unique(array_map('intval', $ids))), 1000) as $chunk) {
+            $in = implode(',', $chunk);
+            if ($kunci && $this->db->query("SELECT id_printresi FROM tblprintresi WHERE id_printresi IN ($in) FOR UPDATE") === FALSE) {
+                throw new Exception('Gagal mengunci resi: ' . $this->pesan_error_db());
+            }
+            $query = $this->db->query("SELECT id_resi FROM tbldetailprintresi WHERE id_resi IN ($in)"
+                . ($kunci ? ' LOCK IN SHARE MODE' : ''));
+            if ($query === FALSE) {
+                throw new Exception('Gagal memeriksa rincian resi: ' . $this->pesan_error_db());
+            }
+            $ada = [];
+            foreach ($query->result() as $row) {
+                $ada[(int) $row->id_resi] = true;
+            }
+            foreach ($chunk as $id) {
+                if (!isset($ada[$id])) $kosong[] = $id;
+            }
+        }
+        return $kosong;
+    }
+
+    /**
+     * Susun baris tbldetailprintresi dari peta rincian. $id_resi_map: noresi => id_printresi;
+     * resi yang tidak ada di peta dilewati.
+     */
+    private function baris_rincian(array $detail_map, array $id_resi_map): array
+    {
+        // Backfill no_rak dari master tblsku untuk detail yang no_rak-nya kosong.
+        // Sumber data spt Jubelio core-api tidak punya nomor rak (itu data internal
+        // iresis) -> tanpa ini, tampilan packer (get_receipt_for_packer baca
+        // dr.no_rak) jadi kosong.
+        $rak_map = [];
+        $skus_need_rak = [];
+        foreach ($detail_map as $detail) {
+            if (($detail['no_rak'] ?? '') === '' && !empty($detail['sku'])) {
+                $skus_need_rak[$detail['sku']] = true;
+            }
+        }
+        foreach (array_chunk(array_keys($skus_need_rak), 1000) as $sku_chunk) {
+            $this->db->select('id_sku, no_rak');
+            $this->db->from('tblsku');
+            $this->db->where_in('id_sku', array_map('strval', $sku_chunk));
+            foreach ($this->db->get()->result() as $srow) {
+                $rak_map[$srow->id_sku] = $srow->no_rak;
+            }
+        }
+
+        $rows = [];
+        foreach ($detail_map as $detail) {
+            $id_resi = $id_resi_map[$detail['noresi']] ?? null;
+            if (!$id_resi) continue;
+
+            $no_rak = $detail['no_rak'] ?? '';
+            if ($no_rak === '' && isset($rak_map[$detail['sku']])) {
+                $no_rak = $rak_map[$detail['sku']];
+            }
+
+            $rows[] = [
+                'id_resi'    => $id_resi,
+                'no_pesanan' => $detail['no_pesanan'],
+                'sku'        => $detail['sku'],
+                'no_rak'     => $no_rak,
+                'jumlah'     => $detail['jumlah']
+            ];
+        }
+        return $rows;
+    }
+
+    /**
      * Impor baris laporan penjualan Jubelio (key kolom A..W) ke tblprintresi +
      * tbldetailprintresi. Dipakai menu Upload Resi, Cron::auto_upload_resi, dan
      * Cron::auto_upload_resi_api.
@@ -1774,6 +1850,38 @@ class Receipt_fcd extends CI_Model
             $di_arsip = $this->Arsip_fcd->noresi_di_arsip($calon_baru);
             $dilewati_arsip = [];
 
+            // Resi lama tanpa rincian SKU: di-scan di Scan Resi (hanya header) SEBELUM file
+            // pesanannya diunggah. Tanpa ini rinciannya kosong selamanya, karena resi yang
+            // sudah ada hanya diperbarui headernya.
+            $id_lama = $existing_noresi;
+            foreach ($update_candidates as $n => $c) {
+                $id_lama[$n] = (int) $c['id_printresi'];
+            }
+            $belum = array_flip($this->id_tanpa_rincian(array_values($id_lama)));
+            $tanpa_rincian = [];    // NORESI => id_printresi
+            foreach ($id_lama as $n => $id) {
+                if (isset($belum[$id])) $tanpa_rincian[strtoupper(trim((string) $n))] = $id;
+            }
+            $isi_detail_map = [];
+            $total_resi_diisi = 0;
+
+            // Rincian dijumlahkan per noresi + no_pesanan + sku
+            $kumpulkan_rincian = function (array &$map, array $row) {
+                $noresi = $row['B'];
+                $detail_key = $noresi . '-' . $row['A'] . '-' . $row['P'];
+                if (!isset($map[$detail_key])) {
+                    $map[$detail_key] = [
+                        'noresi'     => $noresi,
+                        'no_pesanan' => $row['A'],
+                        'sku'        => $row['P'],
+                        'no_rak'     => $row['R'] ?? '',
+                        'jumlah'     => (int)($row['Q'] ?? 0)
+                    ];
+                } else {
+                    $map[$detail_key]['jumlah'] += (int)($row['Q'] ?? 0);
+                }
+            };
+
             $batch_header_map = [];
             $batch_detail_map = [];
             $batch_update_map = [];
@@ -1800,6 +1908,11 @@ class Receipt_fcd extends CI_Model
                 if (isset($di_arsip[$kunci_resi])) {
                     $dilewati_arsip[$kunci_resi] = true;
                     continue;
+                }
+
+                // Resi lama yang rinciannya kosong: kumpulkan, header tetap diproses di bawah
+                if (isset($tanpa_rincian[$kunci_resi])) {
+                    $kumpulkan_rincian($isi_detail_map, $row);
                 }
 
                 // Skip if already exists and is COMPLETED
@@ -1970,9 +2083,6 @@ class Receipt_fcd extends CI_Model
                     $id_kurir = $kurir_map[$kurir] ?? 99;
                 }
 
-                // Always set detail_key
-                $detail_key = "$noresi-$no_pesanan-$sku";
-
                 // Header: one per noresi
                 if (!isset($batch_header_map[$noresi])) {
                     $now = date('Y-m-d H:i:s');
@@ -2001,18 +2111,7 @@ class Receipt_fcd extends CI_Model
                     }
                 }
 
-                // Detail: sum per noresi + no_pesanan + sku
-                if (!isset($batch_detail_map[$detail_key])) {
-                    $batch_detail_map[$detail_key] = [
-                        'noresi'     => $noresi,
-                        'no_pesanan' => $no_pesanan,
-                        'sku'        => $sku,
-                        'no_rak'     => $row['R'] ?? '',
-                        'jumlah'     => (int)($row['Q'] ?? 0)
-                    ];
-                } else {
-                    $batch_detail_map[$detail_key]['jumlah'] += (int)($row['Q'] ?? 0);
-                }
+                $kumpulkan_rincian($batch_detail_map, $row);
             }
 
             // Satu baris log per unggahan: urutan tanggal yang terdeteksi, jumlah
@@ -2065,47 +2164,8 @@ class Receipt_fcd extends CI_Model
                     }
                 }
 
-                // Backfill no_rak dari master tblsku untuk detail yang no_rak-nya
-                // kosong. Sumber data spt Jubelio core-api tidak punya nomor rak
-                // (itu data internal iresis) -> tanpa ini, tampilan packer
-                // (get_receipt_for_packer baca dr.no_rak) jadi kosong.
-                $rak_map = [];
-                $skus_need_rak = [];
-                foreach ($batch_detail_map as $detail) {
-                    if (($detail['no_rak'] ?? '') === '' && !empty($detail['sku'])) {
-                        $skus_need_rak[$detail['sku']] = true;
-                    }
-                }
-                if (!empty($skus_need_rak)) {
-                    foreach (array_chunk(array_keys($skus_need_rak), 1000) as $sku_chunk) {
-                        $this->db->select('id_sku, no_rak');
-                        $this->db->from('tblsku');
-                        $this->db->where_in('id_sku', $sku_chunk);
-                        foreach ($this->db->get()->result() as $srow) {
-                            $rak_map[$srow->id_sku] = $srow->no_rak;
-                        }
-                    }
-                }
-
                 // Prepare Detail Rows
-                $detail_rows = [];
-                foreach ($batch_detail_map as $detail) {
-                    $id_resi = $id_resi_map[$detail['noresi']] ?? null;
-                    if (!$id_resi) continue;
-
-                    $no_rak = $detail['no_rak'] ?? '';
-                    if ($no_rak === '' && isset($rak_map[$detail['sku']])) {
-                        $no_rak = $rak_map[$detail['sku']];
-                    }
-
-                    $detail_rows[] = [
-                        'id_resi'    => $id_resi,
-                        'no_pesanan' => $detail['no_pesanan'],
-                        'sku'        => $detail['sku'],
-                        'no_rak'     => $no_rak,
-                        'jumlah'     => $detail['jumlah']
-                    ];
-                }
+                $detail_rows = $this->baris_rincian($batch_detail_map, $id_resi_map);
 
                 // Insert Details in batches
                 $jumlah_detail = count($detail_rows);
@@ -2146,6 +2206,26 @@ class Receipt_fcd extends CI_Model
                 }
             }
 
+            // Isi rincian resi lama yang kosong. Ditaruh paling akhir supaya kunci barisnya
+            // sebentar. Header dikunci lalu dicek ulang: unggahan lain yang berjalan
+            // bersamaan menunggu di sini, jadi rincian tidak terisi dua kali.
+            if ($isi_detail_map) {
+                $id_map = [];
+                foreach ($isi_detail_map as $d) {
+                    $id_map[$d['noresi']] = $tanpa_rincian[strtoupper(trim((string) $d['noresi']))];
+                }
+                $masih_kosong = array_flip($this->id_tanpa_rincian(array_values($id_map), true));
+                $id_map = array_filter($id_map, function ($id) use ($masih_kosong) {
+                    return isset($masih_kosong[$id]);
+                });
+                foreach (array_chunk($this->baris_rincian($isi_detail_map, $id_map), $batch_size) as $chunk) {
+                    if ($this->db->insert_batch('tbldetailprintresi', $chunk) === FALSE) {
+                        throw new Exception('Gagal mengisi rincian resi lama: ' . $this->pesan_error_db());
+                    }
+                }
+                $total_resi_diisi = count(array_unique($id_map));
+            }
+
             // Complete transaction
             $lapor('commit', 'Menyelesaikan transaksi database...', 96);
             $this->db->trans_complete();
@@ -2159,6 +2239,9 @@ class Receipt_fcd extends CI_Model
             $message = "Total Data Terinput: $total_success_insert | Dilewati: $total_skip_insert | Duplikat: $total_duplicate_skip | Diupdate: $total_updated | Data Tidak Berubah: $total_skip_update_same_status";
             if ($kol_label !== null) {
                 $message .= ' | Label status diisi pada resi COMPLETED lama: ' . count($batch_label_map);
+            }
+            if ($total_resi_diisi) {
+                $message .= ' | Rincian SKU diisi pada resi lama: ' . $total_resi_diisi . ' resi';
             }
             if ($dilewati_arsip) {
                 $message .= ' | Sudah di arsip (dilewati, tidak diperbarui): ' . count($dilewati_arsip) . ' resi';
