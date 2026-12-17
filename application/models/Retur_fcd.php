@@ -1946,13 +1946,12 @@ class Retur_fcd extends CI_Model
      */
     public function parse_jubelio_spreadsheet($tmp_name)
     {
-        $reader = \PhpOffice\PhpSpreadsheet\IOFactory::createReader(
-            \PhpOffice\PhpSpreadsheet\IOFactory::identify($tmp_name)
-        );
-        $reader->setReadDataOnly(true);
-        $spreadsheet = $reader->load($tmp_name);
-        $sheet = $spreadsheet->getActiveSheet();
-        $raw   = $sheet->toArray(null, true, true, true);
+        // Pembaca streaming: PhpSpreadsheet memakan memori sampai ~7 GB untuk
+        // laporan retur setahun (100 ribu+ baris). .xls tetap jatuh ke PhpSpreadsheet.
+        // '' = baca selebar header, supaya tidak ada kolom yang terpotong.
+        $CI =& get_instance();
+        $CI->load->library('xlsx_cepat');
+        $raw = $CI->xlsx_cepat->baca_dengan_fallback($tmp_name, '');
 
         if (count($raw) < 2) {
             throw new \Exception('File tidak berisi data.');
