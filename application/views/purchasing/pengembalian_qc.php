@@ -132,7 +132,10 @@
                                         ?>
                                         <a href="javascript:void(0)" class="btn-lihat-foto" title="Lihat gambar penuh" style="margin-left:4px;color:#555;"><i class="fa fa-eye"></i></a>
                                     </td>
-                                    <td><?= $pqc['tanggal'] ?></td>
+                                    <td class="tgl-sel" data-id="<?= (int) $pqc['id_pengembalian'] ?>" style="white-space:nowrap;">
+                                        <span class="tgl-teks"><?= htmlspecialchars($pqc['tanggal'], ENT_QUOTES, 'UTF-8') ?></span>
+                                        <a href="javascript:void(0)" class="btn-edit-tgl" title="Edit tanggal" style="margin-left:6px;color:#3498db;"><i class="fa fa-pencil"></i></a>
+                                    </td>
                                     <td class="sku-sel" data-id="<?= (int) $pqc['id_pengembalian'] ?>" style="position:relative;min-width:170px;">
                                         <span class="sku-teks"><?= htmlspecialchars($pqc['sku'], ENT_QUOTES, 'UTF-8') ?></span>
                                         <a href="javascript:void(0)" class="btn-edit-sku" title="Edit SKU" style="margin-left:6px;color:#3498db;"><i class="fa fa-pencil"></i></a>
@@ -327,7 +330,7 @@ $(document).ready(function() {
 
     // Check All
     $('#check-all').click(function() { $('.chk-item').prop('checked', this.checked); });
-    $(document).on('change', '.chk-item', function() {
+    $(document).off('change.pqcchk').on('change.pqcchk', '.chk-item', function() {
         if (!$(this).prop("checked")) $("#check-all").prop('checked', false);
         if ($('.chk-item:checked').length == $('.chk-item').length) $("#check-all").prop('checked', true);
     });
@@ -400,8 +403,11 @@ function skuFotoGagal(img) {
     }
 }
 
+// Menu dimuat ulang lewat AJAX tanpa reload: lepas handler lama supaya tidak menumpuk.
+$(document).off('.pqc');
+
 // Klik gambar / ikon mata -> gambar penuh
-$(document).on('click', '#table-pengembalian-qc .sku-thumb, #table-pengembalian-qc .btn-lihat-foto', function (e) {
+$(document).on('click.pqc', '#table-pengembalian-qc .sku-thumb, #table-pengembalian-qc .btn-lihat-foto', function (e) {
     e.preventDefault();
     var $td = $(this).closest('td');
     var img = $td.find('img.sku-thumb')[0];
@@ -425,10 +431,11 @@ function skuTutupEdit($td) {
     $td.find('.sku-teks, .btn-edit-sku, .sku-nama').show();
 }
 
-$(document).on('click', '#table-pengembalian-qc .btn-edit-sku', function (e) {
+$(document).on('click.pqc', '#table-pengembalian-qc .btn-edit-sku', function (e) {
     e.preventDefault();
     var $td = $(this).closest('.sku-sel');
     skuTutupEdit();
+    tglTutupEdit();
     $td.addClass('sedang-edit').find('.sku-teks, .btn-edit-sku, .sku-nama').hide();
     var $ed = $('<div class="sku-editor">' +
         '<div class="input-group input-group-sm">' +
@@ -456,7 +463,7 @@ function skuTampilSaran($td, list) {
     $d.show();
 }
 
-$(document).on('input', '#table-pengembalian-qc .sku-input', function () {
+$(document).on('input.pqc', '#table-pengembalian-qc .sku-input', function () {
     var $td = $(this).closest('.sku-sel');
     var q = $.trim($(this).val());
     $td.find('.sku-pesan').text('');
@@ -474,7 +481,7 @@ $(document).on('input', '#table-pengembalian-qc .sku-input', function () {
     }, 180);
 });
 
-$(document).on('mousedown', '#table-pengembalian-qc .sku-saran-item', function (e) {
+$(document).on('mousedown.pqc', '#table-pengembalian-qc .sku-saran-item', function (e) {
     e.preventDefault(); // pertahankan fokus input
     var $td = $(this).closest('.sku-sel');
     $td.find('.sku-input').val($(this).attr('data-sku'));
@@ -482,7 +489,7 @@ $(document).on('mousedown', '#table-pengembalian-qc .sku-saran-item', function (
     skuSimpan($td);
 });
 
-$(document).on('keydown', '#table-pengembalian-qc .sku-input', function (e) {
+$(document).on('keydown.pqc', '#table-pengembalian-qc .sku-input', function (e) {
     var $td = $(this).closest('.sku-sel');
     var $items = $td.find('.sku-saran-item');
     if (e.which === 40 || e.which === 38) {
@@ -500,8 +507,8 @@ $(document).on('keydown', '#table-pengembalian-qc .sku-input', function (e) {
     }
 });
 
-$(document).on('click', '#table-pengembalian-qc .btn-batal-sku', function () { skuTutupEdit($(this).closest('.sku-sel')); });
-$(document).on('click', '#table-pengembalian-qc .btn-simpan-sku', function () { skuSimpan($(this).closest('.sku-sel')); });
+$(document).on('click.pqc', '#table-pengembalian-qc .btn-batal-sku', function () { skuTutupEdit($(this).closest('.sku-sel')); });
+$(document).on('click.pqc', '#table-pengembalian-qc .btn-simpan-sku', function () { skuSimpan($(this).closest('.sku-sel')); });
 
 function skuSimpan($td) {
     var sku = $.trim($td.find('.sku-input').val());
@@ -537,8 +544,73 @@ function skuSimpan($td) {
     });
 }
 
+// ===== Edit Tgl Masuk (ikon pensil) =====
+function tglTutupEdit($td) {
+    $td = $td || $('#table-pengembalian-qc .tgl-sel.sedang-edit');
+    $td.removeClass('sedang-edit').find('.tgl-editor').remove();
+    $td.find('.tgl-teks, .btn-edit-tgl').show();
+}
+
+$(document).on('click.pqc', '#table-pengembalian-qc .btn-edit-tgl', function (e) {
+    e.preventDefault();
+    var $td = $(this).closest('.tgl-sel');
+    tglTutupEdit();
+    skuTutupEdit();
+    $td.addClass('sedang-edit').find('.tgl-teks, .btn-edit-tgl').hide();
+    var $ed = $('<div class="tgl-editor" style="width:215px;">' +
+        '<div class="input-group input-group-sm">' +
+        '<input type="date" class="form-control tgl-input" min="2020-01-01" max="<?= date('Y-m-d') ?>">' +
+        '<span class="input-group-btn">' +
+        '<button type="button" class="btn btn-success btn-simpan-tgl" title="Simpan"><i class="fa fa-check"></i></button>' +
+        '<button type="button" class="btn btn-default btn-batal-tgl" title="Batal"><i class="fa fa-times"></i></button>' +
+        '</span></div>' +
+        '<small class="tgl-pesan help-block text-danger" style="margin:3px 0 0;white-space:normal;"></small></div>');
+    $td.append($ed);
+    $ed.find('.tgl-input').val($td.find('.tgl-teks').text()).focus();
+});
+
+$(document).on('keydown.pqc', '#table-pengembalian-qc .tgl-input', function (e) {
+    var $td = $(this).closest('.tgl-sel');
+    if (e.which === 13) {
+        e.preventDefault(); // jangan submit form bulk
+        tglSimpan($td);
+    } else if (e.which === 27) {
+        e.preventDefault();
+        tglTutupEdit($td);
+    }
+});
+
+$(document).on('click.pqc', '#table-pengembalian-qc .btn-batal-tgl', function () { tglTutupEdit($(this).closest('.tgl-sel')); });
+$(document).on('click.pqc', '#table-pengembalian-qc .btn-simpan-tgl', function () { tglSimpan($(this).closest('.tgl-sel')); });
+
+function tglSimpan($td) {
+    var tgl = $td.find('.tgl-input').val();
+    var $pesan = $td.find('.tgl-pesan');
+    if (!tgl) { $pesan.text('Tanggal wajib diisi lengkap.'); return; }
+    if ($td.data('menyimpan')) return;
+    $td.data('menyimpan', true);
+    $td.find('.btn-simpan-tgl').prop('disabled', true);
+    $.ajax({
+        url: '<?= base_url('purchasing/update-tanggal-qc') ?>', type: 'POST', dataType: 'json',
+        data: { id: $td.attr('data-id'), tanggal: tgl }
+    }).done(function (res) {
+        if (!res || res.code !== 200) {
+            $pesan.text(res && res.message ? res.message : 'Gagal menyimpan.');
+            return;
+        }
+        $td.find('.tgl-teks').text(res.data.tanggal);
+        tglTutupEdit($td);
+        $('#table-pengembalian-qc').DataTable().cell($td[0]).invalidate('dom');
+    }).fail(function () {
+        $pesan.text('Terjadi kesalahan pada server.');
+    }).always(function () {
+        $td.data('menyimpan', false);
+        $td.find('.btn-simpan-tgl').prop('disabled', false);
+    });
+}
+
 // Klik di luar editor menutup rekomendasi
-$(document).on('mousedown', function (e) {
+$(document).on('mousedown.pqc', function (e) {
     if (!$(e.target).closest('.sku-editor').length) $('#table-pengembalian-qc .sku-saran').hide();
 });
 

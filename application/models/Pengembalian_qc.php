@@ -40,6 +40,39 @@ class Pengembalian_qc extends CI_Model {
     }
 
     /**
+     * Ganti Tgl Masuk satu baris Pengembalian QC yang belum diproses.
+     * Format wajib YYYY-MM-DD, tanggal harus ada di kalender, mulai 2020, tidak boleh melewati hari ini.
+     *
+     * @return array ['ok'=>bool, 'pesan'=>string, 'tanggal'=>string|null]
+     */
+    public function ganti_tanggal($id_pengembalian, $tanggal)
+    {
+        $tanggal = trim((string) $tanggal);
+        $d = DateTime::createFromFormat('!Y-m-d', $tanggal);
+        if ((int) $id_pengembalian <= 0 || !$d || $d->format('Y-m-d') !== $tanggal) {
+            return ['ok' => false, 'pesan' => 'Tanggal tidak valid.', 'tanggal' => null];
+        }
+        if ($tanggal < '2020-01-01' || $tanggal > date('Y-m-d')) {
+            return ['ok' => false, 'pesan' => 'Tanggal harus antara 01-01-2020 dan hari ini.', 'tanggal' => null];
+        }
+
+        $baris = $this->db->where('id_pengembalian', (int) $id_pengembalian)
+            ->where('kondisi', 'REJECT')->where('status_sortir', 0)
+            ->where('dihapus_at IS NULL', NULL, FALSE)
+            ->get($this->_table)->row_array();
+        if (!$baris) {
+            return ['ok' => false, 'pesan' => 'Data tidak ditemukan atau sudah diproses.', 'tanggal' => null];
+        }
+
+        if ($baris['tanggal'] !== $tanggal) {
+            $this->db->where('id_pengembalian', (int) $id_pengembalian)
+                ->where('status_sortir', 0)
+                ->update($this->_table, ['tanggal' => $tanggal, 'updated_at' => date('Y-m-d H:i:s')]);
+        }
+        return ['ok' => true, 'pesan' => 'Tanggal berhasil diperbarui.', 'tanggal' => $tanggal];
+    }
+
+    /**
      * Ganti SKU satu baris Pengembalian QC yang belum diproses.
      * SKU baru wajib terdaftar di tblsku (dicocokkan persis, tanpa peduli besar/kecil huruf)
      * dan dipakai dalam bentuk standarnya (id_sku).

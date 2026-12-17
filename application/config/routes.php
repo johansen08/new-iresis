@@ -558,6 +558,7 @@ $route['purchasing/update_status_repair']   = 'purchasing/update_status_repair';
 $route['purchasing/update-no-penyesuaian']  = 'purchasing/update_no_penyesuaian';
 $route['purchasing/bulk_no_penyesuaian']    = 'purchasing/bulk_no_penyesuaian';
 $route['purchasing/update-sku-qc']          = 'purchasing/update_sku_qc';
+$route['purchasing/update-tanggal-qc']      = 'purchasing/update_tanggal_qc';
 $route['purchasing/mark-notif-read']        = 'purchasing/mark_notif_read';
 $route['purchasing/mark-all-notif-read']    = 'purchasing/mark_all_notif_read';
 $route['purchasing/process-bulk-qc']        = 'purchasing/process_bulk_qc';
