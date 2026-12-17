@@ -338,8 +338,12 @@ $(document).ready(function() {
             success: function(response) {
                 var data = response.data || {};
                 var w = catatWaktu(t0, data);
+                // Yang discan bisa no pesanan: pakai no resi dari server untuk
+                // tampilan, suara kurir, dan panel lost scan.
+                var discan = noresi;
+                noresi = data.noresi || noresi;
                 if (response.code === 201) {
-                    recent[noresi] = Date.now();
+                    recent[discan] = recent[noresi] = Date.now();
                     pruneRecent();
                     showSuccess(noresi, item.mode, data, w);
                 } else {

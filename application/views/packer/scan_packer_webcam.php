@@ -943,6 +943,7 @@
     resi_sudah_selesai: { judul: 'Resi Sudah Di-packing', ikon: 'fa-ban',          warna: '#d9534f' },
     resi_tidak_dikenal: { judul: 'Resi Tidak Ditemukan',  ikon: 'fa-question',     warna: '#d9534f' },
     resi_tidak_layak:   { judul: 'Jangan Dipacking',      ikon: 'fa-ban',          warna: '#d9534f' },
+    pesanan_ganda:      { judul: 'Scan Nomor Resi',       ikon: 'fa-clone',        warna: '#f0ad4e' },
     kamera_belum_siap:  { judul: 'Kamera Belum Siap',     ikon: 'fa-video-camera', warna: '#d9534f' },
     sesi_tidak_aktif:   { judul: 'Status Belum Aktif',    ikon: 'fa-user-times',   warna: '#d9534f' }
   };
@@ -1349,7 +1350,7 @@
       }
     } else if (status === 'scan_terlalu_cepat') {
       audioId = 'audio-double';
-    } else if (status === 'scan_beda_resi') {
+    } else if (status === 'scan_beda_resi' || status === 'pesanan_ganda') {
       audioId = 'audio-wrong';
     } else if (status === 'resi_tidak_layak') {
       // Nada "cancel" dipisahkan dari nada error biasa: resi batal, resi sudah

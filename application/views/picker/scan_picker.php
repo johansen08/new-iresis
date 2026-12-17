@@ -661,16 +661,19 @@
           if (typeof data === 'string') {
              try { data = JSON.parse(data); } catch(e) {}
           }
+
+          // Yang discan bisa no pesanan; server mengirim balik no resinya.
+          var resiTampil = (data && (data.noresi || (data.data && data.data.noresi))) || noresiValue;
           
           if (data && (data.code === 200 || data.code === 201)) {
             // Success feedback
             $("#div_container_latest_receipt").removeClass("tile-danger tile-default").addClass("tile-success");
-            $("#span_latest_receipt").text(noresiValue);
+            $("#span_latest_receipt").text(resiTampil);
             $("#p_latest_receipt_message").text("Nomor resi terakhir yang sudah di-scan Picker");
   
             // Play success sound (Alexis)
             playAudio('audio-alexis');
-            pushHistory(noresiValue, 'SCAN PICKER BERHASIL', true, ms);
+            pushHistory(resiTampil, 'SCAN PICKER BERHASIL', true, ms);
 
             // UPDATE SUMMARY STATE if available
             console.log('Scan Response Data:', data);
@@ -707,13 +710,13 @@
             // Rollback counter on error
             total_scan.value = Number(total_scan.value) - 1;
 
-            $("#span_latest_receipt").text(noresiValue);
+            $("#span_latest_receipt").text(resiTampil);
             $("#div_container_latest_receipt").removeClass("tile-default tile-success").addClass("tile-danger");
             $("#p_latest_receipt_message").text(msg);
 
             // Suara dipilih dari EXCEPTION_CODE; teks pesan cuma cadangan.
             var kode = (data && data.data) ? data.data.EXCEPTION_CODE : '';
-            pushHistory(noresiValue, msg, false, ms);
+            pushHistory(resiTampil, msg, false, ms);
             playScanErrorAudio(msg, kode);
           }
         },
