@@ -3,7 +3,7 @@
 # Aman dijalankan ulang (task ditimpa). Di luar 03.00-07.00 cron-nya sendiri menolak jalan.
 $nama = 'IRESIS - Pindah video ke HDD'
 $aksi = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument 'C:\xampp\htdocs\new-iresis\scripts\pindah_video_senyap.vbs'
-$pemicu = New-ScheduledTaskTrigger -Daily -At '03:00'
+$pemicu = New-ScheduledTaskTrigger -Daily -At '03:15'
 $setelan = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable `
     -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 5)
 Register-ScheduledTask -TaskName $nama -Action $aksi -Trigger $pemicu -Settings $setelan `

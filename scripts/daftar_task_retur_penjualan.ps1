@@ -1,9 +1,9 @@
-# Mendaftarkan task "IRESIS - Upload retur penjualan" di Windows Task Scheduler: 06.00, 12.00, 20.00.
+# Mendaftarkan task "IRESIS - Upload retur penjualan" di Windows Task Scheduler: 06.00, 12.00, 22.25.
 # Jalankan sekali:  powershell -ExecutionPolicy Bypass -File scripts\daftar_task_retur_penjualan.ps1
 # Aman dijalankan ulang (task ditimpa). Setelan meniru task IRESIS lain (user interaktif, IgnoreNew).
 $nama = 'IRESIS - Upload retur penjualan'
 $aksi = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument 'C:\xampp\htdocs\new-iresis\scripts\retur_penjualan_senyap.vbs'
-$pemicu = @('06:00', '12:00', '20:00') | ForEach-Object { New-ScheduledTaskTrigger -Daily -At $_ }
+$pemicu = @('06:00', '12:00', '22:25') | ForEach-Object { New-ScheduledTaskTrigger -Daily -At $_ }
 $setelan = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable `
     -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 2)
 Register-ScheduledTask -TaskName $nama -Action $aksi -Trigger $pemicu -Settings $setelan `

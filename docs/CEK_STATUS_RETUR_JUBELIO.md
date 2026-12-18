@@ -1,6 +1,6 @@
 # Cek Status Jubelio — tab Belum Terima & Sudah Verifikasi
 
-Task Scheduler **"IRESIS - Cek status retur Jubelio"** jalan **06.30, 11.30, 20.30**. Tugasnya: pesanan yang di Daftar Retur
+Task Scheduler **"IRESIS - Cek status retur Jubelio"** jalan **06.30, 12.30, 22.45**. Tugasnya: pesanan yang di Daftar Retur
 Penjualan masih tercatat retur (tab **Belum Terima** + **Belum Terima (Hangus)** dan **Sudah Verifikasi**) dicek ke Jubelio.
 
 ## Masalah

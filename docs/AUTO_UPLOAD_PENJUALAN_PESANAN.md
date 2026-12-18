@@ -1,6 +1,6 @@
 # Auto Upload Daftar Penjualan (Pesanan) 3 Bulan — update status & tanggal/waktu retur
 
-Task Scheduler **"IRESIS - Upload penjualan pesanan 3 bulan"** jalan **tiap hari 22.00**: unduh laporan
+Task Scheduler **"IRESIS - Upload penjualan pesanan 3 bulan"** jalan **tiap hari 22.10**: unduh laporan
 *Daftar Penjualan (Pesanan)* Jubelio untuk **90 hari terakhir**, lalu unggah ke IRESIS lewat `cron/auto_upload_resi`
 (logika sama dengan menu **Upload Resi**: `Receipt_fcd::insert_receipt()`).
 
@@ -79,7 +79,7 @@ Exit code 1 bila ada potongan gagal (*Last Run Result* = 1 di Task Scheduler). B
 |------|--------|
 | `scripts/auto_upload_penjualan_pesanan.py` | Program utama (memakai ulang fungsi Jubelio dari `auto_upload_retur_penjualan.py`) |
 | `scripts/penjualan_pesanan_senyap.vbs` | Pembungkus tanpa jendela konsol (dipanggil Task Scheduler) |
-| `scripts/daftar_task_penjualan_pesanan.ps1` | Mendaftarkan task harian 22.00 (aman diulang) |
+| `scripts/daftar_task_penjualan_pesanan.ps1` | Mendaftarkan task harian 22.10 (aman diulang) |
 
 Butuh `scripts/jubelio_credentials.py` dan `scripts/secrets_local.py` (`IRESIS_CRON_TOKEN`, `IRESIS_BASE_URL`) — sama dengan skrip lain.
 
@@ -92,7 +92,7 @@ powershell -ExecutionPolicy Bypass -File scripts\daftar_task_penjualan_pesanan.p
 Uji tanpa menulis ke DB: `python scripts\auto_upload_penjualan_pesanan.py --tanpa-upload --hari 14`.
 Uji tulis kecil: `python scripts\auto_upload_penjualan_pesanan.py --hari 7`.
 
-Jam 22.00 dipilih setelah cek status retur 20.30 selesai dan sebelum arsip 01.00 / refresh status 03.00, di luar jam kerja
+Jam 22.10 dipilih setelah jam operasional (08.00-22.00) dan backup DB 22.00 selesai dan sebelum arsip 01.00 / refresh status 03.00, di luar jam kerja
 (upsert besar membebani MySQL). Ubah jam di `daftar_task_penjualan_pesanan.ps1`.
 
 ## Cadangan & pembatalan

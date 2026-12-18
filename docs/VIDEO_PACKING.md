@@ -393,7 +393,7 @@ sebagian gagal tersimpan.
   Pembaca memakai `path_simpan`, lalu mencari di folder cepat dan folder utama bila tidak ketemu.
 - `video_packing_sisa_min_gb` (bawaan 100): kalau sisa drive cepat di bawah ini, rekaman baru langsung ke
   folder utama. Drive C: dipakai bersama MariaDB. Dengan sisa 351 GB muat sekitar 3 hari rekaman.
-- `Cron::pindah_video` (task "IRESIS - Pindah video ke HDD", 03.00; hanya jalan 03.00-07.00, tidak mulai
+- `Cron::pindah_video` (task "IRESIS - Pindah video ke HDD", 03.15; hanya jalan 03.00-07.00, tidak mulai
   menyalin setelah 06.45). Per kelompok 16 GB:
   1. SALIN sambil menghitung SHA-1 sumber;
   2. CEK baca ulang salinan di HDD, ukuran dan SHA-1 harus sama;
