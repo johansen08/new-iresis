@@ -57,7 +57,7 @@ $config['purna_sinkron_maks_jam'] = 36;
 
 // Tabel prod yang TIDAK disalin ke arsip: pola nama (substring, tanpa regex)
 // untuk tabel sisa/backup yang tidak sengaja tertinggal di prod.
-$config['kecuali_pola'] = array('_corrupt_', '_bak_', '_backup', '_dup_', 'tmp_');
+$config['kecuali_pola'] = array('_corrupt_', '_bak_', '_backup', '_dup_', 'tmp_', 'bak_', 'bk_');
 
 // Tabel prod yang tidak disalin, disebut namanya satu per satu.
 $config['kecuali_tabel'] = array();
