@@ -3,7 +3,7 @@
 # Aman dijalankan ulang (task ditimpa). Setelan meniru task IRESIS lain (user interaktif, IgnoreNew).
 $nama = 'IRESIS - Upload penjualan pesanan 3 bulan'
 $aksi = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument 'C:\xampp\htdocs\new-iresis\scripts\penjualan_pesanan_senyap.vbs'
-$pemicu = New-ScheduledTaskTrigger -Daily -At '22:00'
+$pemicu = New-ScheduledTaskTrigger -Daily -At '22:10'
 $setelan = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable `
     -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 5)
 Register-ScheduledTask -TaskName $nama -Action $aksi -Trigger $pemicu -Settings $setelan `
