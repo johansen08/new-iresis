@@ -556,6 +556,8 @@ class Audit_video_fcd extends CI_Model
                 return strpos($baris, 'keadaan=muat') !== FALSE ? 'halaman macet memuat' : 'pindah menu';
             case 'tab_ditutup':
                 return 'tab ditutup';
+            case 'logout_saat_merekam':
+                return 'logout';
             case 'mati_tak_terduga':
                 return 'kamera/recorder mati';
         }

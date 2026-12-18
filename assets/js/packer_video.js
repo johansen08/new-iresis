@@ -1887,7 +1887,16 @@
         sesi = sesiIni;
 
         rec.ondataavailable = function (e) {
-            if (!e.data || !e.data.size) return;
+            if (!e.data || !e.data.size) {
+                // Potongan penutup kosong tidak pernah dikirim, jadi server tidak tahu rekaman selesai
+                // dan barisnya tetap MEREKAM sampai ditutup cron. Dicatat dulu untuk membuktikan
+                // seberapa sering terjadi (kasus GB-13, 17 Des 2026).
+                if (rec.state === 'inactive') {
+                    laporKejadian('penutup_kosong', 'seq=' + sesiIni.seq + ' lama=' +
+                        Math.round((Date.now() - sesiIni.mulai) / 1000) + 's', sesiIni.noresi);
+                }
+                return;
+            }
             catatChunkLag();
             // stop() memindahkan state ke 'inactive' sebelum melepas potongan
             // sisanya, jadi state di sini yang menandai potongan penutup sesi.
@@ -2181,6 +2190,35 @@
         }, true);
     }
 
+    /**
+     * Logout ("Ya, keluar") saat merekam: tanya dulu, catat selagi sesi login masih ada, hentikan
+     * rekaman, lalu beri jeda supaya potongan penutup sempat naik sebelum sesi dihapus.
+     */
+    function pasangPenjagaLogout() {
+        document.addEventListener('click', function (e) {
+            if (!sedangMerekam()) return;
+
+            var a = e.target && e.target.closest ? e.target.closest('a[href="logout"]') : null;
+            if (!a) return;
+
+            e.preventDefault();
+            e.stopImmediatePropagation();
+
+            var resi = sesi ? sesi.noresi : '';
+            var yakin = window.confirm('Rekaman resi ' + resi + ' masih berjalan.\n\n' +
+                'Keluar sekarang akan menghentikan rekaman dan videonya terpotong.\n\nTetap keluar?');
+            if (!yakin) {
+                laporKejadian('logout_dibatalkan', 'packer memilih tetap di halaman');
+                return;
+            }
+
+            laporKejadian('logout_saat_merekam', 'dikonfirmasi packer');
+            hentikan();
+            var tujuan = a.href;
+            window.setTimeout(function () { window.location.href = tujuan; }, 1500);
+        }, true);
+    }
+
     window.PackerVideo = {
         /**
          * Dipanggil view scan packer setiap kali isinya dimuat ulang.
@@ -2317,6 +2355,7 @@
 
     pantauHalaman();
     pasangPenjagaMenu();
+    pasangPenjagaLogout();
     pantauUnggahMacet();
     bacaVersiJsKlien();
     pantauVersiJs();
