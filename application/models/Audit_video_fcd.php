@@ -456,6 +456,7 @@ class Audit_video_fcd extends CI_Model
             'per_pc'       => array_slice($pc_total, 0, 8, TRUE),
             'per_jam'      => $jam,
             'gelombang'    => $log['gelombang'],
+            'diagnosis'    => $this->susun_diagnosis($log['diagnosis']),
             'dini'         => count($dini_daftar),
             'dini_daftar'  => array_slice($dini_daftar, 0, 30),
             'log_dari'     => $log['log_dari'],
@@ -470,7 +471,7 @@ class Audit_video_fcd extends CI_Model
      */
     private function baca_log_terputus($dari)
     {
-        $hasil = ['penyebab' => [], 'petunjuk' => [], 'gelombang' => [], 'dihentikan' => [], 'log_dari' => NULL];
+        $hasil = ['penyebab' => [], 'petunjuk' => [], 'gelombang' => [], 'dihentikan' => [], 'diagnosis' => [], 'log_dari' => NULL];
         $berkas = APPPATH . 'logs/kejadian_video.log';
         $f = is_file($berkas) ? @fopen($berkas, 'rb') : FALSE;
         if (!$f) {
@@ -521,6 +522,22 @@ class Audit_video_fcd extends CI_Model
                         }
                     }
                     $hasil['petunjuk'][$tgl][$pet] = ($hasil['petunjuk'][$tgl][$pet] ?? 0) + 1;
+
+                    $dg = 'tidak_diketahui';
+                    $bk = '';
+                    foreach ($t as $kk) {
+                        if (strncmp($kk, 'diagnosis=', 10) === 0) {
+                            $dg = substr($kk, 10);
+                        } elseif (strncmp($kk, 'bukti=', 6) === 0) {
+                            $bk = substr($kk, 6);
+                        }
+                    }
+                    if (strpos($l, ' diagnosis=') !== FALSE) {
+                        $hasil['diagnosis'][] = [
+                            'waktu' => $tgl . ' ' . substr($t[1] ?? '', 0, 5), 'pc' => $t[2] ?? '-', 'resi' => $resi,
+                            'kode' => $dg, 'bukti' => $bk, 'penyebab' => $sebab,
+                        ];
+                    }
                 } elseif (in_array($j, $henti, TRUE)) {
                     $kunci = $tgl . ' ' . substr($t[1] ?? '', 0, 5);
                     $menit[$kunci]['pc'][$t[2] ?? '-'] = TRUE;
@@ -541,6 +558,34 @@ class Audit_video_fcd extends CI_Model
         $hasil['gelombang'] = array_slice($hasil['gelombang'], 0, 10);
 
         return $hasil;
+    }
+
+    /**
+     * Rincian terputus yang sudah didiagnosis (baris log dengan diagnosis=): 30 terbaru lengkap dengan
+     * sebab, penjelasan, solusi, dan status solusi dari Video_packing_fcd::katalog_diagnosis().
+     */
+    private function susun_diagnosis(array $daftar)
+    {
+        $this->load->model('video_packing_fcd');
+        $katalog = Video_packing_fcd::katalog_diagnosis();
+
+        usort($daftar, function ($a, $b) { return strcmp($b['waktu'], $a['waktu']); });
+        $hitung = [];
+        $baris  = [];
+        foreach ($daftar as $d) {
+            $k = isset($katalog[$d['kode']]) ? $d['kode'] : 'tidak_diketahui';
+            $hitung[$k] = ($hitung[$k] ?? 0) + 1;
+            if (count($baris) < 30) {
+                $baris[] = $d + ['sebab' => $katalog[$k][0], 'penjelasan' => $katalog[$k][1], 'solusi' => $katalog[$k][2], 'status' => $katalog[$k][3]];
+            }
+        }
+        arsort($hitung);
+        $ringkas = [];
+        foreach ($hitung as $k => $n) {
+            $ringkas[] = ['kode' => $k, 'n' => $n, 'sebab' => $katalog[$k][0], 'penjelasan' => $katalog[$k][1], 'solusi' => $katalog[$k][2], 'status' => $katalog[$k][3]];
+        }
+
+        return ['ringkas' => $ringkas, 'daftar' => $baris];
     }
 
     /** Sebab yang ditampilkan bila kejadian log berarti rekaman dihentikan sebelum scan kedua; NULL bila bukan. */

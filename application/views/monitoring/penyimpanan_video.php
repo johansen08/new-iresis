@@ -321,6 +321,24 @@ if (!empty($akses_ditolak)) : ?>
         }).join('') + '</tbody></table></details>';
     }
 
+    var dg = t.diagnosis;
+    if (dg && dg.daftar && dg.daftar.length) {
+      var STATUS = { sudah: ['Sudah dicegah di kode', '#065f46'], sebagian: ['Dikurangi, bisa terjadi', '#92400e'], manual: ['Perlu tindakan IT/lokasi', '#b91c1c'], selidik: ['Penyebab dasar diselidiki', '#4b5563'] };
+      var lencana = function (s) { var x = STATUS[s] || ['-', '#4b5563']; return '<span style="color:' + x[1] + ';font-weight:600;">' + esc(x[0]) + '</span>'; };
+      h += '<details open style="margin-top:10px;"><summary style="cursor:pointer;font-weight:600;">Penyebab &amp; solusi video terputus (' + nf(dg.daftar.length) + ' terbaru yang sudah didiagnosis otomatis)</summary>' +
+        '<table class="table table-condensed" style="max-width:1100px;margin:6px 0 0;"><thead><tr><th>Penyebab</th><th class="text-right">Jumlah</th><th>Penjelasan</th><th>Solusi</th><th>Status</th></tr></thead><tbody>' +
+        dg.ringkas.map(function (x) {
+          return '<tr><td><b>' + esc(x.sebab) + '</b></td><td class="text-right">' + nf(x.n) + '</td><td>' + esc(x.penjelasan) + '</td><td>' + esc(x.solusi) + '</td><td>' + lencana(x.status) + '</td></tr>';
+        }).join('') + '</tbody></table>' +
+        '<table class="table table-condensed" style="max-width:1100px;margin:8px 0 0;"><thead><tr><th>Waktu</th><th>PC</th><th>No. resi</th><th>Penyebab</th><th>Bukti</th></tr></thead><tbody>' +
+        dg.daftar.map(function (x) {
+          return '<tr><td>' + esc(bulan(x.waktu.substr(0, 10))) + ' ' + esc(x.waktu.substr(11)) + '</td><td>' + esc(x.pc) + '</td><td>' + esc(x.resi) + '</td><td>' + esc(x.sebab) +
+            '</td><td style="word-break:break-all;color:#6b7280;">' + esc(x.bukti.replace(/,/g, ', ')) + '</td></tr>';
+        }).join('') + '</tbody></table></details>';
+    } else {
+      h += '<div class="cat" style="color:#6b7280;margin-top:8px;">Penyebab &amp; solusi: belum ada video terputus yang didiagnosis otomatis (diagnosis berlaku untuk video yang ditandai terputus sejak rilis ini).</div>';
+    }
+
     if (t.gelombang && t.gelombang.length) {
       h += '<div class="pv-alert waspada" style="display:flex;margin-top:8px;"><i class="fa fa-exclamation-circle"></i><span><b>Kejadian serempak</b> (&ge; 3 PC berhenti dalam satu menit, tanda gangguan bersama): ' +
         t.gelombang.slice(0, 5).map(function (g) { return esc(bulan(g.waktu.substr(0, 10))) + ' ' + esc(g.waktu.substr(11)) + ' &mdash; ' + g.pc + ' PC (' + esc(g.jenis.join(', ').replace(/_/g, ' ')) + ')'; }).join('; ') + '.</span></div>';

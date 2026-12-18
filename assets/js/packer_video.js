@@ -1894,6 +1894,9 @@
                 if (rec.state === 'inactive') {
                     laporKejadian('penutup_kosong', 'seq=' + sesiIni.seq + ' lama=' +
                         Math.round((Date.now() - sesiIni.mulai) / 1000) + 's', sesiIni.noresi);
+                    // Tetap kirim penutup (berkas 0 byte) sebagai tanda selesai, kalau sebelumnya sudah ada
+                    // potongan berisi: tanpa ini server tidak tahu rekaman selesai dan menandainya TERPUTUS.
+                    if (sesiIni.seq > 0) antreChunk(sesiIni, e.data || new Blob([], { type: sesiIni.mime }), true);
                 }
                 return;
             }
