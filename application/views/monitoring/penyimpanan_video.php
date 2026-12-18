@@ -314,10 +314,10 @@ if (!empty($akses_ditolak)) : ?>
 
     if (t.dini_daftar && t.dini_daftar.length) {
       h += '<details style="margin-top:8px;"><summary style="cursor:pointer;font-weight:600;">Dihentikan sebelum scan kedua: ' + nf(t.dini) + ' video (tidak berstatus Terputus). Lihat ' + nf(t.dini_daftar.length) + ' terbaru</summary>' +
-        '<table class="table table-condensed" style="max-width:760px;margin:6px 0 0;"><thead><tr><th>Waktu</th><th>PC</th><th>No. resi</th><th class="text-right">Terekam</th><th>Sebab</th></tr></thead><tbody>' +
+        '<table class="table table-condensed" style="max-width:1100px;margin:6px 0 0;"><thead><tr><th>Waktu</th><th>PC</th><th>No. resi</th><th class="text-right">Terekam</th><th>Sebab</th><th>Solusi</th></tr></thead><tbody>' +
         t.dini_daftar.map(function (x) {
           return '<tr><td>' + esc(bulan(x.waktu.substr(0, 10))) + ' ' + esc(x.waktu.substr(11)) + '</td><td>' + esc(x.pc) + '</td><td>' + esc(x.resi) +
-            '</td><td class="text-right">' + nf(x.dtk) + ' dtk</td><td>' + esc(x.sebab) + '</td></tr>';
+            '</td><td class="text-right">' + nf(x.dtk) + ' dtk</td><td>' + esc(x.sebab) + '</td><td style="white-space:normal;color:#4b5563;">' + esc(x.solusi || '-') + '</td></tr>';
         }).join('') + '</tbody></table></details>';
     }
 

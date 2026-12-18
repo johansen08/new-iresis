@@ -800,6 +800,8 @@ class Video_packing_fcd extends CI_Model
                 'Konfirmasi tutup tab (sejak 17 Des 2026). Pastikan PC packer sudah memuat JS terbaru (F5 saat tidak merekam).', 'sudah'],
             'pindah_menu' => ['Halaman hilang saat merekam', 'Area halaman packer diganti menu lain atau tertahan spinner/galat lebih dari batas (24 dtk menu lain, 3 menit galat/muat).',
                 'Penjaga pindah menu dan toleransi muat lambat 3 menit sudah ada. Bila serempak di banyak PC, periksa server (listrik/UPS, Apache, MariaDB).', 'sudah'],
+            'pindah_menu_sengaja' => ['Packer sengaja pindah menu saat merekam', 'Packer menekan menu lain dan memilih tetap pindah di dialog konfirmasi, sehingga rekaman dihentikan sebelum scan kedua.',
+                'Ingatkan packer menyelesaikan scan kedua (atau Batal Scan) sebelum membuka menu lain; bila perlu menu lain, selesaikan resi yang sedang direkam dulu.', 'sudah'],
             'kamera_mati' => ['Kamera atau recorder berhenti sendiri', 'Kamera terlepas, driver macet, atau MediaRecorder error sehingga rekaman berhenti tanpa tindakan packer.',
                 'Periksa kabel USB dan colok ulang kamera, coba port USB lain, tutup aplikasi lain yang memakai kamera, ganti kamera bila berulang di PC yang sama.', 'manual'],
             'unggah_lambat' => ['Unggahan tidak mengejar rekaman', 'Antrean potongan di browser penuh atau potongan gagal terkirim: jaringan atau server lambat/tersendat.',
@@ -868,6 +870,10 @@ class Video_packing_fcd extends CI_Model
             $bukti[] = 'spool:tidak_ada';
         }
 
+        // Query diagnosis tidak boleh menghentikan penandaan TERPUTUS (db_debug CI akan exit saat query gagal).
+        $db_debug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+
         $restart = FALSE;
         $q = $this->db->query("SHOW GLOBAL STATUS LIKE 'Uptime'");
         if ($q && ($r = $q->row_array()) && isset($r['Value']) && !empty($b->mulai_at)) {
@@ -885,6 +891,8 @@ class Video_packing_fcd extends CI_Model
                 $bukti[] = 'direkam_ulang:ya';
             }
         }
+
+        $this->db->db_debug = $db_debug;
 
         $kode = 'tidak_diketahui';
         if ($penyebab === 'batas_umur') {

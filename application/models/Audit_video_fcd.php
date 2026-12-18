@@ -348,6 +348,17 @@ class Audit_video_fcd extends CI_Model
         return $hasil;
     }
 
+    /** Sebab "dihentikan dini" (teks tampilan) => kode di Video_packing_fcd::katalog_diagnosis(). */
+    const KODE_DIAGNOSIS_DINI = [
+        'sengaja pindah menu'   => 'pindah_menu_sengaja',
+        'pindah menu'           => 'pindah_menu',
+        'halaman galat'         => 'pindah_menu',
+        'halaman macet memuat'  => 'pindah_menu',
+        'tab ditutup'           => 'tab_ditutup',
+        'kamera/recorder mati'  => 'kamera_mati',
+        'logout'                => 'logout',
+    ];
+
     /** Lonjakan harian: >= 3 terputus dan >= 0,2% dari rekaman selesai+terputus. */
     const LONJAKAN_MIN = 3;
     const LONJAKAN_PCT = 0.2;
@@ -411,12 +422,17 @@ class Audit_video_fcd extends CI_Model
         }
         $dini_hari = [];
         $dini_daftar = [];
+        $this->load->model('video_packing_fcd');
+        $katalog_dini = Video_packing_fcd::katalog_diagnosis();
         foreach ($log['dihentikan'] as $tgl => $per_resi) {
             foreach ($per_resi as $resi => $e) {
                 if (isset($resi_putus[$tgl][$resi])) {
                     continue;
                 }
                 $dini_hari[$tgl][$e['sebab']] = ($dini_hari[$tgl][$e['sebab']] ?? 0) + 1;
+                $kode_dini = self::KODE_DIAGNOSIS_DINI[$e['sebab']] ?? 'tidak_diketahui';
+                $e['solusi'] = $katalog_dini[$kode_dini][2];
+                $e['status'] = $katalog_dini[$kode_dini][3];
                 $dini_daftar[] = $e;
             }
         }
