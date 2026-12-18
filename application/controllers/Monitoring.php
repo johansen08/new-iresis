@@ -308,7 +308,7 @@ class Monitoring extends MY_Controller
         }
         $this->load->model('penyimpanan_video_fcd');
 
-        $snapshot = $this->penyimpanan_video_fcd->snapshot();
+        $snapshot = $this->penyimpanan_video_fcd->snapshot(TRUE);
         if ($snapshot === NULL) {
             $this->make_ajax_response(500, 'Data penyimpanan gagal dihitung. Coba lagi sebentar lagi.');
         }

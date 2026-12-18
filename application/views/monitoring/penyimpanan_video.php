@@ -189,7 +189,9 @@ if (!empty($akses_ditolak)) : ?>
   function isiKartu(d) {
     $e('pv_sub').innerHTML = 'Folder <b>' + esc(d.folder) + '</b> · satuan seperti Windows (1 TB = 1024 GB) · dihitung ' + esc(d.dihitung_pada.substr(11, 5));
     angka('pv_total', d.terpakai_video);
-    $e('pv_total_cat').innerHTML = '<b>' + nf(d.total_video) + '</b> video'
+    $e('pv_total_cat').innerHTML = '<b>' + nf(d.total_video) + '</b> video yang berkasnya masih ada'
+      + (d.berkas_hilang && d.berkas_hilang.n ? '<br><span title="Baris database yang berkasnya sudah tidak ada di folder video (dibuang manual); tidak ikut dihitung.">' + nf(d.berkas_hilang.n) + ' catatan berkasnya sudah tidak ada (tidak dihitung)</span>' : '')
+      + (d.berkas_hilang && !d.berkas_hilang.disk_dibaca ? '<br><b>Folder video tidak terbaca</b>: angka memakai catatan database.' : '')
       + (d.terpakai_disk !== null ? '<br>Terpakai di drive (semua data): <b>' + ukuran(d.terpakai_disk) + '</b>' : '');
 
     var est = d.perkiraan;

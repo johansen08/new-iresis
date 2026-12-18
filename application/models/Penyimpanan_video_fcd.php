@@ -29,58 +29,40 @@ class Penyimpanan_video_fcd extends CI_Model
     const MACET_MENIT = 120;
 
     /**
+     * @param bool $paksa TRUE = abaikan cache rekap (tombol Muat ulang)
      * @return array|NULL NULL kalau query gagal
      */
-    public function snapshot()
+    public function snapshot($paksa = FALSE)
     {
         $this->load->model('video_packing_fcd');
         $root = $this->video_packing_fcd->root_upload();
 
-        $batas_macet = date('Y-m-d H:i:s', time() - self::MACET_MENIT * 60);
-        $db_debug = $this->db->db_debug;
-        $this->db->db_debug = FALSE;
-        $q = $this->db->query(
-            "SELECT DATE(mulai_at) AS tgl, COUNT(*) AS total_video,
-                    SUM(ukuran_byte) AS byte_webm, SUM(mp4_ukuran_byte) AS byte_mp4,
-                    SUM(durasi_detik) AS durasi,
-                    SUM(status = 'MEREKAM' AND mulai_at < ?) AS n_macet,
-                    SUM(CASE WHEN status = 'MEREKAM' AND mulai_at < ? THEN ukuran_byte ELSE 0 END) AS byte_macet
-               FROM tblvideopacking
-              WHERE status <> 'DIBATALKAN' AND berkas_dihapus = 0
-              GROUP BY DATE(mulai_at)
-              ORDER BY tgl ASC",
-            [$batas_macet, $batas_macet]
-        );
-        $this->db->db_debug = $db_debug;
-
-        if ($q === FALSE) {
-            log_message('error', 'Penyimpanan_video_fcd::snapshot gagal: ' . json_encode($this->db->error()));
+        $pindai = $this->pindai_rekap_cache($paksa);
+        if ($pindai === NULL) {
             return NULL;
         }
-
-        $per_jenis = $this->rekap_per_jenis();
+        $per_jenis = $pindai['per_jenis'];
 
         $hari = [];
         $kumulatif = 0;
         $total_video = 0;
         $macet_n = 0;
         $macet_byte = 0;
-        foreach ($q->result_array() as $r) {
-            $webm = (int) $r['byte_webm'];
-            $mp4  = (int) $r['byte_mp4'];
-            $kumulatif += $webm + $mp4;
-            $total_video += (int) $r['total_video'];
-            $macet_n += (int) $r['n_macet'];
-            $macet_byte += (int) $r['byte_macet'];
+        ksort($pindai['hari']);
+        foreach ($pindai['hari'] as $tgl => $r) {
+            $kumulatif += $r['webm'] + $r['mp4'];
+            $total_video += $r['n'];
+            $macet_n += $r['n_macet'];
+            $macet_byte += $r['byte_macet'];
             $hari[] = [
-                'tanggal'     => $r['tgl'],
-                'total_video' => (int) $r['total_video'],
-                'byte_webm'   => $webm,
-                'byte_mp4'    => $mp4,
-                'byte_total'  => $webm + $mp4,
-                'durasi'      => (int) $r['durasi'],
-                'n_macet'     => (int) $r['n_macet'],
-                'byte_macet'  => (int) $r['byte_macet'],
+                'tanggal'     => $tgl,
+                'total_video' => $r['n'],
+                'byte_webm'   => $r['webm'],
+                'byte_mp4'    => $r['mp4'],
+                'byte_total'  => $r['webm'] + $r['mp4'],
+                'durasi'      => $r['durasi'],
+                'n_macet'     => $r['n_macet'],
+                'byte_macet'  => $r['byte_macet'],
                 'kumulatif'   => $kumulatif,
             ];
         }
@@ -117,6 +99,7 @@ class Penyimpanan_video_fcd extends CI_Model
             'batas_wajib_hapus' => self::BATAS_WAJIB_HAPUS_BYTE,
             'macet'          => ['jumlah' => $macet_n, 'byte' => $macet_byte, 'menit' => self::MACET_MENIT],
             'per_jenis'      => $per_jenis,
+            'berkas_hilang'  => $pindai['hilang'],
             'folder_retur'   => $this->folder_retur(),
             'kejadian_retur' => $this->kejadian_retur_hari_ini(),
             'peringatan'     => $this->peringatan_dini(),
@@ -170,45 +153,194 @@ class Penyimpanan_video_fcd extends CI_Model
     }
 
     /**
-     * Rekap video per jenis (NORMAL = packing, FAKE = rekam ulang, RETUR = Buka Retur): jumlah, byte, rata-rata, dan
-     * jumlah/byte 14 hari terakhir. Memudahkan melihat seberapa besar Scan Retur (Webcam) menambah beban disk.
+     * Daftar nama berkas yang benar-benar ada di sebuah folder (kunci = nama huruf kecil). NULL kalau folder tidak
+     * terbaca. Hanya membaca nama (scandir ±0,2 detik per 190 ribu berkas); mengukur ukuran tiap berkas ke disk
+     * jauh lebih lambat (±35 detik), jadi ukuran tetap dari database.
      */
-    private function rekap_per_jenis()
+    private function nama_berkas_di($folder)
     {
-        $batas = date('Y-m-d', strtotime('-' . self::HARI_PERKIRAAN . ' days'));
+        if ($folder === '' || !is_dir($folder)) {
+            return NULL;
+        }
+        $daftar = @scandir($folder);
+        if ($daftar === FALSE) {
+            return NULL;
+        }
+        $set = [];
+        foreach ($daftar as $n) {
+            $set[strtolower($n)] = TRUE;
+        }
+
+        return $set;
+    }
+
+    /**
+     * Himpunan nama berkas per profil: ['NORMAL'|'RETUR' => ['webm' => [set, ...], 'mp4' => [set, ...], 'dibaca' => bool]].
+     * Berkas bisa di folder cepat (C:) atau utama (D:), jadi keduanya digabung. 'dibaca' FALSE bila folder utama
+     * tidak terbaca (HDD belum terpasang): jangan menganggap semua video hilang, pakai database apa adanya.
+     */
+    private function himpunan_berkas()
+    {
+        $this->load->model('video_packing_fcd');
+        $hasil = [];
+        foreach (['NORMAL' => FALSE, 'RETUR' => TRUE] as $profil => $retur) {
+            $this->video_packing_fcd->profil_retur($retur);
+            try {
+                $utama = $this->video_packing_fcd->root_upload();
+                $cepat = $this->video_packing_fcd->root_cepat();
+            } finally {
+                $this->video_packing_fcd->profil_retur(FALSE);
+            }
+            $sub = Video_packing_fcd::SUBFOLDER_MP4 . '/';
+            $u_webm = $this->nama_berkas_di($utama);
+            $set = ['webm' => [], 'mp4' => [], 'dibaca' => ($u_webm !== NULL || !is_dir($utama) && $retur)];
+            foreach ([$u_webm, $cepat !== '' ? $this->nama_berkas_di($cepat) : NULL] as $s) {
+                if ($s !== NULL) {
+                    $set['webm'][] = $s;
+                }
+            }
+            foreach ([$this->nama_berkas_di($utama . $sub), $cepat !== '' ? $this->nama_berkas_di($cepat . $sub) : NULL] as $s) {
+                if ($s !== NULL) {
+                    $set['mp4'][] = $s;
+                }
+            }
+            $hasil[$profil] = $set;
+        }
+
+        return $hasil;
+    }
+
+    private function ada_di(array $himpunan, $nama)
+    {
+        $k = strtolower((string) $nama);
+        foreach ($himpunan as $s) {
+            if (isset($s[$k])) {
+                return TRUE;
+            }
+        }
+
+        return FALSE;
+    }
+
+    /** Umur maksimum cache rekap (detik): pemindaian disk + 195 ribu baris makan ±1,2 detik. */
+    const CACHE_DETIK = 90;
+
+    /** pindai_rekap() dengan cache berkas pendek; $paksa = hitung ulang (tombol Muat ulang). */
+    private function pindai_rekap_cache($paksa)
+    {
+        $path = APPPATH . 'cache/penyimpanan_video_rekap.json';
+        if (!$paksa && is_file($path) && (time() - (int) @filemtime($path)) < self::CACHE_DETIK) {
+            $j = json_decode((string) @file_get_contents($path), TRUE);
+            if (is_array($j) && isset($j['hari'], $j['per_jenis'], $j['hilang'])) {
+                return $j;
+            }
+        }
+        $hasil = $this->pindai_rekap();
+        if ($hasil !== NULL) {
+            @file_put_contents($path, json_encode($hasil), LOCK_EX);
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Rekap per tanggal dan per jenis, HANYA dari video yang berkasnya masih ada di disk. Baris database yang
+     * berkasnya sudah dibuang manual (tanpa ditandai berkas_dihapus) tidak ikut hitungan dan dilaporkan di 'hilang'.
+     * Ukuran tetap dari database; keberadaan dari daftar nama berkas di folder (satu scandir per folder).
+     *
+     * @return array|NULL NULL kalau query gagal
+     */
+    private function pindai_rekap()
+    {
+        $ada = $this->himpunan_berkas();
+        $batas_macet = date('Y-m-d H:i:s', time() - self::MACET_MENIT * 60);
+        $batas14 = date('Y-m-d', strtotime('-' . self::HARI_PERKIRAAN . ' days'));
+
         $db_debug = $this->db->db_debug;
         $this->db->db_debug = FALSE;
         $q = $this->db->query(
-            "SELECT jenis, COUNT(*) AS n, SUM(ukuran_byte + COALESCE(mp4_ukuran_byte, 0)) AS byte_total,
-                    SUM(durasi_detik) AS durasi,
-                    SUM(mulai_at >= ?) AS n_14, SUM(CASE WHEN mulai_at >= ? THEN ukuran_byte + COALESCE(mp4_ukuran_byte, 0) ELSE 0 END) AS byte_14
+            "SELECT DATE(mulai_at) AS tgl, mulai_at, jenis, status, nama_file, folder, path_simpan, mp4_nama_file,
+                    ukuran_byte, mp4_ukuran_byte, durasi_detik
                FROM tblvideopacking
-              WHERE status <> 'DIBATALKAN' AND berkas_dihapus = 0
-              GROUP BY jenis",
-            [$batas, $batas]
+              WHERE status <> 'DIBATALKAN' AND berkas_dihapus = 0"
         );
         $this->db->db_debug = $db_debug;
 
-        $hasil = [];
-        foreach (['NORMAL', 'FAKE', 'RETUR'] as $j) {
-            $hasil[$j] = ['jenis' => $j, 'n' => 0, 'byte' => 0, 'durasi' => 0, 'n_14' => 0, 'byte_14' => 0, 'rata_byte' => 0];
-        }
         if ($q === FALSE) {
-            return array_values($hasil);
-        }
-        foreach ($q->result_array() as $r) {
-            $j = $r['jenis'];
-            if (!isset($hasil[$j])) {
-                continue;
-            }
-            $hasil[$j] = [
-                'jenis' => $j, 'n' => (int) $r['n'], 'byte' => (int) $r['byte_total'], 'durasi' => (int) $r['durasi'],
-                'n_14' => (int) $r['n_14'], 'byte_14' => (int) $r['byte_14'],
-                'rata_byte' => $r['n'] > 0 ? (int) round($r['byte_total'] / $r['n']) : 0,
-            ];
+            log_message('error', 'Penyimpanan_video_fcd::snapshot gagal: ' . json_encode($this->db->error()));
+            return NULL;
         }
 
-        return array_values($hasil);
+        $hari = [];
+        $per_jenis = [];
+        foreach (['NORMAL', 'FAKE', 'RETUR'] as $j) {
+            $per_jenis[$j] = ['jenis' => $j, 'n' => 0, 'byte' => 0, 'durasi' => 0, 'n_14' => 0, 'byte_14' => 0, 'rata_byte' => 0];
+        }
+        $hilang = ['n' => 0, 'byte' => 0, 'disk_dibaca' => TRUE];
+
+        while ($r = $q->unbuffered_row('array')) {
+            $profil = $r['jenis'] === 'RETUR' ? 'RETUR' : 'NORMAL';
+            $h = $ada[$profil];
+            $webm = (int) $r['ukuran_byte'];
+            $mp4  = (int) $r['mp4_ukuran_byte'];
+
+            if (!$h['dibaca']) {
+                $hilang['disk_dibaca'] = FALSE; // folder tidak terbaca: percaya database
+                $ada_webm = $webm > 0 || $r['status'] === 'MEREKAM';
+                $ada_mp4 = $mp4 > 0;
+            } else {
+                $ada_webm = $this->ada_di($h['webm'], $r['nama_file']);
+                $ada_mp4 = $mp4 > 0 && $this->ada_di($h['mp4'], $r['mp4_nama_file'] !== NULL && $r['mp4_nama_file'] !== ''
+                    ? $r['mp4_nama_file'] : preg_replace('/\.webm$/i', '', (string) $r['nama_file']) . '.mp4');
+                // Baris yang berkasnya tercatat di path lain (folder bersubfolder / path_simpan): periksa langsung.
+                if (!$ada_webm && ((string) $r['folder'] !== '' || (string) $r['path_simpan'] !== '')) {
+                    $p = (string) $r['path_simpan'];
+                    $ada_webm = ($p !== '' && @is_file($p))
+                        || ((string) $r['folder'] !== '' && @is_file($this->video_packing_fcd->path_berkas((object) $r)));
+                }
+            }
+
+            if (!$ada_webm && !$ada_mp4) {
+                $hilang['n']++;
+                $hilang['byte'] += $webm + $mp4;
+                continue;
+            }
+            $webm = $ada_webm ? $webm : 0;
+            $mp4  = $ada_mp4 ? $mp4 : 0;
+            $macet = ($r['status'] === 'MEREKAM' && $r['mulai_at'] < $batas_macet);
+
+            $t = $r['tgl'];
+            if (!isset($hari[$t])) {
+                $hari[$t] = ['n' => 0, 'webm' => 0, 'mp4' => 0, 'durasi' => 0, 'n_macet' => 0, 'byte_macet' => 0];
+            }
+            $hari[$t]['n']++;
+            $hari[$t]['webm'] += $webm;
+            $hari[$t]['mp4'] += $mp4;
+            $hari[$t]['durasi'] += (int) $r['durasi_detik'];
+            if ($macet) {
+                $hari[$t]['n_macet']++;
+                $hari[$t]['byte_macet'] += $webm;
+            }
+
+            $j = $r['jenis'];
+            if (isset($per_jenis[$j])) {
+                $per_jenis[$j]['n']++;
+                $per_jenis[$j]['byte'] += $webm + $mp4;
+                $per_jenis[$j]['durasi'] += (int) $r['durasi_detik'];
+                if ($t >= $batas14) {
+                    $per_jenis[$j]['n_14']++;
+                    $per_jenis[$j]['byte_14'] += $webm + $mp4;
+                }
+            }
+        }
+        $q->free_result();
+
+        foreach ($per_jenis as &$pj) {
+            $pj['rata_byte'] = $pj['n'] > 0 ? (int) round($pj['byte'] / $pj['n']) : 0;
+        }
+        unset($pj);
+
+        return ['hari' => $hari, 'per_jenis' => array_values($per_jenis), 'hilang' => $hilang];
     }
 
     /**
