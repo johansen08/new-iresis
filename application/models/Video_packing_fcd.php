@@ -743,7 +743,7 @@ class Video_packing_fcd extends CI_Model
     /**
      * Satu baris di application/logs/kejadian_video.log setiap kali sebuah rekaman
      * ditandai TERPUTUS, supaya penyebabnya bisa ditelusuri tanpa menebak:
-     *   tanggal jam PC user=ID resi dur=Ns terputus_<penyebab> <detail> petunjuk=<jejak> ip=ALAMAT
+     *   tanggal jam PC user=ID resi dur=Ns terputus_<penyebab> <detail> diagnosis=<kode> bukti=<bukti> petunjuk=<jejak> ip=ALAMAT
      * Penyebab: cron_menggantung, batas_umur, retur_umur, retur_idle. `petunjuk` diambil dari
      * kejadian terakhir resi itu di log yang sama (tab_ditutup, pindah_menu, kamera_ended,
      * potongan_gagal, antrean_penuh, ...); `tidak_ada_jejak` berarti PC/jaringan mati tanpa
@@ -770,17 +770,148 @@ class Video_packing_fcd extends CI_Model
 
             $detail = trim($detail . ' ukuran=' . $ukuran . 'B');
             $petunjuk = $this->petunjuk_dari_log($noresi);
+            list($diagnosis, $bukti) = $this->diagnosa_terputus($b, (string) $penyebab, $petunjuk);
 
             @file_put_contents(
                 APPPATH . 'logs/kejadian_video.log',
                 date('Y-m-d H:i:s') . ' ' . ($pc !== '' ? $pc : '-') . ' user=' . $user . ' ' . $noresi
                     . ' dur=' . $durasi . 's terputus_' . $bersih($penyebab, 30) . ' ' . $bersih($detail, 150)
+                    . ' diagnosis=' . $diagnosis . ' bukti=' . $bersih($bukti, 150)
                     . ' petunjuk=' . $petunjuk . ' ip=' . ($ip !== '' ? $ip : '-') . PHP_EOL,
                 FILE_APPEND | LOCK_EX
             );
         } catch (Throwable $e) {
             // log tidak boleh mengganggu
         }
+    }
+
+
+    /**
+     * Katalog diagnosis video terputus: kode => [sebab, penjelasan, solusi, status].
+     * status: 'sudah' = pencegahnya sudah ada di kode; 'sebagian' = dikurangi tetapi bisa terjadi;
+     * 'manual' = butuh tindakan IT/lokasi; 'selidik' = penyebab dasar belum terbukti, bukti dikumpulkan.
+     */
+    public static function katalog_diagnosis()
+    {
+        return [
+            'logout' => ['Packer logout saat merekam', 'Tombol Keluar ditekan selagi rekaman berjalan, sesi login dihapus sebelum potongan terakhir naik.',
+                'Konfirmasi logout saat merekam (sejak 18 Des 2026) menahan klik dan menunda logout 1,5 detik. Ingatkan packer menyelesaikan scan kedua dulu.', 'sudah'],
+            'tab_ditutup' => ['Tab ditutup atau di-refresh saat merekam', 'Halaman packer ditinggalkan (tutup tab, F5, Ctrl+W) sebelum scan kedua.',
+                'Konfirmasi tutup tab (sejak 17 Des 2026). Pastikan PC packer sudah memuat JS terbaru (F5 saat tidak merekam).', 'sudah'],
+            'pindah_menu' => ['Halaman hilang saat merekam', 'Area halaman packer diganti menu lain atau tertahan spinner/galat lebih dari batas (24 dtk menu lain, 3 menit galat/muat).',
+                'Penjaga pindah menu dan toleransi muat lambat 3 menit sudah ada. Bila serempak di banyak PC, periksa server (listrik/UPS, Apache, MariaDB).', 'sudah'],
+            'kamera_mati' => ['Kamera atau recorder berhenti sendiri', 'Kamera terlepas, driver macet, atau MediaRecorder error sehingga rekaman berhenti tanpa tindakan packer.',
+                'Periksa kabel USB dan colok ulang kamera, coba port USB lain, tutup aplikasi lain yang memakai kamera, ganti kamera bila berulang di PC yang sama.', 'manual'],
+            'unggah_lambat' => ['Unggahan tidak mengejar rekaman', 'Antrean potongan di browser penuh atau potongan gagal terkirim: jaringan atau server lambat/tersendat.',
+                'Cek jaringan PC itu dan beban server; untuk PC 100.x ukur uplink lokasi. Slot unggah dan unggah paralel sudah dinaikkan; turunkan bitrate lewat PROFIL_KOMPUTER bila perlu.', 'sebagian'],
+            'server_restart' => ['Server restart saat merekam', 'MariaDB/server menyala ulang selama rekaman berjalan (listrik putus atau PC server hang), potongan tidak bisa diterima.',
+                'Pasang atau periksa UPS, kabel listrik, dan cari penyebab boot ulang di Event Viewer server. Potongan yang tertahan di PC dikirim ulang otomatis setelah server hidup.', 'manual'],
+            'potongan_hilang' => ['Ada potongan di tengah yang tidak pernah sampai', 'Potongan bernomor tertentu tidak diterima server, potongan sesudahnya menunggu di spool sehingga berkas berhenti di titik itu.',
+                'Bukti spool (b, a, tunggu) dicatat di log. Selidiki log unggah_ulang/izin_dimatikan pada PC dan waktu itu; resi biasanya direkam ulang sebagai bagian berikutnya.', 'selidik'],
+            'penutup_kosong' => ['Potongan penutup kosong', 'Potongan terakhir berukuran 0 byte sehingga server tidak pernah diberi tahu rekaman selesai, padahal videonya lengkap.',
+                'Klien kini mengirim potongan penutup kosong sebagai tanda selesai (sejak 18 Des 2026).', 'sudah'],
+            'tanpa_penutup' => ['Rekaman berhenti tanpa potongan penutup', 'Potongan berhenti masuk tanpa ada kejadian dari browser: PC/browser mati mendadak, jaringan putus, atau penutup tidak terkirim.',
+                'Periksa PC itu (Event Viewer: restart tak terduga, crash Chrome), kabel LAN, dan listrik. Bila videonya lengkap tetapi tidak bertanda selesai, curigai penutup kosong.', 'selidik'],
+            'batas_umur' => ['Rekaman melewati batas umur sesi', 'Rekaman berjalan lebih dari 105 menit: resi ditinggalkan tanpa scan kedua atau recorder yatim.',
+                'Ingatkan packer menyelesaikan atau Batal Scan resi yang ditinggalkan; recorder yatim sudah dicegah.', 'sudah'],
+            'retur_macet' => ['Rekaman retur tersangkut', 'Rekaman Scan Retur (Webcam) tidak menerima potongan lagi atau melewati umur maksimum.',
+                'Penutup otomatis retur (umur 30 menit / diam 2 menit) sudah ada; cek tab Scan Retur di PC itu.', 'sudah'],
+            'tidak_diketahui' => ['Penyebab belum bisa ditentukan', 'Bukti di log dan spool tidak cukup untuk menunjuk satu penyebab.',
+                'Lihat kolom bukti di log (kejadian_video.log) dan Event Viewer PC itu pada jam yang sama.', 'selidik'],
+        ];
+    }
+
+    /** Status urutan spool satu sesi untuk diagnosis: b (potongan berikutnya), a (penutup), jumlah potongan menunggu, umur tertua. NULL bila spool tidak ada. */
+    public function info_spool($kode_sesi)
+    {
+        $dir = $this->dir_spool($kode_sesi);
+        if ($dir === '' || !is_dir($dir)) {
+            return NULL;
+        }
+
+        $st = $this->baca_status_urutan($dir);
+        if ($st === NULL) {
+            return NULL;
+        }
+
+        $menunggu = 0;
+        $tertua   = 0;
+        foreach ((array) glob($dir . '*.part') as $f) {
+            $menunggu++;
+            $mt = @filemtime($f);
+            if ($mt) {
+                $tertua = max($tertua, time() - $mt);
+            }
+        }
+
+        return ['b' => (int) $st['b'], 'a' => $st['a'], 'd' => (int) $st['d'], 'menunggu' => $menunggu, 'tertua' => $tertua];
+    }
+
+    /**
+     * Tentukan penyebab satu rekaman yang baru ditandai TERPUTUS dari bukti yang ada: jejak di log
+     * (petunjuk), status spool, uptime MariaDB, dan rekaman ulang resi yang sama.
+     *
+     * @return array [kode (kunci katalog_diagnosis), bukti (teks tanpa spasi)]
+     */
+    private function diagnosa_terputus($b, $penyebab, $petunjuk)
+    {
+        $bukti = [];
+        $spool = !empty($b->kode_sesi) ? $this->info_spool($b->kode_sesi) : NULL;
+        if ($spool !== NULL) {
+            $bukti[] = 'spool_b:' . $spool['b'];
+            $bukti[] = 'spool_a:' . ($spool['a'] === NULL ? '-' : $spool['a']);
+            $bukti[] = 'menunggu:' . $spool['menunggu'];
+            if ($spool['menunggu'] > 0) {
+                $bukti[] = 'tertua:' . $spool['tertua'] . 'dtk';
+            }
+        } else {
+            $bukti[] = 'spool:tidak_ada';
+        }
+
+        $restart = FALSE;
+        $q = $this->db->query("SHOW GLOBAL STATUS LIKE 'Uptime'");
+        if ($q && ($r = $q->row_array()) && isset($r['Value']) && !empty($b->mulai_at)) {
+            $boot = time() - (int) $r['Value'];
+            $restart = $boot >= strtotime($b->mulai_at) - 60;
+            if ($restart) {
+                $bukti[] = 'boot_db:' . date('H:i', $boot);
+            }
+        }
+
+        if (!empty($b->noresi) && !empty($b->mulai_at)) {
+            $lain = $this->db->query("SELECT COUNT(*) AS n FROM tblvideopacking WHERE noresi = ? AND status = 'SELESAI' AND mulai_at > ?",
+                [$b->noresi, $b->mulai_at]);
+            if ($lain && ($rl = $lain->row_array()) && (int) $rl['n'] > 0) {
+                $bukti[] = 'direkam_ulang:ya';
+            }
+        }
+
+        $kode = 'tidak_diketahui';
+        if ($penyebab === 'batas_umur') {
+            $kode = 'batas_umur';
+        } elseif ($petunjuk === 'logout_saat_merekam') {
+            $kode = 'logout';
+        } elseif ($petunjuk === 'tab_ditutup') {
+            $kode = 'tab_ditutup';
+        } elseif ($petunjuk === 'pindah_menu') {
+            $kode = 'pindah_menu';
+        } elseif (in_array($petunjuk, ['kamera_ended', 'mati_tak_terduga'], TRUE)) {
+            $kode = 'kamera_mati';
+        } elseif ($restart) {
+            $kode = 'server_restart';
+        } elseif ($spool !== NULL && $spool['menunggu'] > 0) {
+            $kode = 'potongan_hilang';
+        } elseif (in_array($petunjuk, ['potongan_gagal', 'antrean_penuh', 'antrean_macet_dipulihkan'], TRUE)) {
+            $kode = 'unggah_lambat';
+        } elseif ($petunjuk === 'penutup_kosong') {
+            $kode = 'penutup_kosong';
+        } elseif (strncmp((string) $penyebab, 'retur_', 6) === 0) {
+            $kode = 'retur_macet';
+        } elseif ($spool !== NULL && $spool['a'] === NULL) {
+            $kode = 'tanpa_penutup';
+        }
+
+        return [$kode, implode(',', $bukti)];
     }
 
     /**
