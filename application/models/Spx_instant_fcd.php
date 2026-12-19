@@ -64,7 +64,7 @@ class Spx_instant_fcd extends CI_Model
             ->join('tblprintresi t', 't.id_printresi = d.id_resi')
             ->where('d.no_pesanan', $p['no_pesanan'])->limit(1)->get()->row();
         if ($ada) {
-            return array('ok' => false, 'kode' => 'dobel', 'no_pesanan' => $p['no_pesanan'],
+            return array('ok' => false, 'kode' => 'dobel', 'no_pesanan' => $p['no_pesanan'], 'noresi' => $ada->noresi,
                 'message' => 'Pesanan ' . $p['no_pesanan'] . ' sudah ada di iresis dengan resi ' . $ada->noresi . '.');
         }
         if ($p['tracking_no'] !== '') {
