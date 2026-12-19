@@ -742,3 +742,8 @@ $route['scan-resi-kurangan/edit']     = 'scan_resi_kurangan/edit';
 $route['scan-resi-kurangan/hapus']    = 'scan_resi_kurangan/hapus';
 $route['scan-resi-kurangan/opsi-sku'] = 'scan_resi_kurangan/opsi_sku';
 $route['scan-resi-kurangan/export']    = 'scan_resi_kurangan/export';
+
+// TIM RESI > Input SPX Instant (docs/SPX_INSTANT.md)
+$route['spx-instant']          = 'spx_instant/index';
+$route['spx-instant/scan']     = 'spx_instant/scan';
+$route['spx-instant/get-data'] = 'spx_instant/get_data';

@@ -108,7 +108,7 @@ class MY_Controller extends CI_Controller
      * berkas ini. Itulah satu-satunya pemicu agar blok migrasi dijalankan ulang
      * di server, sekaligus membuang cache pohon menu semua pengguna.
      */
-    const BOOTSTRAP_VERSI = '2026-12-12.1';
+    const BOOTSTRAP_VERSI = '2026-12-19.1';
 
     /**
      * Menjalankan seluruh migrasi + auto-create menu SEKALI saja per versi.
@@ -210,6 +210,7 @@ class MY_Controller extends CI_Controller
         $this->run_scan_resi_kurangan_migration();
         $this->run_scan_retur_webcam_migration();
         $this->run_video_retur_menu_migration();
+        $this->run_spx_instant_migration();
 
         @file_put_contents($penanda, self::BOOTSTRAP_VERSI, LOCK_EX);
 
@@ -2992,6 +2993,66 @@ class MY_Controller extends CI_Controller
         $role_boleh = [1, 2];
         if ($induk) {
             foreach ($this->db->get_where('roleaccess', ['menuid' => $induk->id])->result_array() as $r) {
+                $role_boleh[] = (int) $r['roleid'];
+            }
+        }
+        foreach (array_unique($role_boleh) as $roleid) {
+            if (!$this->db->get_where('roleaccess', ['roleid' => $roleid, 'menuid' => $menu_id])->row()) {
+                $this->db->insert('roleaccess', [
+                    'roleid'    => $roleid,
+                    'menuid'    => $menu_id,
+                    'created'   => date('Y-m-d H:i:s'),
+                    'createdby' => 1
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Menu TIM RESI -> "Input SPX Instant" + tabel tblspx_instant (docs/SPX_INSTANT.md). Hak akses disalin
+     * dari menu Upload Resi (receipt/upload_receipt) sebagai tambahan baris roleaccess saja.
+     */
+    protected function run_spx_instant_migration()
+    {
+        $this->db->query("CREATE TABLE IF NOT EXISTS `tblspx_instant` (
+          `id_instant` int(11) NOT NULL AUTO_INCREMENT,
+          `no_pesanan` varchar(100) NOT NULL,
+          `noresi_instant` varchar(60) NOT NULL,
+          `noresi_asli` varchar(255) DEFAULT NULL,
+          `id_printresi` bigint(20) unsigned DEFAULT NULL,
+          `dibuat_oleh` int(11) DEFAULT NULL,
+          `dibuat_nama` varchar(100) DEFAULT NULL,
+          `dibuat_at` datetime NOT NULL,
+          `diganti_at` datetime DEFAULT NULL,
+          PRIMARY KEY (`id_instant`),
+          UNIQUE KEY `uq_instant_pesanan` (`no_pesanan`),
+          UNIQUE KEY `uq_instant_resi` (`noresi_instant`),
+          KEY `idx_instant_tunggu` (`diganti_at`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+        $uri  = 'spx-instant';
+        $menu = $this->db->order_by('id', 'ASC')->limit(1)->get_where('menu', ['uri' => $uri])->row();
+        if (!$menu) {
+            $this->db->insert('menu', [
+                'name'        => 'Input SPX Instant',
+                'parentid'    => 6, // TIM RESI
+                'uri'         => $uri,
+                'icon'        => 'fa fa-bolt',
+                'sortorder'   => 13,
+                'description' => 'Scan no pesanan SPX Instant; data diambil dari Jubelio dengan resi sementara INSTANT-.',
+                'isactive'    => 1,
+                'createdby'   => 1,
+                'created'     => date('Y-m-d H:i:s')
+            ]);
+            $menu_id = $this->db->insert_id();
+        } else {
+            $menu_id = $menu->id;
+        }
+
+        $role_boleh = [1, 2];
+        $sumber = $this->db->order_by('id', 'ASC')->limit(1)->get_where('menu', ['uri' => 'receipt/upload_receipt'])->row();
+        if ($sumber) {
+            foreach ($this->db->get_where('roleaccess', ['menuid' => $sumber->id])->result_array() as $r) {
                 $role_boleh[] = (int) $r['roleid'];
             }
         }
