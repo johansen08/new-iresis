@@ -348,11 +348,19 @@ class Spx_instant_fcd extends CI_Model
                 $nilai[] = $val;
             }
             $nilai[] = (int) $r->id_videopacking;
-            // arsip belum tentu memuat baris ini (belum tersalin): tidak dianggap kegagalan
-            $ok = $this->db->query("UPDATE `{$nama_db}`.`tblvideopacking` SET " . implode(', ', $kolom) . ' WHERE id_videopacking = ?', $nilai);
-            if (!$ok) {
-                $e = $this->db->error();
-                $pesan = $nama_db . ': ' . $e['code'] . ' ' . $e['message'];
+            // arsip belum tentu memuat baris ini (belum tersalin): tidak dianggap kegagalan.
+            // PHP 8.1+ melempar mysqli_sql_exception untuk galat query (mis. hak akses) sebelum CI sempat
+            // mengembalikan FALSE, jadi keduanya ditangkap.
+            try {
+                $ok = $this->db->query("UPDATE `{$nama_db}`.`tblvideopacking` SET " . implode(', ', $kolom) . ' WHERE id_videopacking = ?', $nilai);
+                if (!$ok) {
+                    $e = $this->db->error();
+                    $pesan = $nama_db . ': ' . $e['code'] . ' ' . $e['message'];
+                }
+            } catch (\Throwable $ex) {
+                $pesan = $nama_db . ': ' . $ex->getMessage();
+            }
+            if ($pesan !== '') {
                 break;
             }
             $terubah[] = $nama_db;
@@ -365,7 +373,11 @@ class Spx_instant_fcd extends CI_Model
             }
             $balik = array('noresi' => $r->noresi, 'nama_file' => $r->nama_file, 'mp4_nama_file' => $r->mp4_nama_file, 'path_simpan' => $r->path_simpan);
             foreach ($terubah as $nama_db) {
-                $this->db->update("{$nama_db}.tblvideopacking", $balik, array('id_videopacking' => (int) $r->id_videopacking));
+                try {
+                    $this->db->update("{$nama_db}.tblvideopacking", $balik, array('id_videopacking' => (int) $r->id_videopacking));
+                } catch (\Throwable $ex) {
+                    log_message('error', 'SPX Instant: gagal mengembalikan ' . $nama_db . ' #' . $r->id_videopacking . ': ' . $ex->getMessage());
+                }
             }
             return 'DB gagal diperbarui (' . $pesan . '), berkas dikembalikan.';
         }
