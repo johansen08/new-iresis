@@ -37,6 +37,40 @@ membawa lebih dari satu resi di file.
 **Berkas video tidak diganti namanya**: `tblvideopacking.noresi` ikut berganti, tapi `nama_file` dan berkas di disk
 tetap `INSTANT-….webm` (lokasi dibaca dari `nama_file`).
 
+## Sinkron terjadwal (`cron sinkron_resi_instant`)
+
+Penggantian lewat unggahan hanya jalan kalau resi asli kebetulan ikut di file, dan tidak menyentuh berkas video.
+Task **"IRESIS - Sinkron resi INSTANT"** (`scripts/daftar_task_sinkron_resi_instant.ps1`, pembungkus
+`scripts/sinkron_resi_instant_senyap.vbs`, log `logs/cron_sinkron_resi_instant.log`) menutup itu, dua tahap
+(`Spx_instant_fcd::sinkron()`):
+
+- **A. Pesanan menunggu** (`tblspx_instant.diganti_at` kosong, dibuat ≤ 14 hari): tiap pesanan ditanyakan ke Jubelio.
+  Resi asli sudah ada → resi diganti di tempat (`Receipt_fcd::terapkan_ganti_resi_instant()`, sama dengan jalur unggahan),
+  lalu **seluruh data pesanan** diperbarui lewat `insert_receipt()` (status, tanggal, picklist, SKU). Belum ada resi →
+  status/tanggal pada resi sementara tetap disegarkan (mis. pesanan dibatalkan). Ditunda bila resi sementara itu masih
+  punya rekaman video `MEREKAM`.
+- **B. Berkas video** bernama `INSTANT-<14 digit>…` (≤ 45 hari) yang resinya sudah berganti (oleh tahap A *atau*
+  oleh unggahan): berkas di folder cepat (SSD), folder utama (HDD), `path_simpan`, dan subfolder `mp4/` diganti nama
+  (`INSTANT-…-2.webm` → `<resi asli>-2.webm`), lalu `tblvideopacking.noresi/nama_file/mp4_nama_file/path_simpan`
+  diperbarui **di prod dan arsip**. Dilewati: rekaman `MEREKAM`, selesai < 10 menit lalu, finalisasi/MP4 sedang
+  berjalan, jenis RETUR. Berkas tujuan sudah ada, rename gagal, atau DB (prod/arsip) gagal → semua yang sempat
+  berganti dikembalikan dan dicatat GAGAL; dicoba lagi di putaran berikutnya.
+
+Aman diulang. Tanpa pesanan menunggu dan tanpa berkas `INSTANT-` isinya dua SELECT ringan dan **nol panggilan ke
+Jubelio**. Dua pesanan menunggu = ±4 panggilan Jubelio per putaran. Satu proses saja (kunci
+`application/cache/sinkron_resi_instant.lock`). Pukul 03.00–07.00 dilewati (pemindahan video ke HDD berjalan);
+`php index.php cron sinkron_resi_instant paksa` mengabaikan batas jam.
+
+**Frekuensi yang disarankan: tiap 5 menit, pukul 07.00–22.59** (task dibuat tiap 5 menit sepanjang hari; cron
+sendiri berhenti 03.00–07.00).
+- Alasan utama: begitu resi asli diambil kurir Instant datang dalam hitungan menit dan HO men-scan **no resi di label
+  kurir**. Selama iresis masih menyimpan `INSTANT-…`, scan itu "tidak ditemukan". Sinkron tiap 5 menit membatasi
+  jendela itu ke ±5 menit ditambah jeda Jubelio menarik resi dari marketplace.
+- Biayanya hampir nol (lihat di atas), jadi tidak ada alasan menjarangkan. Lebih jarang (30–60 menit) cukup bila
+  paket tidak langsung dijemput; lebih sering dari 5 menit tidak berguna karena Jubelio sendiri baru mengisi
+  `tracking_no` setelah sinkron marketplace.
+- Berkas video ikut putaran yang sama, tapi baru diganti 10 menit setelah rekaman selesai.
+
 ## Data
 
 `tblspx_instant` (dibuat `MY_Controller::run_spx_instant_migration()`): `no_pesanan` UNIQUE, `noresi_instant` UNIQUE,

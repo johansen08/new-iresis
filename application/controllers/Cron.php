@@ -508,6 +508,48 @@ class Cron extends CI_Controller
     }
 
     /**
+     * Sinkron pesanan SPX Instant ber-resi sementara INSTANT- dengan Jubelio (docs/SPX_INSTANT.md): resi asli yang
+     * sudah muncul menggantikan resi sementara, data pesanan diperbarui, dan berkas video INSTANT-... diganti nama
+     * (disk + tblvideopacking prod/arsip). Tanpa pesanan menunggu dan tanpa berkas INSTANT- tugasnya hanya dua SELECT
+     * ringan, nol panggilan ke Jubelio.
+     *
+     * Jadwal: tiap 5 menit pukul 07.00-22.59 (task "IRESIS - Sinkron resi INSTANT"). 03.00-07.00 dilewati karena
+     * pemindahan video ke HDD berjalan; `php index.php cron sinkron_resi_instant paksa` mengabaikan batas jam.
+     */
+    public function sinkron_resi_instant($paksa = '')
+    {
+        set_time_limit(0);
+        $jam = (int) date('G');
+        if ($paksa !== 'paksa' && ($jam >= self::PINDAH_JAM_MULAI && $jam < self::PINDAH_JAM_SELESAI)) {
+            $this->_log('cron_sinkron_resi_instant', ['success' => TRUE, 'pesan' => 'jam pemindahan video, dilewati'], FALSE);
+            return;
+        }
+
+        // Dua sinkron sekaligus akan berebut berkas dan baris yang sama.
+        $kunci = fopen(APPPATH . 'cache/sinkron_resi_instant.lock', 'c');
+        if (!$kunci || !flock($kunci, LOCK_EX | LOCK_NB)) {
+            $this->_log('cron_sinkron_resi_instant', ['success' => TRUE, 'pesan' => 'sinkron lain masih berjalan'], FALSE);
+            return;
+        }
+
+        $baris = [];
+        $this->load->model('Spx_instant_fcd');
+        try {
+            $hasil = $this->Spx_instant_fcd->sinkron(function ($b) use (&$baris) {
+                $baris[] = $b;
+            });
+            // Log hanya bila ada kegiatan (tiap 5 menit tanpa pesanan menunggu tidak perlu menulis apa pun).
+            if ($baris || array_sum($hasil) > 0) {
+                $this->_log('cron_sinkron_resi_instant', ['success' => TRUE, 'hasil' => $hasil, 'catatan' => $baris]);
+            }
+        } catch (\Throwable $e) {
+            $this->_log('cron_sinkron_resi_instant', ['success' => FALSE, 'message' => $e->getMessage(), 'catatan' => $baris]);
+        }
+        flock($kunci, LOCK_UN);
+        fclose($kunci);
+    }
+
+    /**
      * Audit kelengkapan video packing satu hari (Tahap 4 optimasi webcam). Baca-saja: tidak
      * mengubah database maupun berkas video. Hasil: logs/audit_video/audit_YYYY-MM-DD.json,
      * ditampilkan sebagai peringatan di menu Penyimpanan Video.

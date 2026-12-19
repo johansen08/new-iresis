@@ -2363,6 +2363,33 @@ class Receipt_fcd extends CI_Model
     ];
 
     /**
+     * Ganti satu resi INSTANT- menjadi resi asli: tblprintresi (id_printresi tetap), tabel resi-teks, lalu catat di
+     * tblspx_instant. Dipakai unggahan (ganti_resi_instant) dan cron sinkron (Spx_instant_fcd::sinkron). Pemanggil
+     * sudah memastikan resi asli belum ada di tblprintresi. Tidak membuka transaksi sendiri.
+     *
+     * @param array $m baris tblspx_instant (id_instant, noresi_instant, id_printresi)
+     * @return bool true bila baris tblprintresi benar-benar berganti
+     */
+    public function terapkan_ganti_resi_instant(array $m, $resi, $sekarang = null)
+    {
+        $sekarang = $sekarang ?: date('Y-m-d H:i:s');
+        $this->db->where(['id_printresi' => $m['id_printresi'], 'noresi' => $m['noresi_instant']])
+            ->update('tblprintresi', ['noresi' => $resi, 'modified_at' => $sekarang, 'modified_by' => 'spx-instant']);
+        if ($this->db->affected_rows() !== 1) {
+            log_message('error', 'SPX Instant: baris ' . $m['noresi_instant'] . ' tidak ditemukan di tblprintresi; dilewati.');
+            return false;
+        }
+        foreach (self::$TABEL_RESI_TEKS as $tabel => $kolom) {
+            if ($this->db->table_exists($tabel) && $this->db->field_exists($kolom, $tabel)) {
+                $this->db->query("UPDATE IGNORE `{$tabel}` SET `{$kolom}` = ? WHERE `{$kolom}` = ?", [$resi, $m['noresi_instant']]);
+            }
+        }
+        $this->db->where('id_instant', $m['id_instant'])
+            ->update('tblspx_instant', ['noresi_asli' => $resi, 'diganti_at' => $sekarang]);
+        return true;
+    }
+
+    /**
      * Ganti resi sementara SPX Instant (tblspx_instant, noresi INSTANT-...) dengan resi asli dari file
      * unggahan, cocok lewat no pesanan. id_printresi tetap, jadi rincian SKU, scan picker/packer, dan
      * semua tabel berkunci id_resi ikut otomatis; tabel yang menyimpan resi sebagai teks diperbarui satu
@@ -2403,20 +2430,9 @@ class Receipt_fcd extends CI_Model
                 log_message('error', 'SPX Instant: resi asli ' . $resi . ' sudah ada di tblprintresi; ' . $m['noresi_instant'] . ' tidak diganti.');
                 continue;
             }
-            $this->db->where(['id_printresi' => $m['id_printresi'], 'noresi' => $m['noresi_instant']])
-                ->update('tblprintresi', ['noresi' => $resi, 'modified_at' => $sekarang, 'modified_by' => 'spx-instant']);
-            if ($this->db->affected_rows() !== 1) {
-                log_message('error', 'SPX Instant: baris ' . $m['noresi_instant'] . ' tidak ditemukan di tblprintresi; dilewati.');
-                continue;
+            if ($this->terapkan_ganti_resi_instant($m, $resi, $sekarang)) {
+                $diganti++;
             }
-            foreach (self::$TABEL_RESI_TEKS as $tabel => $kolom) {
-                if ($this->db->table_exists($tabel) && $this->db->field_exists($kolom, $tabel)) {
-                    $this->db->query("UPDATE IGNORE `{$tabel}` SET `{$kolom}` = ? WHERE `{$kolom}` = ?", [$resi, $m['noresi_instant']]);
-                }
-            }
-            $this->db->where('id_instant', $m['id_instant'])
-                ->update('tblspx_instant', ['noresi_asli' => $resi, 'diganti_at' => $sekarang]);
-            $diganti++;
         }
         return $diganti;
     }
