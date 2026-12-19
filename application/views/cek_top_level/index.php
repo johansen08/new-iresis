@@ -30,10 +30,11 @@ $this->load->view('top_level/_dasar'); ?>
     '<div class="tlc-tabs" id="tl-tabs"></div><div class="tlc-q" id="tl-q"></div></aside></div>'
   );
 
-  function fokus() { var i = document.getElementById('tl-resi'); if (i) { i.focus(); i.select(); } }
+  /** Fokus ke kolom resi. pilih = true juga memilih seluruh isinya (supaya scan berikutnya menimpa); pencarian otomatis saat jeda ketik tidak memilih agar ketikan user tidak tertimpa. */
+  function fokus(pilih) { var i = document.getElementById('tl-resi'); if (i) { i.focus(); if (pilih !== false) i.select(); } }
 
-  /** Ambil resi dari server. Isian dan hasil Cek yang terbuka direset kecuali tetap = true (setelah ajukan/gabung). */
-  function muat(v, tetap) {
+  /** Ambil resi dari server. Isian dan hasil Cek yang terbuka direset kecuali tetap = true (setelah ajukan/gabung). otomatis = dipicu jeda ketik (bukan Enter/scan). */
+  function muat(v, tetap, otomatis) {
     v = $.trim(v);
     var $msg = $('#tl-resi-msg');
     if (!tetap) { buka = null; cekHasil = {}; jub = {}; hs = ''; }
@@ -41,16 +42,18 @@ $this->load->view('top_level/_dasar'); ?>
     var n = ++seq;
     T.post('picker/cek-top-level/cari', { q: v }, function (d) {
       if (n !== seq) return; // balasan lama, sudah ada pencarian yang lebih baru
+      // Isian sudah berubah sejak pencarian dikirim (user masih mengetik): jangan timpa atau pilih isinya.
+      var sama = $.trim($('#tl-resi').val()) === v;
       if (d.ditemukan) {
         resi = d.resi;
         $msg.text('');
-        $('#tl-resi').val(resi.noresi);
+        if (sama) $('#tl-resi').val(resi.noresi);
       } else {
         resi = null;
         $msg.text('Resi ' + v + ' tidak ditemukan.');
       }
       gambarResi();
-      fokus();
+      fokus(!(otomatis && (!sama || !d.ditemukan)));
     }, function (m) { if (n === seq) { $msg.text(m); } });
   }
 
@@ -271,7 +274,7 @@ $this->load->view('top_level/_dasar'); ?>
   $r.on('input', '#tl-resi', function () {
     var v = this.value;
     clearTimeout(timer);
-    timer = setTimeout(function () { muat(v); }, 350);
+    timer = setTimeout(function () { muat(v, false, true); }, 350);
   });
   $r.on('keydown', '#tl-resi', function (e) {
     if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); muat(this.value); }
