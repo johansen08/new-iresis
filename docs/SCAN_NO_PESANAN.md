@@ -13,8 +13,10 @@ Aturannya ada di `Receipt_fcd::resi_dari_scan()`:
 1. Cocok sebagai `tblprintresi.noresi` → dipakai apa adanya.
 2. Kalau tidak, dicari sebagai `tbldetailprintresi.no_pesanan` (**persis**, termasuk
    awalan/akhiran seperti `SP-…` atau `TT-…-76823`).
-   Kalau scan polos (tanpa tanda `-`) belum cocok, dicoba lagi dengan awalan Shopee `SP-`
-   (barcode `261201NWTVE63Q` → `SP-261201NWTVE63Q`); dipakai untuk pesanan SPX Instant (`docs/SPX_INSTANT.md`).
+   Penulisan dengan/tanpa awalan Shopee `SP-` dianggap sama (`Receipt_fcd::varian_no_pesanan()`):
+   `261201NWTVE63Q` cocok dengan `SP-261201NWTVE63Q` dan sebaliknya; dipakai untuk pesanan SPX Instant
+   (`docs/SPX_INSTANT.md`). Aturan yang sama berlaku di menu Cari Detail Resi (`Detail_resi_fcd::resolve_noresi()`).
+   Awalan marketplace lain (`TT-`, dst.) tidak ditebak.
 3. Pesanan dengan lebih dari satu resi **ditolak**; petugas diminta scan no resi.
 4. Tidak cocok dua-duanya → ditolak "tidak ditemukan" seperti biasa.
 
