@@ -901,6 +901,8 @@ class Video_packing_fcd extends CI_Model
             $kode = 'logout';
         } elseif ($petunjuk === 'tab_ditutup') {
             $kode = 'tab_ditutup';
+        } elseif ($petunjuk === 'pindah_menu_sengaja') {
+            $kode = 'pindah_menu_sengaja';
         } elseif ($petunjuk === 'pindah_menu') {
             $kode = 'pindah_menu';
         } elseif (in_array($petunjuk, ['kamera_ended', 'mati_tak_terduga'], TRUE)) {
@@ -909,7 +911,7 @@ class Video_packing_fcd extends CI_Model
             $kode = 'server_restart';
         } elseif ($spool !== NULL && $spool['menunggu'] > 0) {
             $kode = 'potongan_hilang';
-        } elseif (in_array($petunjuk, ['potongan_gagal', 'antrean_penuh', 'antrean_macet_dipulihkan'], TRUE)) {
+        } elseif (in_array($petunjuk, ['potongan_gagal', 'potongan_ditahan', 'antrean_penuh', 'antrean_macet_dipulihkan'], TRUE)) {
             $kode = 'unggah_lambat';
         } elseif ($petunjuk === 'penutup_kosong') {
             $kode = 'penutup_kosong';
@@ -946,7 +948,7 @@ class Video_packing_fcd extends CI_Model
         $isi = (string) stream_get_contents($fp);
         fclose($fp);
 
-        $penanda = ['tab_ditutup', 'pindah_menu', 'kamera_ended', 'potongan_gagal', 'antrean_penuh',
+        $penanda = ['tab_ditutup', 'pindah_menu_sengaja', 'pindah_menu', 'potongan_ditahan', 'kamera_ended', 'potongan_gagal', 'antrean_penuh',
             'antrean_macet_dipulihkan', 'mati_tak_terduga', 'selesai_tanpa_rekaman', 'retur_batas_ukuran',
             'penutup_kosong', 'logout_saat_merekam'];
         $hasil = 'tidak_ada_jejak';
