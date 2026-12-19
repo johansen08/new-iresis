@@ -42,6 +42,23 @@ class Spx_instant_fcd extends CI_Model
             return $this->gagal($e->getMessage());
         }
 
+        // Kunci per no pesanan: dua scan bersamaan (dua PC, atau klik ganda) tidak boleh sama-sama lolos
+        // pemeriksaan dobel di bawah lalu membuat dua resi INSTANT- untuk pesanan yang sama.
+        $kunci = 'spx_instant_' . md5(strtoupper($p['no_pesanan']));
+        $dapat = $this->db->query('SELECT GET_LOCK(?, 10) AS k', array($kunci))->row();
+        if (!$dapat || (int) $dapat->k !== 1) {
+            return $this->gagal('Pesanan ' . $p['no_pesanan'] . ' sedang diproses scan lain. Tunggu sebentar lalu cek daftar di bawah.', $p['no_pesanan']);
+        }
+        try {
+            return $this->simpan_terkunci($p, $id_user, $nama_user);
+        } finally {
+            $this->db->query('DO RELEASE_LOCK(?)', array($kunci));
+        }
+    }
+
+    /** Bagian tambah() yang harus berjalan di bawah kunci no pesanan. */
+    private function simpan_terkunci(array $p, $id_user, $nama_user)
+    {
         // Sudah pernah diinput / sudah ada di iresis dengan resi apa pun.
         $ada = $this->db->select('t.noresi')->from('tbldetailprintresi d')
             ->join('tblprintresi t', 't.id_printresi = d.id_resi')
