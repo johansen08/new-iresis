@@ -273,14 +273,23 @@ class Receipt_fcd extends CI_Model
             return $hasil;
         }
 
-        $rows = $this->db->distinct()
-            ->select('t.noresi')
-            ->from('tbldetailprintresi d')
-            ->join('tblprintresi t', 't.id_printresi = d.id_resi')
-            ->where('d.no_pesanan', $keyword)
-            ->limit(5)
-            ->get()
-            ->result_array();
+        $cari = function ($no) {
+            return $this->db->distinct()
+                ->select('t.noresi')
+                ->from('tbldetailprintresi d')
+                ->join('tblprintresi t', 't.id_printresi = d.id_resi')
+                ->where('d.no_pesanan', $no)
+                ->limit(5)
+                ->get()
+                ->result_array();
+        };
+        $rows = $cari($keyword);
+        // Barcode no pesanan Shopee di label/Seller Centre tanpa awalan, sedangkan Jubelio (dan iresis)
+        // menyimpannya "SP-<no>" (mis. pesanan SPX Instant, docs/SPX_INSTANT.md). Dicoba hanya bila
+        // scan polos belum cocok dan belum berawalan.
+        if (!$rows && strpos($keyword, '-') === false) {
+            $rows = $cari('SP-' . $keyword);
+        }
 
         if (count($rows) === 1) {
             $hasil['noresi'] = $rows[0]['noresi'];
