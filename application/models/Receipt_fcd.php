@@ -1668,6 +1668,12 @@ class Receipt_fcd extends CI_Model
         $this->db->trans_start();
 
         try {
+            // Pesanan SPX Instant yang dibuat lewat menu Input SPX Instant memakai resi sementara
+            // INSTANT-...; begitu resi asli muncul di file ini, resi sementara diganti di tempat
+            // (docs/SPX_INSTANT.md). Harus sebelum pencarian resi di bawah supaya baris ini
+            // diperlakukan sebagai resi lama (diperbarui), bukan resi baru yang dobel.
+            $total_instant_diganti = $this->ganti_resi_instant($receiptData);
+
             // Lookup caches
             $marketplace_map = [];
             foreach ($this->db->get('tblmarketplace')->result() as $mp) {
@@ -2301,6 +2307,9 @@ class Receipt_fcd extends CI_Model
             if ($dilewati_arsip) {
                 $message .= ' | Sudah di arsip (dilewati, tidak diperbarui): ' . count($dilewati_arsip) . ' resi';
             }
+            if ($total_instant_diganti) {
+                $message .= ' | Resi INSTANT diganti resi asli: ' . $total_instant_diganti . ' resi';
+            }
             log_message('info', $message);
 
             return $message;
@@ -2312,6 +2321,81 @@ class Receipt_fcd extends CI_Model
             log_message('error', $error_message);
             return $error_message;
         }
+    }
+
+    /**
+     * Tabel yang menyimpan nomor resi sebagai TEKS (bukan id_printresi) dan harus ikut berganti saat resi
+     * sementara INSTANT-... diganti resi asli: tabel => kolom. Tabel berkunci id_resi (packing, scan, dll.)
+     * tidak perlu disentuh karena id_printresi tidak berubah.
+     */
+    private static $TABEL_RESI_TEKS = [
+        'tblbatalscanpacker' => 'noresi', 'tblbukaretur' => 'resi_buka', 'tblcancelorder' => 'noresi',
+        'tblcancel_display' => 'noresi', 'tblcancel_paket' => 'noresi', 'tblcancel_paket_tolak' => 'noresi',
+        'tblcs_complain' => 'no_resi', 'tblcs_complain_detail' => 'no_resi', 'tbllostscanpacker' => 'noresi',
+        'tbllostscanpicker_pending' => 'noresi', 'tblmasalahpacker' => 'noresi', 'tblmasalahpicker' => 'noresi',
+        'tblmasalahpicker_proses_item' => 'noresi', 'tblresiretur' => 'noresi', 'tblresiretur_salah_scan' => 'noresi',
+        'tblreturcomplain' => 'noresi', 'tblreturjubelio' => 'no_resi', 'tblreturklaim' => 'no_resi',
+        'tblreturverifikasi' => 'no_resi', 'tblretur_serah_terima' => 'no_resi', 'tblvideopacking' => 'noresi',
+        'tblvideo_retur_buka_kunci' => 'noresi',
+    ];
+
+    /**
+     * Ganti resi sementara SPX Instant (tblspx_instant, noresi INSTANT-...) dengan resi asli dari file
+     * unggahan, cocok lewat no pesanan. id_printresi tetap, jadi rincian SKU, scan picker/packer, dan
+     * semua tabel berkunci id_resi ikut otomatis; tabel yang menyimpan resi sebagai teks diperbarui satu
+     * per satu. Dipanggil di dalam transaksi insert_receipt() (kegagalan = seluruh unggahan di-rollback).
+     * Dilewati (dicatat di log, resi sementara dibiarkan) bila resi asli sudah ada di tblprintresi,
+     * atau bila satu no pesanan di file membawa lebih dari satu resi.
+     *
+     * @return int jumlah resi yang diganti
+     */
+    private function ganti_resi_instant(array $receiptData): int
+    {
+        if (!$this->db->table_exists('tblspx_instant')) return 0;
+
+        $menunggu = $this->db->select('id_instant, no_pesanan, noresi_instant, id_printresi')
+            ->where('diganti_at IS NULL', null, false)->get('tblspx_instant')->result_array();
+        if (!$menunggu) return 0;
+        $per_pesanan = [];
+        foreach ($menunggu as $m) $per_pesanan[strtoupper($m['no_pesanan'])] = $m;
+
+        $asli = []; // NO_PESANAN => noresi asli (null = lebih dari satu resi)
+        foreach ($receiptData as $row) {
+            $no = strtoupper(trim((string) ($row['A'] ?? '')));
+            $resi = trim((string) ($row['B'] ?? ''));
+            if ($no === '' || $resi === '' || !isset($per_pesanan[$no]) || stripos($resi, 'INSTANT-') === 0) continue;
+            if (!array_key_exists($no, $asli)) $asli[$no] = $resi;
+            elseif ($asli[$no] !== null && $asli[$no] !== $resi) $asli[$no] = null;
+        }
+
+        $sekarang = date('Y-m-d H:i:s');
+        $diganti = 0;
+        foreach ($asli as $no => $resi) {
+            $m = $per_pesanan[$no];
+            if ($resi === null) {
+                log_message('error', 'SPX Instant: ' . $m['no_pesanan'] . ' membawa lebih dari satu resi di file; ' . $m['noresi_instant'] . ' tidak diganti.');
+                continue;
+            }
+            if ($this->db->where('noresi', $resi)->count_all_results('tblprintresi') > 0) {
+                log_message('error', 'SPX Instant: resi asli ' . $resi . ' sudah ada di tblprintresi; ' . $m['noresi_instant'] . ' tidak diganti.');
+                continue;
+            }
+            $this->db->where(['id_printresi' => $m['id_printresi'], 'noresi' => $m['noresi_instant']])
+                ->update('tblprintresi', ['noresi' => $resi, 'modified_at' => $sekarang, 'modified_by' => 'spx-instant']);
+            if ($this->db->affected_rows() !== 1) {
+                log_message('error', 'SPX Instant: baris ' . $m['noresi_instant'] . ' tidak ditemukan di tblprintresi; dilewati.');
+                continue;
+            }
+            foreach (self::$TABEL_RESI_TEKS as $tabel => $kolom) {
+                if ($this->db->table_exists($tabel) && $this->db->field_exists($kolom, $tabel)) {
+                    $this->db->query("UPDATE IGNORE `{$tabel}` SET `{$kolom}` = ? WHERE `{$kolom}` = ?", [$resi, $m['noresi_instant']]);
+                }
+            }
+            $this->db->where('id_instant', $m['id_instant'])
+                ->update('tblspx_instant', ['noresi_asli' => $resi, 'diganti_at' => $sekarang]);
+            $diganti++;
+        }
+        return $diganti;
     }
 
     /** Baris judul ekspor Excel Jubelio (kolom A = NO_PESANAN); null untuk data tanpa judul (core-api). */

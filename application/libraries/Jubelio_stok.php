@@ -132,6 +132,83 @@ class Jubelio_stok
     }
 
     /**
+     * Cari satu pesanan di Jubelio lewat no pesanan (menu Input SPX Instant, docs/SPX_INSTANT.md) dan kembalikan
+     * barisnya dalam format kolom A-W yang sama dengan scripts/auto_upload_resi_api.py (build_rows_for_order),
+     * siap masuk Receipt_fcd::insert_receipt(). Hanya membaca; tidak mengubah data Jubelio. Tanpa cache: yang
+     * dicari justru status terkini (resi sudah diambil atau belum).
+     *
+     * @param string $no_pesanan no pesanan apa adanya ("SP-26121992AKK9C3") atau tanpa awalan ("26121992AKK9C3")
+     * @return array {no_pesanan, salesorder_id, tracking_no, status, marketplace, kurir, rows: [..]}
+     * @throws RuntimeException bila tidak ditemukan / ambigu / Jubelio tidak bisa dihubungi
+     */
+    public function pesanan_untuk_iresis($no_pesanan)
+    {
+        $no = trim((string) $no_pesanan);
+        if ($no === '' || strlen($no) > 80 || !preg_match('/^[A-Za-z0-9._\-]+$/', $no)) {
+            throw new RuntimeException('No pesanan tidak valid.');
+        }
+        $j = $this->get('/sales/v2/orders/?page=1&page_size=20&q=' . rawurlencode($no));
+        $cocok = array();
+        foreach ((isset($j['data']) && is_array($j['data'])) ? $j['data'] : array() as $o) {
+            $sn = isset($o['salesorder_no']) ? (string) $o['salesorder_no'] : '';
+            // persis, atau persis setelah awalan marketplace ("SP-", "TT-", ...)
+            if (strcasecmp($sn, $no) === 0 || (($p = strpos($sn, '-')) !== false && strcasecmp(substr($sn, $p + 1), $no) === 0)) {
+                $cocok[] = $o;
+            }
+        }
+        if (!$cocok) {
+            throw new RuntimeException('Pesanan ' . $no . ' tidak ditemukan di Jubelio.');
+        }
+        if (count($cocok) > 1) {
+            throw new RuntimeException('No pesanan ' . $no . ' cocok dengan lebih dari satu pesanan di Jubelio; ketik no pesanan lengkap beserta awalannya.');
+        }
+        $o = $cocok[0];
+        $d = $this->get('/sales/orders/' . (int) $o['salesorder_id']);
+
+        $wib = function ($iso) {
+            $t = $iso ? strtotime((string) $iso . (substr((string) $iso, -1) === 'Z' ? '' : 'Z')) : false;
+            return $t === false ? array('', '') : array(gmdate('Y-m-d', $t + self::WIB), gmdate('H:i:s', $t + self::WIB));
+        };
+        list($d_pesan, $t_pesan)     = $wib(isset($o['transaction_date']) ? $o['transaction_date'] : null);
+        list($d_batas, $t_batas)     = $wib(isset($d['due_date']) ? $d['due_date'] : null);
+        list($d_selesai, $t_selesai) = $wib(isset($d['completed_date']) ? $d['completed_date'] : null);
+
+        $picked = isset($d['picked_in']) ? $d['picked_in'] : '';
+        $picklist = in_array($picked, array(null, '', 0, '0'), true) ? '' : (string) $picked;
+        $rows = array();
+        foreach ((isset($d['items']) && is_array($d['items'])) ? $d['items'] : array() as $it) {
+            $sku = isset($it['item_code']) ? trim((string) $it['item_code']) : '';
+            if ($sku === '') {
+                continue;
+            }
+            $rows[] = array(
+                'A' => (string) $o['salesorder_no'], 'B' => '', 'C' => $picklist,
+                'D' => $d_pesan, 'E' => $t_pesan, 'H' => $d_batas, 'I' => $t_batas,
+                'J' => '', 'K' => '', 'L' => $d_selesai, 'M' => $t_selesai,
+                'N' => isset($o['channel_name']) ? (string) $o['channel_name'] : '',
+                'P' => $sku, 'Q' => (int) round((float) (isset($it['qty']) ? $it['qty'] : 0)),
+                'R' => '', 'S' => isset($o['shipper']) ? (string) $o['shipper'] : '',
+                'T' => isset($o['internal_status']) ? (string) $o['internal_status'] : '',
+                'U' => '', 'V' => '',
+                'W' => isset($d['wms_status']) ? (string) $d['wms_status'] : (isset($o['wms_status']) ? (string) $o['wms_status'] : ''),
+            );
+        }
+        $tracking = trim((string) (isset($o['tracking_no']) ? $o['tracking_no'] : ''));
+        if ($tracking === '' && !empty($d['tracking_no'])) {
+            $tracking = trim((string) $d['tracking_no']);
+        }
+        return array(
+            'no_pesanan'    => (string) $o['salesorder_no'],
+            'salesorder_id' => (int) $o['salesorder_id'],
+            'tracking_no'   => $tracking,
+            'status'        => isset($o['internal_status']) ? strtoupper(trim((string) $o['internal_status'])) : '',
+            'marketplace'   => isset($o['channel_name']) ? (string) $o['channel_name'] : '',
+            'kurir'         => isset($o['shipper']) ? (string) $o['shipper'] : '',
+            'rows'          => $rows,
+        );
+    }
+
+    /**
      * Ubah satu item /inventory/v2/ jadi baris stok lengkap. Empat angka per gudang: On Hand, On Order, Reserved, Available.
      * Display Barang = lokasi -1, Gudang Utama = lokasi 1, Total = total_stocks (jumlah semua lokasi); Transit (lokasi 0)
      * hanya angka On Available, sama dengan kartu Transit di Cek Top Level.
