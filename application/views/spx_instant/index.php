@@ -96,11 +96,9 @@ if (!empty($akses_ditolak)): ?>
     function fokus() { if (hidup()) { $scan.focus(); } }
 
     // ---------------------------------------------------------------- salin ke clipboard
-    // navigator.clipboard hanya jalan di localhost/HTTPS; lewat http://IP-LAN dipakai cara cadangan (textarea + execCommand).
-    function salinTeks(teks) {
-        if (navigator.clipboard && window.isSecureContext) {
-            return navigator.clipboard.writeText(teks);
-        }
+    // navigator.clipboard hanya jalan di localhost/HTTPS dan bisa ditolak kebijakan browser; kalau gagal atau tidak ada,
+    // dipakai cara cadangan (textarea + execCommand) yang jalan juga lewat http://IP-LAN.
+    function salinCadangan(teks) {
         return new Promise(function (ok, gagal) {
             var ta = document.createElement('textarea');
             ta.value = teks; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
@@ -110,6 +108,12 @@ if (!empty($akses_ditolak)): ?>
             document.body.removeChild(ta);
             berhasil ? ok() : gagal();
         });
+    }
+    function salinTeks(teks) {
+        if (navigator.clipboard && window.isSecureContext) {
+            return navigator.clipboard.writeText(teks).catch(function () { return salinCadangan(teks); });
+        }
+        return salinCadangan(teks);
     }
     function tombolSalin(teks, judul) {
         if (!teks) { return ''; }
