@@ -8,7 +8,9 @@ diproses di iresis (picker → packer). Menu **TIM RESI → Input SPX Instant** 
 
 1. User scan **no pesanan** (`26121992AKK9C3` atau lengkap `SP-26121992AKK9C3`).
 2. `Spx_instant_fcd::tambah()` memanggil `Jubelio_stok::pesanan_untuk_iresis()`: cari
-   `GET core-api/sales/v2/orders/?q=<no>` (harus persis satu pesanan), lalu `GET sales/orders/{id}` untuk SKU/qty,
+   `GET core-api/sales/v2/orders/?q=<no>&sku_filter=false&sort_by=transaction_date&sort_direction=DESC` (parameter sama
+   dengan kotak cari v2.jubelio.com, hasil sniff 19 Des 2026; cocok bila `salesorder_no`, `ref_no`, atau `salesorder_no`
+   tanpa awalan sama dengan yang discan; harus persis satu pesanan), lalu `GET sales/orders/{id}` untuk SKU/qty,
    batas kirim, no picklist. Hanya membaca; tanpa cache.
 3. Ditolak bila: tidak ketemu di Jubelio, sudah ada di iresis (`tbldetailprintresi.no_pesanan`), Jubelio sudah punya
    `tracking_no` (resi asli sudah ada), status bukan `PROCESSING`, kurir bukan Instant, atau tanpa rincian SKU.

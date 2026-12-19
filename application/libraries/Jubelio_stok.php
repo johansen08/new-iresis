@@ -147,12 +147,18 @@ class Jubelio_stok
         if ($no === '' || strlen($no) > 80 || !preg_match('/^[A-Za-z0-9._\-]+$/', $no)) {
             throw new RuntimeException('No pesanan tidak valid.');
         }
-        $j = $this->get('/sales/v2/orders/?page=1&page_size=20&q=' . rawurlencode($no));
+        // Parameter sama dengan kotak cari di v2.jubelio.com (hasil sniff 19 Des 2026): sku_filter=false supaya
+        // yang dicari no pesanan, bukan SKU; urut transaction_date DESC.
+        $j = $this->get('/sales/v2/orders/?q=' . rawurlencode($no)
+            . '&page=1&page_size=25&sku_filter=false&sort_by=transaction_date&sort_direction=DESC');
         $cocok = array();
         foreach ((isset($j['data']) && is_array($j['data'])) ? $j['data'] : array() as $o) {
             $sn = isset($o['salesorder_no']) ? (string) $o['salesorder_no'] : '';
-            // persis, atau persis setelah awalan marketplace ("SP-", "TT-", ...)
-            if (strcasecmp($sn, $no) === 0 || (($p = strpos($sn, '-')) !== false && strcasecmp(substr($sn, $p + 1), $no) === 0)) {
+            $ref = isset($o['ref_no']) ? (string) $o['ref_no'] : '';
+            // persis, persis setelah awalan marketplace ("SP-", "TT-", ...), atau sama dengan ref_no
+            // (no pesanan asli marketplace, mis. "26121992AKK9C3" untuk "SP-26121992AKK9C3")
+            if (strcasecmp($sn, $no) === 0 || ($ref !== '' && strcasecmp($ref, $no) === 0)
+                || (($p = strpos($sn, '-')) !== false && strcasecmp(substr($sn, $p + 1), $no) === 0)) {
                 $cocok[] = $o;
             }
         }
@@ -178,7 +184,7 @@ class Jubelio_stok
         $rows = array();
         foreach ((isset($d['items']) && is_array($d['items'])) ? $d['items'] : array() as $it) {
             $sku = isset($it['item_code']) ? trim((string) $it['item_code']) : '';
-            if ($sku === '') {
+            if ($sku === '' || !empty($it['is_canceled_item'])) {
                 continue;
             }
             $rows[] = array(
@@ -194,8 +200,11 @@ class Jubelio_stok
             );
         }
         $tracking = trim((string) (isset($o['tracking_no']) ? $o['tracking_no'] : ''));
-        if ($tracking === '' && !empty($d['tracking_no'])) {
-            $tracking = trim((string) $d['tracking_no']);
+        // detail kadang membawa resi lebih dulu daripada daftar
+        foreach (array('tracking_no', 'tracking_number') as $k) {
+            if ($tracking === '' && !empty($d[$k])) {
+                $tracking = trim((string) $d[$k]);
+            }
         }
         return array(
             'no_pesanan'    => (string) $o['salesorder_no'],
