@@ -222,15 +222,24 @@ class Detail_resi_fcd extends CI_Model
             return $v;
         }
 
-        return $this->nilai(
-            'SELECT t.noresi AS v
-             FROM tbldetailprintresi d
-             INNER JOIN tblprintresi t ON t.id_printresi = d.id_resi
-             WHERE d.no_pesanan = ?
-             ORDER BY t.created_at DESC
-             LIMIT 1',
-            [$keyword]
-        );
+        // No pesanan: apa adanya, lalu dengan/tanpa awalan Shopee "SP-" (Receipt_fcd::varian_no_pesanan()).
+        $this->load->model('Receipt_fcd');
+        foreach (Receipt_fcd::varian_no_pesanan($keyword) as $no) {
+            $v = $this->nilai(
+                'SELECT t.noresi AS v
+                 FROM tbldetailprintresi d
+                 INNER JOIN tblprintresi t ON t.id_printresi = d.id_resi
+                 WHERE d.no_pesanan = ?
+                 ORDER BY t.created_at DESC
+                 LIMIT 1',
+                [$no]
+            );
+            if ($v !== null) {
+                return $v;
+            }
+        }
+
+        return null;
     }
 
     /** Satu nilai (kolom alias "v") dari baris pertama, NULL bila tidak ada. */

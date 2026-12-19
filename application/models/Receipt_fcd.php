@@ -252,6 +252,22 @@ class Receipt_fcd extends CI_Model
     }
 
     /**
+     * Bentuk-bentuk penulisan no pesanan yang dianggap sama: apa adanya, lalu dengan awalan Shopee "SP-"
+     * (barcode label "26121992AKK9C3" = Jubelio "SP-26121992AKK9C3"), atau tanpa awalan itu bila discan lengkap.
+     * Awalan marketplace lain (TT-, dst.) tidak ditebak. Dipakai meja scan dan Detail Resi.
+     *
+     * @return string[] urutan dicoba; elemen pertama selalu $keyword
+     */
+    public static function varian_no_pesanan($keyword)
+    {
+        $keyword = trim((string) $keyword);
+        if ($keyword === '') return [];
+        if (stripos($keyword, 'SP-') === 0 && strlen($keyword) > 3) return [$keyword, substr($keyword, 3)];
+        if (strpos($keyword, '-') === false) return [$keyword, 'SP-' . $keyword];
+        return [$keyword];
+    }
+
+    /**
      * Nomor resi untuk meja scan (Picker, Packer Webcam, HO/NDD New) yang juga
      * menerima barcode no pesanan. Lihat docs/SCAN_NO_PESANAN.md.
      *
@@ -283,12 +299,10 @@ class Receipt_fcd extends CI_Model
                 ->get()
                 ->result_array();
         };
-        $rows = $cari($keyword);
-        // Barcode no pesanan Shopee di label/Seller Centre tanpa awalan, sedangkan Jubelio (dan iresis)
-        // menyimpannya "SP-<no>" (mis. pesanan SPX Instant, docs/SPX_INSTANT.md). Dicoba hanya bila
-        // scan polos belum cocok dan belum berawalan.
-        if (!$rows && strpos($keyword, '-') === false) {
-            $rows = $cari('SP-' . $keyword);
+        // Persis dulu, lalu varian dengan/tanpa awalan Shopee "SP-" (varian_no_pesanan()).
+        $rows = [];
+        foreach (self::varian_no_pesanan($keyword) as $no) {
+            if ($rows = $cari($no)) break;
         }
 
         if (count($rows) === 1) {
