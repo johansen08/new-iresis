@@ -29,6 +29,13 @@ if (!empty($akses_ditolak)): ?>
   .sx-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
   .sx-tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #fef3c7; color: #92400e; }
   .sx-tag.asli { background: #d1fae5; color: #065f46; }
+  .sx-cp { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin-left: 6px; padding: 0; vertical-align: middle; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--muted); font-size: 13px; cursor: pointer; }
+  .sx-cp:hover { color: var(--primary); border-color: var(--primary); background: var(--primary-light); }
+  .sx-cp.sudah { color: #047857; border-color: #6ee7b7; background: #ecfdf5; }
+  .sx-salin { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--txt); }
+  .sx-salin:empty { display: none; }
+  .sx-salin span { display: inline-flex; align-items: center; }
+  .sx-salin b { color: var(--muted); font-weight: 600; margin-right: 4px; }
   .sx-btn { height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: #334155; font-weight: 600; font-size: 13px; cursor: pointer; }
 </style>
 
@@ -48,6 +55,7 @@ if (!empty($akses_ditolak)): ?>
           <div class="sx-tt" id="sx-tt">Siap scan</div>
           <div class="sx-rn" id="sx-rn">Scan no pesanan SPX Instant</div>
           <div class="sx-msg" id="sx-msg"></div>
+          <div class="sx-salin" id="sx-salin"></div>
         </div>
       </div>
     </div>
@@ -87,6 +95,27 @@ if (!empty($akses_ditolak)): ?>
     function esc(t) { return $('<div>').text(t == null ? '' : String(t)).html(); }
     function fokus() { if (hidup()) { $scan.focus(); } }
 
+    // ---------------------------------------------------------------- salin ke clipboard
+    // navigator.clipboard hanya jalan di localhost/HTTPS; lewat http://IP-LAN dipakai cara cadangan (textarea + execCommand).
+    function salinTeks(teks) {
+        if (navigator.clipboard && window.isSecureContext) {
+            return navigator.clipboard.writeText(teks);
+        }
+        return new Promise(function (ok, gagal) {
+            var ta = document.createElement('textarea');
+            ta.value = teks; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+            document.body.appendChild(ta); ta.select();
+            var berhasil = false;
+            try { berhasil = document.execCommand('copy'); } catch (e) {}
+            document.body.removeChild(ta);
+            berhasil ? ok() : gagal();
+        });
+    }
+    function tombolSalin(teks, judul) {
+        if (!teks) { return ''; }
+        return '<button type="button" class="sx-cp" data-salin="' + esc(teks).replace(/"/g, '&quot;') + '" title="Salin ' + esc(judul) + '"><i class="fa fa-clipboard"></i></button>';
+    }
+
     function banner(kelas, dot, judul, rn, pesan) {
         $('#sx-res').attr('class', 'sx-res ' + kelas);
         $('#sx-dot').text(dot); $('#sx-tt').text(judul); $('#sx-rn').text(rn); $('#sx-msg').text(pesan || '');
@@ -102,7 +131,8 @@ if (!empty($akses_ditolak)): ?>
                 var resi = r.noresi_asli
                     ? '<span class="sx-tag asli">ASLI</span> ' + esc(r.noresi_asli) + '<br><small style="color:#64748b">dulu ' + esc(r.noresi_instant) + '</small>'
                     : '<span class="sx-tag">SEMENTARA</span> ' + esc(r.noresi_instant);
-                h += '<tr><td>' + esc(r.no_pesanan) + '</td><td>' + resi + '</td><td>' + esc(r.sku) + '</td><td>' + esc(r.status_pesanan) +
+                var resiPakai = r.noresi_asli || r.noresi_instant;
+                h += '<tr><td>' + esc(r.no_pesanan) + tombolSalin(r.no_pesanan, 'no pesanan') + '</td><td>' + resi + tombolSalin(resiPakai, 'no resi') + '</td><td>' + esc(r.sku) + tombolSalin(r.sku, 'SKU') + '</td><td>' + esc(r.status_pesanan) +
                      '</td><td>' + esc(r.dibuat_nama) + '</td><td>' + esc(r.dibuat_at) + '</td></tr>';
             });
             $('#sx-body').html(h);
@@ -114,10 +144,15 @@ if (!empty($akses_ditolak)): ?>
         var kode = d.kode || 'gagal';
         var kelas = kode === 'ok' ? 'ok' : (kode === 'dobel' ? 'dbl' : 'err');
         var pesan = d.message || '';
-        if (kode === 'ok' && d.sku && d.sku.length) {
-            pesan += ' SKU: ' + $.map(d.sku, function (s) { return s[0] + ' x' + s[1]; }).join(', ');
-        }
         banner(kelas, kode === 'ok' ? '✓' : (kode === 'dobel' ? '!' : '✕'), JUDUL[kode] || 'Gagal', d.no_pesanan || item, pesan);
+        var h = '';
+        if (d.no_pesanan) { h += '<span><b>No pesanan</b> ' + esc(d.no_pesanan) + tombolSalin(d.no_pesanan, 'no pesanan') + '</span>'; }
+        if (d.noresi) { h += '<span><b>No resi</b> ' + esc(d.noresi) + tombolSalin(d.noresi, 'no resi') + '</span>'; }
+        if (d.sku && d.sku.length) {
+            var ts = $.map(d.sku, function (s) { return s[0] + ' x' + s[1]; }).join(', ');
+            h += '<span><b>SKU</b> ' + esc(ts) + tombolSalin(ts, 'SKU') + '</span>';
+        }
+        $('#sx-salin').html(h);
         suara(SUARA[kode] || 'audio-wrong');
     }
 
@@ -126,6 +161,7 @@ if (!empty($akses_ditolak)): ?>
         sibuk = true;
         var item = antrian.shift();
         banner('wait', '…', 'Mengambil dari Jubelio', item, '');
+        $('#sx-salin').empty();
         $.ajax({
             url: URL_SCAN, type: 'post', dataType: 'json', cache: false, timeout: 45000, data: {no_pesanan: item},
             success: function (res) {
@@ -152,6 +188,16 @@ if (!empty($akses_ditolak)): ?>
         var v = $.trim($scan.val());
         $scan.val('');
         if (v) { antrian.push(v); proses(); }
+    });
+    $(document).on('click' + NS, '.sx-cp', function () {
+        var $t = $(this), teks = $t.attr('data-salin');
+        salinTeks(teks).then(function () {
+            $t.addClass('sudah').find('i').attr('class', 'fa fa-check');
+            if (typeof noty === 'function') { noty({text: 'Tersalin: ' + teks, layout: 'topRight', type: 'success', timeout: 1500}); }
+            setTimeout(function () { $t.removeClass('sudah').find('i').attr('class', 'fa fa-clipboard'); }, 1500);
+        }, function () {
+            if (typeof noty === 'function') { noty({text: 'Gagal menyalin; blok teksnya lalu tekan Ctrl+C.', layout: 'topRight', type: 'error', timeout: 3000}); }
+        }).then(fokus, fokus);   // kursor kembali ke kolom scan
     });
     $('#sx-muat').on('click' + NS, function () { muatUlang(); fokus(); });
     $(document).on('click' + NS, function (e) {
