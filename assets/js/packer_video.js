@@ -1897,6 +1897,15 @@
                     // Tetap kirim penutup (berkas 0 byte) sebagai tanda selesai, kalau sebelumnya sudah ada
                     // potongan berisi: tanpa ini server tidak tahu rekaman selesai dan menandainya TERPUTUS.
                     if (sesiIni.seq > 0) antreChunk(sesiIni, e.data || new Blob([], { type: sesiIni.mime }), true);
+                    // Tidak satu potongan pun terekam (kamera beku/tanpa gambar): resi ini TIDAK punya video.
+                    // Packer harus tahu saat itu juga, bukan baru ketahuan saat ada komplain (GB-13, 20 Des 2026).
+                    else if (Math.round((Date.now() - sesiIni.mulai) / 1000) >= 5 && !sesiIni.dilaporTanpaVideo) {
+                        sesiIni.dilaporTanpaVideo = true;
+                        laporKejadian('video_tidak_terekam', 'lama=' + Math.round((Date.now() - sesiIni.mulai) / 1000) + 's kamera tidak menghasilkan gambar', sesiIni.noresi);
+                        setStatus('VIDEO TIDAK TEREKAM', '#d9534f');
+                        setInfo('<span style="color:#d9534f">Resi ' + sesiIni.noresi + ' TIDAK punya video. Periksa kamera lalu scan ulang.</span>');
+                        kabari({ jenis: 'tanpa_video', noresi: sesiIni.noresi });
+                    }
                 }
                 return;
             }

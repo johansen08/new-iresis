@@ -631,6 +631,12 @@ $(document).ready(function() {
             popupRetur('Rekaman Dihentikan Otomatis', 'Resi ' + info.noresi + ' mencapai batas ' + Math.round((info.batas || 900) / 60) + ' menit. Rekaman disimpan sampai titik ini dan resi tidak bisa direkam lagi. Lanjutkan Proses Buka Retur.');
             return;
         }
+        if (info.jenis === 'tanpa_video') {
+            akhiriBarRekam();
+            popupRetur('Video Tidak Terekam', 'Resi ' + info.noresi + ' TIDAK punya video: kamera tidak menghasilkan gambar. Periksa kamera lalu scan ulang. Bila berulang, laporkan ke IT.');
+            playAudio('audio-fail');
+            return;
+        }
         if (info.jenis === 'rusak') {
             akhiriBarRekam();
             popupRetur('Video Terpotong', 'Rekaman resi ' + info.noresi + ' terputus (' + (info.alasan || 'jaringan/server') + '). Video tersimpan sebagian dan resi tidak bisa direkam lagi. Laporkan ke IT.');
