@@ -438,6 +438,19 @@ class Audit_video_fcd extends CI_Model
         }
         usort($dini_daftar, function ($a, $b) { return strcmp($b['waktu'], $a['waktu']); });
 
+        $tv_hari = [];
+        $tv_pc = [];
+        $tv_daftar = [];
+        foreach ($log['tanpa_video'] as $tgl => $per_resi) {
+            foreach ($per_resi as $e) {
+                $tv_hari[$tgl][$e['pc']] = ($tv_hari[$tgl][$e['pc']] ?? 0) + 1;
+                $tv_pc[$e['pc']] = ($tv_pc[$e['pc']] ?? 0) + 1;
+                $tv_daftar[] = $e;
+            }
+        }
+        arsort($tv_pc);
+        usort($tv_daftar, function ($a, $b) { return strcmp($b['waktu'], $a['waktu']); });
+
         $baris = [];
         $sum_total = 0;
         $sum_putus = 0;
@@ -456,6 +469,8 @@ class Audit_video_fcd extends CI_Model
                 'pc'       => array_slice($pc, 0, 3, TRUE),
                 'petunjuk' => $log['petunjuk'][$tgl] ?? [],
                 'penyebab' => $log['penyebab'][$tgl] ?? [],
+                'tanpa_video'    => array_sum($tv_hari[$tgl] ?? []),
+                'tanpa_video_pc' => $tv_hari[$tgl] ?? [],
                 'dini'     => array_sum($dini_hari[$tgl] ?? []),
                 'dini_sebab' => $dini_hari[$tgl] ?? [],
             ];
@@ -473,6 +488,9 @@ class Audit_video_fcd extends CI_Model
             'per_jam'      => $jam,
             'gelombang'    => $log['gelombang'],
             'diagnosis'    => $this->susun_diagnosis($log['diagnosis']),
+            'tanpa_video'      => count($tv_daftar),
+            'tanpa_video_pc'   => array_slice($tv_pc, 0, 8, TRUE),
+            'tanpa_video_daftar' => array_slice($tv_daftar, 0, 30),
             'dini'         => count($dini_daftar),
             'dini_daftar'  => array_slice($dini_daftar, 0, 30),
             'log_dari'     => $log['log_dari'],
@@ -487,7 +505,7 @@ class Audit_video_fcd extends CI_Model
      */
     private function baca_log_terputus($dari)
     {
-        $hasil = ['penyebab' => [], 'petunjuk' => [], 'gelombang' => [], 'dihentikan' => [], 'diagnosis' => [], 'log_dari' => NULL];
+        $hasil = ['penyebab' => [], 'petunjuk' => [], 'gelombang' => [], 'dihentikan' => [], 'tanpa_video' => [], 'diagnosis' => [], 'log_dari' => NULL];
         $berkas = APPPATH . 'logs/kejadian_video.log';
         $f = is_file($berkas) ? @fopen($berkas, 'rb') : FALSE;
         if (!$f) {
@@ -526,6 +544,19 @@ class Audit_video_fcd extends CI_Model
                         'resi'  => $resi,
                         'dtk'   => (int) substr($kata, 4),
                         'sebab' => $sebab_dini,
+                    ];
+                }
+                // Resi tanpa satu pun potongan terekam (kamera beku): jejaknya video_tidak_terekam, atau
+                // penutup_kosong seq=0 selama >=5 dtk (log sebelum peringatan video_tidak_terekam ada).
+                $lama_kosong = NULL;
+                if ($j === 'video_tidak_terekam' && preg_match('/lama=(\d+)s/', $l, $mm)) {
+                    $lama_kosong = (int) $mm[1];
+                } elseif ($j === 'penutup_kosong' && preg_match('/seq=0 lama=(\d+)s/', $l, $mm) && (int) $mm[1] >= 5) {
+                    $lama_kosong = (int) $mm[1];
+                }
+                if ($lama_kosong !== NULL && $resi !== '' && strncmp($resi, 'user=', 5) !== 0 && !isset($hasil['tanpa_video'][$tgl][$resi])) {
+                    $hasil['tanpa_video'][$tgl][$resi] = [
+                        'waktu' => $tgl . ' ' . substr($t[1] ?? '', 0, 5), 'pc' => $t[2] ?? '-', 'resi' => $resi, 'dtk' => $lama_kosong,
                     ];
                 }
                 if (strncmp($j, 'terputus_', 9) === 0) {

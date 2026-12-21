@@ -299,11 +299,12 @@ if (!empty($akses_ditolak)) : ?>
     var h = '<div style="font-weight:700;margin-bottom:6px;"><i class="fa fa-chain-broken"></i> Video terputus ' + t.hari_jendela + ' hari terakhir: ' +
       nf(t.putus) + ' dari ' + nf(t.total) + ' rekaman (' + String(t.pct).replace('.', ',') + '%)</div>' +
       '<table class="table table-condensed" style="max-width:980px;margin:0 0 8px;"><thead><tr><th>Tanggal</th><th class="text-right">Rekaman</th>' +
-      '<th class="text-right">Terputus</th><th class="text-right">%</th><th class="text-right" title="Rekaman dihentikan sebelum scan kedua, statusnya bukan Terputus">Dihentikan dini</th><th>PC terbanyak</th><th>Jejak penyebab</th></tr></thead><tbody>';
+      '<th class="text-right">Terputus</th><th class="text-right">%</th><th class="text-right" title="Resi dipacking tanpa satu pun potongan video (kamera beku/tanpa gambar): tidak ada video sama sekali">Tanpa video</th><th class="text-right" title="Rekaman dihentikan sebelum scan kedua, statusnya bukan Terputus">Dihentikan dini</th><th>PC terbanyak</th><th>Jejak penyebab</th></tr></thead><tbody>';
     t.hari.forEach(function (r) {
       var gaya = r.lonjakan ? ' style="background:#fef3c7;"' : '';
       h += '<tr' + gaya + '><td>' + esc(bulan(r.tanggal)) + (r.lonjakan ? ' <span class="pv-macet">lonjakan</span>' : '') + '</td><td class="text-right">' + nf(r.total) +
         '</td><td class="text-right">' + (r.putus ? '<b>' + nf(r.putus) + '</b>' : '0') + '</td><td class="text-right">' + String(r.pct).replace('.', ',') +
+        '</td><td class="text-right" title="' + esc(Object.keys(r.tanpa_video_pc || {}).map(function (k) { return k + ' ' + r.tanpa_video_pc[k]; }).join(', ')) + '" style="' + (r.tanpa_video ? 'background:#fee2e2;color:#b91c1c;' : '') + '">' + (r.tanpa_video ? '<b>' + nf(r.tanpa_video) + '</b>' : '0') +
         '</td><td class="text-right" title="' + esc(Object.keys(r.dini_sebab || {}).map(function (k) { return k + ' ' + r.dini_sebab[k]; }).join(', ')) + '">' + (r.dini ? '<b>' + nf(r.dini) + '</b>' : '0') +
         '</td><td>' + daftar(r.pc, false) + '</td><td>' + daftar(r.petunjuk, true) + '</td></tr>';
     });
@@ -313,6 +314,15 @@ if (!empty($akses_ditolak)) : ?>
       .sort(function (a, b) { return b[1] - a[1]; }).slice(0, 3)
       .map(function (x) { return (x[0] < 10 ? '0' : '') + x[0] + '.00 <b>' + nf(x[1]) + '</b>'; }).join(' &middot; ');
     h += '<div class="cat" style="color:#4b5563;line-height:1.7;">PC terbanyak (periode ini): ' + daftar(t.per_pc, false) + '<br>Jam tersibuk: ' + (jam || '-') + '</div>';
+
+    if (t.tanpa_video_daftar && t.tanpa_video_daftar.length) {
+      h += '<details open style="margin-top:8px;"><summary style="cursor:pointer;font-weight:600;color:#b91c1c;">Resi dipacking TANPA video: ' + nf(t.tanpa_video) + ' (kamera tidak menghasilkan gambar). PC: ' + daftar(t.tanpa_video_pc, false) + '</summary>' +
+        '<div class="cat" style="color:#4b5563;margin:4px 0;">Solusi: periksa kabel USB/colok ulang kamera, coba port lain, ganti kamera bila berulang di PC yang sama. Resi di daftar ini tidak punya bukti video. Menampilkan ' + nf(t.tanpa_video_daftar.length) + ' terbaru.</div>' +
+        '<table class="table table-condensed" style="max-width:760px;margin:6px 0 0;"><thead><tr><th>Waktu</th><th>PC</th><th>No. resi</th><th class="text-right">Lama rekam</th></tr></thead><tbody>' +
+        t.tanpa_video_daftar.map(function (x) {
+          return '<tr><td>' + esc(bulan(x.waktu.substr(0, 10))) + ' ' + esc(x.waktu.substr(11)) + '</td><td>' + esc(x.pc) + '</td><td>' + esc(x.resi) + '</td><td class="text-right">' + nf(x.dtk) + ' dtk</td></tr>';
+        }).join('') + '</tbody></table></details>';
+    }
 
     if (t.dini_daftar && t.dini_daftar.length) {
       h += '<details style="margin-top:8px;"><summary style="cursor:pointer;font-weight:600;">Dihentikan sebelum scan kedua: ' + nf(t.dini) + ' video (tidak berstatus Terputus). Lihat ' + nf(t.dini_daftar.length) + ' terbaru</summary>' +
