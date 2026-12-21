@@ -1205,6 +1205,18 @@
       return;
     }
 
+    if (info.jenis === 'tanpa_video') {
+      tampilkanPopupVideo({
+        judul: 'Video Tidak Terekam',
+        ikon:  'fa-video-camera',
+        warna: '#d9534f',
+        pesan: 'Resi ' + info.noresi + ' TIDAK punya video: kamera tidak menghasilkan gambar. ' +
+               'Periksa kabel/colok ulang kamera lalu scan ulang resi ini. Bila berulang, laporkan ke IT.'
+      });
+      playAudio('audio-fail');
+      return;
+    }
+
     if (info.jenis === 'rusak') {
       tampilkanPopupVideo({
         judul: 'Video Terpotong',

@@ -950,7 +950,7 @@ class Video_packing_fcd extends CI_Model
 
         $penanda = ['tab_ditutup', 'pindah_menu_sengaja', 'pindah_menu', 'potongan_ditahan', 'kamera_ended', 'potongan_gagal', 'antrean_penuh',
             'antrean_macet_dipulihkan', 'mati_tak_terduga', 'selesai_tanpa_rekaman', 'retur_batas_ukuran',
-            'penutup_kosong', 'logout_saat_merekam'];
+            'penutup_kosong', 'logout_saat_merekam', 'video_tidak_terekam'];
         $hasil = 'tidak_ada_jejak';
 
         foreach (explode("\n", $isi) as $baris) {
