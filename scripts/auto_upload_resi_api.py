@@ -39,7 +39,7 @@ Mapping field (divalidasi silang terhadap data asli di tblprintresi):
                         sebelum kolom ini dipakai TIDAK di-backfill otomatis.)
   tanggal_pesan      <- transaction_date  (UTC -> WIB)
   tanggal_bataskirim <- due_date          (UTC -> WIB, endpoint detail)
-  tanggal_pengiriman <- awb_created_date  (UTC -> WIB, level item/detail)
+  tanggal_pengiriman <- (dikosongkan; diisi Upload Resi dari TGL_SHIP Excel)
   tanggal_selesai    <- completed_date    (UTC -> WIB, endpoint detail)
   sku                <- items[].item_code
   jumlah             <- items[].qty
@@ -330,9 +330,6 @@ def build_rows_for_order(order, detail):
         except (TypeError, ValueError):
             qty = 0
 
-        awb_date = item.get('awb_created_date') or detail.get('awb_created_date')
-        d_kirim, t_kirim = utc_to_wib_parts(awb_date)
-
         # nomorpicklist ADA di Jubelio (field detail.picked_in) begitu order jadi
         # faktur/processing. Divalidasi: cocok 100% dgn nomorpicklist yg diinput staf.
         picked_in = detail.get('picked_in')
@@ -344,7 +341,9 @@ def build_rows_for_order(order, detail):
             'C': nomorpicklist,
             'D': d_pesan,   'E': t_pesan,
             'H': d_batas,   'I': t_batas,
-            'J': d_kirim,   'K': t_kirim,
+            # Tanggal kirim sengaja kosong: core-api hanya punya awb_created_date (waktu
+            # resi dibuat, bukan waktu kirim). Diisi Upload Resi dari TGL_SHIP Excel.
+            'J': '',        'K': '',
             'L': d_selesai, 'M': t_selesai,
             'N': order.get('channel_name') or '',
             'P': sku,

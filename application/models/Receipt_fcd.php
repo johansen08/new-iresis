@@ -1875,6 +1875,24 @@ class Receipt_fcd extends CI_Model
             };
             $label_lama_map = [];
 
+            // Tanggal kirim/selesai yang tersimpan, untuk resi yang statusnya TIDAK berubah
+            // (termasuk COMPLETED): nilai berbeda dari file menyusul/mengoreksi. Sel kosong
+            // tidak pernah menghapus yang sudah ada.
+            $tanggal_lama_map = [];
+            $batch_tanggal_map = [];
+            $koreksi_tanggal = function (array $row, array $lama) use ($combineDateTime, $excelDateToPhpDate, $excelTimeToPhpTime) {
+                $ubah = [];
+                foreach (['tanggal_pengiriman' => ['J', 'K'], 'tanggal_selesai' => ['L', 'M']] as $kolom => $sel) {
+                    $baru = $combineDateTime($excelDateToPhpDate($row[$sel[0]] ?? null), $excelTimeToPhpTime($row[$sel[1]] ?? null));
+                    if ($baru === null || $baru === '') continue;
+                    $ada = (string) ($lama[$kolom] ?? '');
+                    // selisih 1 detik = pembulatan jam Excel, bukan perubahan
+                    if ($ada !== '' && abs(strtotime($ada) - strtotime($baru)) <= 1) continue;
+                    $ubah[$kolom] = $baru;
+                }
+                return $ubah;
+            };
+
             // Check for existing records with status-based logic
             $existing_noresi = [];
             $update_candidates = [];
@@ -1887,7 +1905,7 @@ class Receipt_fcd extends CI_Model
                 $noresi_chunks = array_chunk($noresi_list, $chunk_size);
 
                 foreach ($noresi_chunks as $chunk) {
-                    $this->db->select('noresi, status_pesanan, id_printresi, tanggal_retur'
+                    $this->db->select('noresi, status_pesanan, id_printresi, tanggal_retur, tanggal_pengiriman, tanggal_selesai'
                         . ($kol_label !== null ? ', status_label_mp' : ''));
                     $this->db->from('tblprintresi');
                     $this->db->where_in('noresi', array_map('strval', $chunk));
@@ -1897,6 +1915,10 @@ class Receipt_fcd extends CI_Model
                         $status = strtoupper(trim($row->status_pesanan ?? ''));
                         $existing_status_map[$row->noresi] = $status;
                         $label_lama_map[$row->noresi] = trim((string) ($row->status_label_mp ?? ''));
+                        $tanggal_lama_map[$row->noresi] = [
+                            'tanggal_pengiriman' => $row->tanggal_pengiriman,
+                            'tanggal_selesai'    => $row->tanggal_selesai,
+                        ];
                         if ($status === 'COMPLETED') {
                             // Skip - status is COMPLETED, do not update (kecuali status_label_mp, lihat di bawah)
                             $existing_noresi[$row->noresi] = (int) $row->id_printresi;
@@ -1993,6 +2015,13 @@ class Receipt_fcd extends CI_Model
 
                 // Skip if already exists and is COMPLETED
                 if (isset($existing_noresi[$noresi])) {
+                    if ($new_status_upper === 'COMPLETED' && ($ubah = $koreksi_tanggal($row, $tanggal_lama_map[$noresi]))) {
+                        $batch_tanggal_map[$noresi] = $ubah + [
+                            'id_printresi' => $existing_noresi[$noresi],
+                            'modified_at'  => date('Y-m-d H:i:s'),
+                            'modified_by'  => $user_id
+                        ];
+                    }
                     // "Paket Hilang" datang sebagai COMPLETED dan bisa baru muncul setelah resinya
                     // COMPLETED di sini, jadi hanya status_label_mp yang boleh menyusul.
                     $label = $label_baris($row);
@@ -2063,12 +2092,17 @@ class Receipt_fcd extends CI_Model
                             'id_kurir'            => $id_kurir,
                             'tanggal_pesan'       => $combineDateTime($excelDateToPhpDate($row['D'] ?? null), $excelTimeToPhpTime($row['E'] ?? null)),
                             'tanggal_bataskirim'  => $combineDateTime($excelDateToPhpDate($row['H'] ?? null), $excelTimeToPhpTime($row['I'] ?? null)),
-                            'tanggal_pengiriman'  => $combineDateTime($excelDateToPhpDate($row['J'] ?? null), $excelTimeToPhpTime($row['K'] ?? null)),
-                            'tanggal_selesai'     => $combineDateTime($excelDateToPhpDate($row['L'] ?? null), $excelTimeToPhpTime($row['M'] ?? null)),
                             'status_pesanan'      => $row['T'] ?? null,
                             'modified_at'         => date('Y-m-d H:i:s'),
                             'modified_by'         => $user_id
                         ];
+                        // Tanggal kirim/selesai hanya ditulis bila file membawanya.
+                        foreach (['tanggal_pengiriman' => ['J', 'K'], 'tanggal_selesai' => ['L', 'M']] as $kolom => $sel) {
+                            $tgl = $combineDateTime($excelDateToPhpDate($row[$sel[0]] ?? null), $excelTimeToPhpTime($row[$sel[1]] ?? null));
+                            if ($tgl !== null && $tgl !== '') {
+                                $batch_update_map[$noresi][$kolom] = $tgl;
+                            }
+                        }
                         if ($kol_wms !== null) {
                             $batch_update_map[$noresi]['status_wms'] = $row[$kol_wms] ?? null;
                         }
@@ -2096,6 +2130,13 @@ class Receipt_fcd extends CI_Model
                             $batch_update_map[$noresi]['tanggal_retur'] = $tgl_retur_baru;
                         }
                     } else {
+                        if ($ubah = $koreksi_tanggal($row, $tanggal_lama_map[$noresi])) {
+                            $batch_tanggal_map[$noresi] = $ubah + [
+                                'id_printresi' => $update_candidates[$noresi]['id_printresi'],
+                                'modified_at'  => date('Y-m-d H:i:s'),
+                                'modified_by'  => $user_id
+                            ];
+                        }
                         // Status sama, tapi Excel membawa tanggal retur yang beda / DB masih kosong (mis. resi
                         // RETURNED diunggah dulu tanpa TGL_RETUR): isi tanggal_retur saja, kolom lain dibiarkan.
                         $tgl_retur_x = $combineDateTime($excelDateToPhpDate($row['U'] ?? null), $excelTimeToPhpTime($row['V'] ?? null));
@@ -2284,6 +2325,13 @@ class Receipt_fcd extends CI_Model
                 $total_updated = $jumlah_update;
             }
 
+            // Koreksi tanggal kirim/selesai pada resi yang statusnya tetap.
+            foreach (array_chunk(array_values($batch_tanggal_map), 200) as $chunk) {
+                if ($this->db->update_batch('tblprintresi', $chunk, 'id_printresi') === FALSE) {
+                    throw new Exception('Gagal mengoreksi tanggal kirim/selesai: ' . $this->pesan_error_db());
+                }
+            }
+
             foreach (array_chunk(array_values($batch_label_map), 200) as $chunk) {
                 if ($this->db->update_batch('tblprintresi', $chunk, 'id_printresi') === FALSE) {
                     throw new Exception('Gagal mengisi label status resi: ' . $this->pesan_error_db());
@@ -2323,6 +2371,9 @@ class Receipt_fcd extends CI_Model
             $message = "Total Data Terinput: $total_success_insert | Dilewati: $total_skip_insert | Duplikat: $total_duplicate_skip | Diupdate: $total_updated | Data Tidak Berubah: $total_skip_update_same_status";
             if ($kol_label !== null) {
                 $message .= ' | Label status diisi pada resi COMPLETED lama: ' . count($batch_label_map);
+            }
+            if ($batch_tanggal_map) {
+                $message .= ' | Tanggal kirim/selesai dikoreksi: ' . count($batch_tanggal_map);
             }
             if ($total_resi_diisi) {
                 $message .= ' | Rincian SKU diisi pada resi lama: ' . $total_resi_diisi . ' resi';
