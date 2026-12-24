@@ -10,8 +10,8 @@ class Daftar_kategori_sku_fcd extends CI_Model
     /** Nilai filter khusus untuk SKU yang kolom kategori_sku-nya NULL / kosong. */
     const BELUM_ADA = '__BELUM__';
     const UKURAN_BOLEH = [25, 50, 100];
-    /** Jumlah kolom bulan penjualan (bulan berjalan + 8 bulan sebelumnya; per Des 2026 = DES/26 s.d. APR/26). */
-    const JUMLAH_BULAN = 9;
+    /** Jumlah kolom bulan penjualan (bulan berjalan + 9 bulan sebelumnya; per Des 2026 = DES/26 s.d. MAR/26). */
+    const JUMLAH_BULAN = 10;
     /** Umur cache penjualan (detik). Lewat dari ini dianggap basi dan dihitung ulang. */
     const CACHE_PENJUALAN_DETIK = 1800;
     /**
