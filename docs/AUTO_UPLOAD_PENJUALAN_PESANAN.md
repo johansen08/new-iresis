@@ -10,7 +10,10 @@ Efeknya pada `tblprintresi`:
   tanggal pesan/batas kirim/pengiriman/selesai, kurir, marketplace, toko, `status_wms`.
 * `tanggal_retur` diisi dari kolom **TGL_RETUR + WAKTU_RETUR** (tanggal & jam retur). Bila Excel membawa nilai baru yang
   beda dengan DB, nilainya ditimpa; baris tanpa tanggal retur **tidak** mengosongkan yang sudah ada.
-* Resi yang sudah `COMPLETED` di IRESIS tidak diubah (aturan lama `insert_receipt`), kecuali `status_label_mp` (di bawah);
+* **Tanggal kirim & selesai** (`TGL_SHIP`, `TGL_SELESAI_PESANAN`) disamakan dengan file juga pada resi yang statusnya tetap,
+  termasuk yang sudah `COMPLETED` (bila status di file sama). Sel kosong tidak menghapus nilai yang ada. Jalur Jubelio core-api
+  (`auto_upload_resi_api.py`) tidak mengirim tanggal kirim: core-api hanya punya waktu resi dibuat.
+* Resi yang sudah `COMPLETED` di IRESIS selain itu tidak diubah (aturan lama `insert_receipt`), kecuali `status_label_mp` (di bawah);
   resi baru di rentang itu di-insert.
 * Resi yang sudah dipindah ke `iresis_arsip` **dilewati**: tidak di-insert ulang dan status/kolomnya **tidak diperbarui**.
   Jumlahnya muncul di pesan hasil sebagai `Sudah di arsip (dilewati, tidak diperbarui): N resi` (sejak 28 Nov 2026,
