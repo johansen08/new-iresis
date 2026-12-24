@@ -107,7 +107,7 @@ Di bawah 768 px tabel berubah menjadi kartu per SKU, filter dan tombol berukuran
 
 ## Kolom penjualan di menu Kategori SKU (26 Nov 2026)
 
-Lima kolom pcs terjual: bulan berjalan dan 4 bulan sebelumnya (mis. NOV/26, OKT/26, SEPT/26, AGU/26, JUL/26),
+Sepuluh kolom pcs terjual: bulan berjalan dan 9 bulan sebelumnya (per Des 2026: DES/26 s.d. MAR/26),
 bergeser sendiri tiap ganti bulan (jumlahnya `JUMLAH_BULAN`; cache dengan susunan bulan lain diabaikan). Ikut di layar dan Export Excel.
 
 * Aturan: `status_pesanan = 'COMPLETED'` dan `status_label_mp` bukan `Paket Hilang`; bulan menurut `tanggal_pesan`;
