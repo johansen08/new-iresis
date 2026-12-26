@@ -142,6 +142,24 @@ dua jenis dari sisinya sendiri: `potongan_duplikat` (potongan yang sudah pernah 
 ulang) dan `potongan_tertunda` (potongan datang lebih awal dari giliran). Ringkas per IP:
 `awk '{print $NF}' application/logs/kejadian_video.log | sort | uniq -c`.
 
+**Kotak hitam browser (26 Des 2026).** Kasus: SPXID06336766358C, GB-07, 25 Des 14:06 — potongan berhenti,
+tidak ada satu request pun 110 detik, lalu halaman dimuat ulang; log hanya `petunjuk=tidak_ada_jejak`.
+Sekarang denyut rekaman disimpan di localStorage PC tiap 2 detik dan dilaporkan saat halaman dibuka lagi:
+
+| Jenis | Arti |
+| --- | --- |
+| `sesi_mati_tab` | tab yang sama dimuat lagi: tab crash/tidak merespons lalu di-refresh |
+| `sesi_mati_browser` | tab baru: Chrome ditutup paksa/crash, PC restart/hang, listrik putus |
+| `sesi_mati_dibuang` | tab dibuang Chrome (Memory Saver) |
+| `sesi_tertutup_tanpa_lapor` | `pagehide` jalan tetapi beacon `tab_ditutup` tidak sampai |
+| `tab_beku` | halaman hidup lagi setelah timer berhenti >10 detik |
+| `rekaman_macet` | halaman hidup, recorder >10 detik tanpa potongan |
+
+Kolom: `diam` = lama dari denyut terakhir sampai dibuka lagi, `chunk_akhir` = detik potongan terakhir.
+Batas: Chrome yang memulihkan sesi setelah crash bisa membawa sessionStorage, sehingga tercatat
+`sesi_mati_tab` (lihat `muat=`). Bila PC baru hidup setelah cron menandai TERPUTUS (±20 menit), baris
+`terputus_*` sudah tertulis `tanpa_penutup`; baris `sesi_mati_*` tetap ada di log dengan `sesi=<kode_sesi>`.
+
 ### 3.3 Penyambungan potongan di server (idempoten, tahan urutan)
 
 Dulu `Packer::upload_video_packing` meng-*append* tiap potongan yang tiba tanpa melihat nomor

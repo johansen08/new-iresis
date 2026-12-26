@@ -999,6 +999,117 @@
         };
     }
 
+    // ------------------------------------------------------ kotak hitam
+    // Selama merekam, denyut tiap 2 detik ditulis ke localStorage. Rekaman yang berakhir wajar
+    // menghapus catatannya; catatan yang tertinggal = browser/tab/PC mati tanpa sempat melapor
+    // (GB-07, 25 Des 2026 14:06: diam total 110 detik, lalu halaman dimuat ulang), dan dilaporkan
+    // saat halaman dibuka lagi. Denyut yang sama mendeteksi tab beku dan recorder macet.
+    var AWALAN_HIDUP     = 'pv_hidup:';
+    var JEDA_DENYUT_MS   = 2000;
+    var DENYUT_BASI_MS   = 15000;              // lebih muda dari ini bisa milik tab lain yang masih hidup
+    var BATAS_BEKU_MS    = 10000;
+    var UMUR_CATATAN_MS  = 24 * 3600 * 1000;
+    var KUNCI_TAB        = 'pv_tab';
+    var tabSebelumnya    = '';                 // id halaman sebelumnya di tab yang SAMA (sessionStorage)
+    var halamanIni       = acak(8);
+    var denyut           = null;               // catatan rekaman yang sedang berjalan
+    var timerDenyut      = null;
+
+    try {
+        tabSebelumnya = window.sessionStorage.getItem(KUNCI_TAB) || '';
+        window.sessionStorage.setItem(KUNCI_TAB, halamanIni);
+    } catch (e) { /* tanpa sessionStorage: semua dianggap tab baru */ }
+
+    function tulisDenyut() {
+        try { window.localStorage.setItem(AWALAN_HIDUP + denyut.kode, JSON.stringify(denyut)); } catch (e) {}
+    }
+
+    function mulaiDenyut(s) {
+        akhiriDenyut();
+        if (!uploadUrl) return;
+
+        var kini = Date.now();
+        denyut = {
+            kode: s.kode, noresi: s.noresi, mulai: s.mulai, t: kini, chunk: 0, seq: 0,
+            tab: halamanIni, pergi: false, tersembunyi: !!document.hidden,
+            url: uploadUrl.replace(/upload-video-packing.*$/, 'catat-kejadian-video')
+        };
+        var macetDilaporkan = false;
+        tulisDenyut();
+
+        timerDenyut = window.setInterval(function () {
+            if (!denyut) return;
+            var sekarang = Date.now(), jeda = sekarang - denyut.t;
+            var sejakChunk = sekarang - (denyut.chunk || denyut.mulai);
+
+            if (jeda > BATAS_BEKU_MS) {
+                // Timer tidak jalan selama itu: halaman/PC sempat beku lalu hidup lagi.
+                laporKejadian('tab_beku', 'lama=' + Math.round(jeda / 1000) + 's tersembunyi=' +
+                    (document.hidden ? 'ya' : 'tidak'), denyut.noresi);
+            } else if (!macetDilaporkan && sejakChunk > BATAS_BEKU_MS && sedangMerekam()) {
+                macetDilaporkan = true;
+                var trek = stream && stream.getVideoTracks()[0];
+                laporKejadian('rekaman_macet', 'tanpa_potongan=' + Math.round(sejakChunk / 1000) + 's seq=' + denyut.seq +
+                    ' trek=' + (trek ? trek.readyState + (trek.muted ? ',muted' : '') : '-') +
+                    ' fps=' + hitungFrame.fps, denyut.noresi);
+            }
+
+            denyut.t = sekarang;
+            denyut.tersembunyi = !!document.hidden;
+            tulisDenyut();
+        }, JEDA_DENYUT_MS);
+    }
+
+    function catatChunkDenyut() {
+        if (!denyut) return;
+        denyut.chunk = Date.now();
+        denyut.seq++;
+    }
+
+    /** Rekaman berakhir wajar: catatannya dihapus. Saat halaman sedang pergi dibiarkan. */
+    function akhiriDenyut(kode) {
+        if (!denyut || (kode && denyut.kode !== kode) || denyut.pergi) return;
+        window.clearInterval(timerDenyut);
+        try { window.localStorage.removeItem(AWALAN_HIDUP + denyut.kode); } catch (e) {}
+        denyut = null;
+    }
+
+    function periksaSesiMati() {
+        var kunci = [];
+        try {
+            for (var i = 0; i < window.localStorage.length; i++) {
+                var k = window.localStorage.key(i);
+                if (k && k.indexOf(AWALAN_HIDUP) === 0) kunci.push(k);
+            }
+        } catch (e) { return; }
+
+        kunci.forEach(function (k) {
+            try {
+                var c = JSON.parse(window.localStorage.getItem(k));
+                var sekarang = Date.now();
+                if (!c || !c.t || sekarang - c.t > UMUR_CATATAN_MS) { window.localStorage.removeItem(k); return; }
+                if ((denyut && c.kode === denyut.kode) || sekarang - c.t < DENYUT_BASI_MS) return;
+
+                var nav = window.performance.getEntriesByType ? window.performance.getEntriesByType('navigation')[0] : null;
+                var jenis = c.pergi ? 'sesi_tertutup_tanpa_lapor'
+                    : document.wasDiscarded ? 'sesi_mati_dibuang'
+                    : (tabSebelumnya && tabSebelumnya === c.tab) ? 'sesi_mati_tab'
+                    : 'sesi_mati_browser';
+
+                var fd = new FormData();
+                fd.append('jenis', jenis);
+                fd.append('noresi', c.noresi);
+                fd.append('durasi', Math.round((c.t - c.mulai) / 1000));
+                fd.append('detail', 'diam=' + Math.round((sekarang - c.t) / 1000) + 's chunk_akhir=' +
+                    (c.chunk ? Math.round((c.chunk - c.mulai) / 1000) + 's' : '-') + ' seq=' + c.seq +
+                    ' muat=' + (nav ? nav.type : '-') + ' tersembunyi=' + (c.tersembunyi ? 'ya' : 'tidak') +
+                    ' sesi=' + c.kode);
+                // Dihapus hanya kalau browser menerima antrean kirimnya.
+                if (navigator.sendBeacon && navigator.sendBeacon(c.url, fd)) window.localStorage.removeItem(k);
+            } catch (e) { /* catatan rusak tidak boleh mengganggu rekaman */ }
+        });
+    }
+
     // ------------------------------------------------------ versi JS
 
     function bacaVersiJsKlien() {
@@ -1910,6 +2021,7 @@
                 return;
             }
             catatChunkLag();
+            catatChunkDenyut();
             // stop() memindahkan state ke 'inactive' sebelum melepas potongan
             // sisanya, jadi state di sini yang menandai potongan penutup sesi.
             antreChunk(sesiIni, e.data, rec.state === 'inactive');
@@ -1927,6 +2039,7 @@
 
         rec.onstop = function () {
             akhiriPantauLag(sesiIni);
+            akhiriDenyut(sesiIni.kode);
             // Berhenti tanpa lewat hentikan()/penggantian recorder = bukan
             // kehendak aplikasi (kamera mati, Chrome menghentikan recorder).
             if (!rec.sengaja && sesi === sesiIni && !sesiRusak[sesiIni.kode]) {
@@ -1938,6 +2051,7 @@
 
         rec.start(JEDA_CHUNK_MS);
         mulaiPantauLag(sesiIni);
+        mulaiDenyut(sesiIni);
 
         setStatus('MEREKAM', '#d9534f');
         setInfo('Resi ' + noresi);
@@ -2371,6 +2485,9 @@
     pantauUnggahMacet();
     bacaVersiJsKlien();
     pantauVersiJs();
+    // Sekali segera sesudah halaman siap, sekali lagi untuk catatan yang tadi masih terlalu muda.
+    window.setTimeout(periksaSesiMati, 3000);
+    window.setTimeout(periksaSesiMati, DENYUT_BASI_MS + 5000);
 
     bukaPenyangga().then(function (db) {
         dbPenyangga = db;
@@ -2391,6 +2508,8 @@
 
     window.addEventListener('pagehide', function () {
         if (sedangMerekam()) {
+            // Kalau beacon tab_ditutup tidak sampai, catatan ini tetap dilaporkan saat halaman dibuka lagi.
+            if (denyut) { denyut.pergi = true; tulisDenyut(); }
             laporKejadian('tab_ditutup', 'halaman ditinggalkan saat merekam');
             hentikan();
         }

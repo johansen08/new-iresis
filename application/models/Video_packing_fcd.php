@@ -818,6 +818,16 @@ class Video_packing_fcd extends CI_Model
                 'Ingatkan packer menyelesaikan atau Batal Scan resi yang ditinggalkan; recorder yatim sudah dicegah.', 'sudah'],
             'retur_macet' => ['Rekaman retur tersangkut', 'Rekaman Scan Retur (Webcam) tidak menerima potongan lagi atau melewati umur maksimum.',
                 'Penutup otomatis retur (umur 30 menit / diam 2 menit) sudah ada; cek tab Scan Retur di PC itu.', 'sudah'],
+            'sesi_mati_tab' => ['Tab Chrome macet atau crash saat merekam', 'Tab packer berhenti tanpa sempat melapor, lalu dimuat lagi di tab yang sama (halaman "Aw, Snap" atau tidak merespons lalu di-refresh).',
+                'Catat PC dan jamnya; cek RAM, suhu, dan versi Chrome/driver GPU PC itu. Bila berulang di satu PC, periksa Event Viewer.', 'selidik'],
+            'sesi_mati_browser' => ['Chrome atau PC mati mendadak saat merekam', 'Browser tidak sempat melapor dan halaman dibuka lagi sebagai tab baru: Chrome ditutup paksa/crash, PC restart, hang, atau listrik putus.',
+                'Periksa Event Viewer PC itu pada jam tersebut (Kernel-Power 41, Application Error chrome.exe), kabel daya, dan UPS.', 'manual'],
+            'sesi_mati_dibuang' => ['Chrome membuang tab saat merekam', 'Chrome menghapus tab dari memori (Memory Saver) sehingga rekaman hilang.',
+                'Matikan Memory Saver atau masukkan alamat aplikasi ke daftar "selalu aktif" di Chrome PC itu.', 'manual'],
+            'tab_beku' => ['Halaman packer sempat beku saat merekam', 'Halaman tidak berjalan lebih dari 10 detik (PC hang, tidur, atau beban berat) lalu hidup lagi.',
+                'Periksa beban dan setelan tidur/daya PC itu; tutup aplikasi lain.', 'manual'],
+            'rekaman_macet' => ['Recorder tidak mengeluarkan potongan', 'Halaman hidup tetapi recorder tidak menghasilkan potongan lebih dari 10 detik (kamera atau encoder macet).',
+                'Lihat trek dan fps di log; periksa kabel/port USB kamera dan driver GPU.', 'selidik'],
             'tidak_diketahui' => ['Penyebab belum bisa ditentukan', 'Bukti di log dan spool tidak cukup untuk menunjuk satu penyebab.',
                 'Lihat kolom bukti di log (kejadian_video.log) dan Event Viewer PC itu pada jam yang sama.', 'selidik'],
         ];
@@ -899,7 +909,7 @@ class Video_packing_fcd extends CI_Model
             $kode = 'batas_umur';
         } elseif ($petunjuk === 'logout_saat_merekam') {
             $kode = 'logout';
-        } elseif ($petunjuk === 'tab_ditutup') {
+        } elseif (in_array($petunjuk, ['tab_ditutup', 'sesi_tertutup_tanpa_lapor'], TRUE)) {
             $kode = 'tab_ditutup';
         } elseif ($petunjuk === 'pindah_menu_sengaja') {
             $kode = 'pindah_menu_sengaja';
@@ -907,6 +917,8 @@ class Video_packing_fcd extends CI_Model
             $kode = 'pindah_menu';
         } elseif (in_array($petunjuk, ['kamera_ended', 'mati_tak_terduga'], TRUE)) {
             $kode = 'kamera_mati';
+        } elseif (in_array($petunjuk, ['sesi_mati_tab', 'sesi_mati_browser', 'sesi_mati_dibuang', 'tab_beku', 'rekaman_macet'], TRUE)) {
+            $kode = $petunjuk;
         } elseif ($restart) {
             $kode = 'server_restart';
         } elseif ($spool !== NULL && $spool['menunggu'] > 0) {
@@ -950,7 +962,8 @@ class Video_packing_fcd extends CI_Model
 
         $penanda = ['tab_ditutup', 'pindah_menu_sengaja', 'pindah_menu', 'potongan_ditahan', 'kamera_ended', 'potongan_gagal', 'antrean_penuh',
             'antrean_macet_dipulihkan', 'mati_tak_terduga', 'selesai_tanpa_rekaman', 'retur_batas_ukuran',
-            'penutup_kosong', 'logout_saat_merekam', 'video_tidak_terekam'];
+            'penutup_kosong', 'logout_saat_merekam', 'video_tidak_terekam',
+            'tab_beku', 'rekaman_macet', 'sesi_mati_tab', 'sesi_mati_browser', 'sesi_mati_dibuang', 'sesi_tertutup_tanpa_lapor'];
         $hasil = 'tidak_ada_jejak';
 
         foreach (explode("\n", $isi) as $baris) {
