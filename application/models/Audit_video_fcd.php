@@ -517,7 +517,7 @@ class Audit_video_fcd extends CI_Model
             fgets($f); // buang baris yang terpotong
         }
 
-        $henti = ['tab_ditutup', 'pindah_menu', 'kamera_ended', 'potongan_gagal', 'antrean_penuh', 'mati_tak_terduga'];
+        $henti = ['tab_ditutup', 'pindah_menu', 'kamera_ended', 'potongan_gagal', 'antrean_penuh', 'mati_tak_terduga', 'sesi_mati_browser', 'sesi_mati_tab'];
         $menit = []; // "tgl jam:mnt" => ['pc' => [..], 'jenis' => [..]]
 
         while (($l = fgets($f)) !== FALSE) {
