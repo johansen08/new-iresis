@@ -1381,9 +1381,13 @@ class Retur_fcd extends CI_Model
      */
     function dashboard_complain_by_type($start, $end)
     {
-        return $this->db->select("COALESCE(NULLIF(jenis_komplain,''),'-') as label, COUNT(*) as n", false)
+        // tblreturcomplain memakai complain_type (jenis_komplain adalah kolom tblcs_complain).
+        $label = "CASE complain_type WHEN 'refund' THEN 'Refund Dana' WHEN 'replacement' THEN 'Pergantian Barang' "
+               . "ELSE COALESCE(NULLIF(complain_type,''),'-') END as label, COUNT(*) as n";
+
+        return $this->db->select($label, false)
             ->where('created_at >=', $start)->where('created_at <=', $end)
-            ->group_by('jenis_komplain')->order_by('n', 'DESC')->limit(8)
+            ->group_by('complain_type')->order_by('n', 'DESC')->limit(8)
             ->get('tblreturcomplain')->result();
     }
 
