@@ -11,7 +11,7 @@ class Daftar_kategori_sku_fcd extends CI_Model
     const BELUM_ADA = '__BELUM__';
     const UKURAN_BOLEH = [25, 50, 100];
     /** Bulan penjualan tertua yang ditampilkan. Kolomnya bulan berjalan s.d. bulan ini, jadi bertambah tiap ganti bulan. */
-    const BULAN_AWAL = '2025-12-01';
+    const BULAN_AWAL = '2025-11-01';
     /** Umur cache penjualan (detik). Lewat dari ini dianggap basi dan dihitung ulang. */
     const CACHE_PENJUALAN_DETIK = 1800;
     /**
