@@ -160,6 +160,18 @@ Batas: Chrome yang memulihkan sesi setelah crash bisa membawa sessionStorage, se
 `sesi_mati_tab` (lihat `muat=`). Bila PC baru hidup setelah cron menandai TERPUTUS (±20 menit), baris
 `terputus_*` sudah tertulis `tanpa_penutup`; baris `sesi_mati_*` tetap ada di log dengan `sesi=<kode_sesi>`.
 
+**Tindak lanjut sesi mati (28 Des 2026).** Kasus: JX8019772619, GB-08, 27 Des 17:03 (tab macet, celah ±24 dtk).
+
+- Laporan `sesi_mati_*` memuat `sisa=` (potongan yang masih di penyangga PC) serta keadaan terakhir:
+  `fps`, `fps_min`, `beku` (jumlah denyut tanpa frame baru), `ram` (heap JS), `antre`, `chrome` (versi).
+- Bila `sisa=0` dan rekamannya diam >= 15 dtk, server langsung menandai TERPUTUS
+  (`terputus_sesi_mati_dilaporkan`), tidak menunggu cron ±10 menit. Bila masih ada sisa, dibiarkan
+  supaya potongan susulan tersambung dulu.
+- Packer mendapat popup **Rekaman Sempat Putus** (lama putus dan ajakan menunjukkan ulang isi paket).
+- Menu CS menampilkan "Bagian N terputus, jeda ±X tidak terekam".
+- Monitoring > Penyimpanan Video: kolom **Tanpa pengganti** dan peringatan PC yang terputus >1 kali
+  dalam 7 hari.
+
 ### 3.3 Penyambungan potongan di server (idempoten, tahan urutan)
 
 Dulu `Packer::upload_video_packing` meng-*append* tiap potongan yang tiba tanpa melihat nomor
