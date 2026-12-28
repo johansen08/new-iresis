@@ -282,6 +282,13 @@ class Video_unggah extends CI_Controller
             $this->tulis_log_kejadian($noresi, $durasi, $jenis, $detail, $kejadian_lag ? 'lag_rekaman.log' : 'kejadian_video.log');
         }
 
+        // Halaman perekam mati dan semua potongannya sudah terkirim (sisa=0): tutup sekarang juga.
+        // Masih ada sisa atau tidak pasti: biarkan, potongan susulan masih harus disambung.
+        if (in_array($jenis, ['sesi_mati_tab', 'sesi_mati_browser', 'sesi_mati_dibuang'], TRUE)
+            && preg_match('/^sesi=([A-Za-z0-9]{10,40}) sisa=0 /', $detail, $m)) {
+            $this->video_packing_fcd->tutup_sesi_mati($m[1], $noresi, (string) $this->input->ip_address());
+        }
+
         $this->make_ajax_response(200, 'ok');
     }
 

@@ -590,6 +590,22 @@
       return cadangan();
     }
 
+    // Jeda yang tidak terekam setelah tiap bagian yang terputus: [{dari, ke, detik}].
+    function jedaBagian(list) {
+      var waktu = function (s) { return Date.parse(String(s || '').replace(' ', 'T')); };
+      var asli = list.filter(function (v) { return !bukanPackingAsli(v); })
+        .sort(function (a, b) { return waktu(a.mulai_at) - waktu(b.mulai_at); });
+      var hasil = [];
+      for (var i = 1; i < asli.length; i++) {
+        var lalu = asli[i - 1];
+        if (lalu.status !== 'TERPUTUS') { continue; }
+        var detik = Math.round((waktu(asli[i].mulai_at) - waktu(lalu.mulai_at)) / 1000 - lalu.durasi_detik);
+        if (isNaN(detik)) { continue; }
+        hasil.push({ dari: lalu.bagian || i, ke: asli[i].bagian || (i + 1), detik: Math.max(0, detik) });
+      }
+      return hasil;
+    }
+
     function gambarHasil(noresi, list, resi) {
       // Dua kolom: video (kiri, menempel di atas saat menggulir) dan isi resi +
       // info packing (kanan). Di layar sempit kolom bertumpuk, video tetap dulu.
@@ -610,6 +626,11 @@
             'Rekaman sempat terputus di tengah packing (biasanya tab packer mati). Tonton berurutan ' +
             'dari Bagian 1; ada jeda beberapa detik antar bagian, yaitu saat rekamannya mati.' +
           '</div>';
+        jedaBagian(list).forEach(function (j) {
+          var lama = j.detik < 120 ? j.detik + ' detik' : Math.round(j.detik / 60) + ' menit';
+          ringkasan += '<p class="text-warning">Bagian ' + escapeHtml(j.dari) + ' terputus, jeda &plusmn;' + lama +
+            ' tidak terekam, dilanjutkan Bagian ' + escapeHtml(j.ke) + '.</p>';
+        });
       }
 
       list.forEach(function (v, i) {

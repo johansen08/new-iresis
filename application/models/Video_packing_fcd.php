@@ -682,6 +682,63 @@ class Video_packing_fcd extends CI_Model
     /** Rekaman MEREKAM tanpa potongan baru selama ini (detik) ditutup cron; lihat tutup_macet_tanpa_tanda_hidup(). */
     const IDLE_TUTUP_DETIK = 600;
 
+    /** Potongan terakhir harus lebih tua dari ini sebelum laporan sesi mati boleh menutup rekaman. */
+    const DIAM_SESI_MATI_DTK = 15;
+
+    /** Waktu (epoch) potongan terakhir satu rekaman: mtime berkas video atau status.json spool. */
+    private function tanda_hidup($r)
+    {
+        $hidup = strtotime($r->mulai_at);
+        clearstatcache();
+
+        $berkas = $this->path_berkas($r);
+        $mt     = ($berkas !== '' && is_file($berkas)) ? @filemtime($berkas) : FALSE;
+        if ($mt && $mt > $hidup) {
+            $hidup = $mt;
+        }
+
+        $dir = $this->dir_spool($r->kode_sesi);
+        $ms  = $dir !== '' ? @filemtime($dir . 'status.json') : FALSE;
+        if ($ms && $ms > $hidup) {
+            $hidup = $ms;
+        }
+
+        return $hidup;
+    }
+
+    /**
+     * Browser melaporkan halaman perekam mati: tandai TERPUTUS saat itu juga, tidak menunggu cron.
+     * Pemanggil wajib memastikan tidak ada potongan tersisa di PC itu, karena baris TERPUTUS bisa
+     * segera difinalisasi dan potongan susulannya lalu ditolak. Hanya rekaman packing biasa.
+     *
+     * @return bool TRUE kalau baris ditandai
+     */
+    public function tutup_sesi_mati($kode_sesi, $noresi, $ip = '-')
+    {
+        $r = $this->get_by_kode_sesi($kode_sesi);
+        if (!$r || $r->status !== 'MEREKAM' || (string) $r->noresi !== (string) $noresi
+            || (isset($r->jenis) && $r->jenis !== 'NORMAL')) {
+            return FALSE;
+        }
+
+        // Masih menerima potongan = rekamannya hidup (mis. tab diduplikat): jangan disentuh.
+        $diam = time() - $this->tanda_hidup($r);
+        if ($diam < self::DIAM_SESI_MATI_DTK) {
+            return FALSE;
+        }
+
+        $this->db->update('tblvideopacking', ['status' => 'TERPUTUS'], [
+            'id_videopacking' => (int) $r->id_videopacking,
+            'status'          => 'MEREKAM',
+        ]);
+        if ($this->db->affected_rows() < 1) {
+            return FALSE;
+        }
+        $this->catat_terputus($r, 'sesi_mati_dilaporkan', 'diam=' . $diam . 's', $ip);
+
+        return TRUE;
+    }
+
     /**
      * Tutup rekaman packing (bukan retur) berstatus MEREKAM yang sudah tidak menerima potongan:
      * MEREKAM -> TERPUTUS bila umurnya lebih dari $idle_detik DAN tanda hidupnya (mtime berkas video
@@ -708,19 +765,7 @@ class Video_packing_fcd extends CI_Model
 
         $n = 0;
         foreach ($kandidat as $r) {
-            $hidup = strtotime($r->mulai_at);
-
-            $berkas = $this->path_berkas($r);
-            $mt     = ($berkas !== '' && is_file($berkas)) ? @filemtime($berkas) : FALSE;
-            if ($mt && $mt > $hidup) {
-                $hidup = $mt;
-            }
-
-            $dir = $this->dir_spool($r->kode_sesi);
-            $ms  = $dir !== '' ? @filemtime($dir . 'status.json') : FALSE;
-            if ($ms && $ms > $hidup) {
-                $hidup = $ms;
-            }
+            $hidup = $this->tanda_hidup($r);
 
             if ($hidup >= $now - $idle_detik) {
                 continue;

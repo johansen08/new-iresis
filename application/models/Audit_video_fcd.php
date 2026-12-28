@@ -389,7 +389,10 @@ class Audit_video_fcd extends CI_Model
                FROM tblvideopacking WHERE mulai_at >= ? AND jenis = 'NORMAL' AND status = 'TERPUTUS'
               GROUP BY DATE(mulai_at), pc, HOUR(mulai_at)", [$dari]);
         $q_resi = $this->db->query(
-            "SELECT DATE(mulai_at) AS tgl, noresi FROM tblvideopacking WHERE mulai_at >= ? AND jenis = 'NORMAL' AND status = 'TERPUTUS'", [$dari]);
+            "SELECT DATE(v.mulai_at) AS tgl, v.noresi,
+                    EXISTS (SELECT 1 FROM tblvideopacking s WHERE s.noresi = v.noresi AND s.jenis = 'NORMAL'
+                            AND s.status = 'SELESAI' AND s.mulai_at > v.mulai_at) AS tersambung
+               FROM tblvideopacking v WHERE v.mulai_at >= ? AND v.jenis = 'NORMAL' AND v.status = 'TERPUTUS'", [$dari]);
         $this->db->db_debug = $db_debug;
 
         if (!$q_hari || !$q_pc || !$q_resi) {
@@ -417,9 +420,28 @@ class Audit_video_fcd extends CI_Model
         // Dihentikan sebelum scan kedua tetapi TIDAK berstatus TERPUTUS (biasanya tercatat SELESAI),
         // supaya tidak terhitung dua kali dengan kolom Terputus.
         $resi_putus = [];
+        $tanpa_pengganti = [];   // tgl => [noresi, ...]
         foreach ($q_resi->result_array() as $r) {
             $resi_putus[$r['tgl']][$r['noresi']] = TRUE;
+            if (!(int) $r['tersambung']) {
+                $tanpa_pengganti[$r['tgl']][] = $r['noresi'];
+            }
         }
+
+        // PC yang videonya terputus lebih dari sekali dalam 7 hari terakhir.
+        $pc_berulang = [];
+        $batas_minggu = date('Y-m-d', strtotime('-6 day'));
+        foreach ($pc_hari as $tgl => $per_pc) {
+            if ($tgl < $batas_minggu) {
+                continue;
+            }
+            foreach ($per_pc as $pc => $n) {
+                $pc_berulang[$pc] = ($pc_berulang[$pc] ?? 0) + $n;
+            }
+        }
+        unset($pc_berulang['-']);
+        $pc_berulang = array_filter($pc_berulang, function ($n) { return $n > 1; });
+        arsort($pc_berulang);
         $dini_hari = [];
         $dini_daftar = [];
         $this->load->model('video_packing_fcd');
@@ -464,6 +486,8 @@ class Audit_video_fcd extends CI_Model
                 'tanggal'  => $tgl,
                 'total'    => $d['total'],
                 'putus'    => $d['putus'],
+                'tanpa_pengganti'      => count($tanpa_pengganti[$tgl] ?? []),
+                'tanpa_pengganti_resi' => array_slice($tanpa_pengganti[$tgl] ?? [], 0, 20),
                 'pct'      => $pct,
                 'lonjakan' => $d['putus'] >= self::LONJAKAN_MIN && $pct >= self::LONJAKAN_PCT,
                 'pc'       => array_slice($pc, 0, 3, TRUE),
@@ -486,6 +510,7 @@ class Audit_video_fcd extends CI_Model
             'hari'         => $baris,
             'per_pc'       => array_slice($pc_total, 0, 8, TRUE),
             'per_jam'      => $jam,
+            'pc_berulang'  => $pc_berulang,
             'gelombang'    => $log['gelombang'],
             'diagnosis'    => $this->susun_diagnosis($log['diagnosis']),
             'tanpa_video'      => count($tv_daftar),

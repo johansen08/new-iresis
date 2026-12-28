@@ -1217,6 +1217,20 @@
       return;
     }
 
+    if (info.jenis === 'sempat_putus') {
+      tampilkanPopupVideo({
+        judul: 'Rekaman Sempat Putus',
+        ikon:  'fa-chain-broken',
+        warna: '#d9534f',
+        pesan: 'Rekaman resi ' + info.noresi + ' sempat putus sekitar ' + info.detik + ' detik karena halaman mati. ' +
+               (info.lanjut
+                 ? 'Perekaman sudah lanjut: TUNJUKKAN ULANG isi paket ke kamera sebelum ditutup.'
+                 : 'Bila paket masih di meja, laporkan ke leader supaya direkam ulang.')
+      });
+      playAudio('audio-fail');
+      return;
+    }
+
     if (info.jenis === 'rusak') {
       tampilkanPopupVideo({
         judul: 'Video Terpotong',
