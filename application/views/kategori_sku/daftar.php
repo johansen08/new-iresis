@@ -131,6 +131,18 @@ if (!empty($akses_ditolak)) : ?>
   #kd-root .kd-empty { padding:36px 12px !important; text-align:center; color:var(--kd-muted); }
   #kd-root .kd-empty i { display:block; font-size:26px; margin-bottom:8px; color:#cbd5e1; }
 
+  /* kolom #, SKU, No Rak, Kategori dibekukan; hanya kolom bulan yang tergeser. Posisi kiri diisi bekukanKolom(). */
+  @media (min-width: 768px) {
+    #kd-root .kd-table-wrap.beku .kd-table > thead > tr > th:nth-child(-n+4),
+    #kd-root .kd-table-wrap.beku .kd-table > tbody > tr > td:nth-child(-n+4):not(.kd-empty) { position:sticky; z-index:1; }
+    #kd-root .kd-table-wrap.beku .kd-table > tbody > tr:nth-child(odd):not(:hover) > td:nth-child(-n+4) { background:#fff; }
+    #kd-root .kd-table-wrap.beku tr > :nth-child(1):not(.kd-empty) { left:0; }
+    #kd-root .kd-table-wrap.beku tr > :nth-child(2) { left:var(--kd-kiri2); }
+    #kd-root .kd-table-wrap.beku tr > :nth-child(3) { left:var(--kd-kiri3); }
+    #kd-root .kd-table-wrap.beku tr > :nth-child(4) { left:var(--kd-kiri4); }
+    #kd-root .kd-table-wrap.beku tr > :nth-child(4):not(.kd-empty) { border-right:1px solid #cbd5e1; box-shadow:4px 0 6px -4px rgba(15,23,42,.18); }
+  }
+
   /* gambar + mata */
   #kd-root .kd-skucell { display:flex; align-items:center; gap:10px; }
   #kd-root .kd-thumb { position:relative; flex:none; width:48px; height:48px; border-radius:8px; border:1px solid var(--kd-line); background:#f1f5f9; display:inline-flex; align-items:center; justify-content:center; color:#cbd5e1; font-size:20px; }
@@ -339,6 +351,23 @@ if (!empty($akses_ditolak)) : ?>
     $('#kd-urut').val(urut === '' ? '' : urut + ':' + arah);
   }
 
+  /**
+   * Hitung posisi kiri kolom beku dari lebar judulnya (lebar kolom mengikuti isi). Bila layar terlalu sempit
+   * sampai kolom bulan tidak kebagian tempat, pembekuan dilepas.
+   */
+  function bekukanKolom() {
+    var wrap = document.getElementById('kd-wrap'), th = wrap.querySelectorAll('thead th'), kiri = 0;
+    for (var i = 0; i < 4; i++) {
+      if (i) { wrap.style.setProperty('--kd-kiri' + (i + 1), kiri + 'px'); }
+      kiri += th[i].getBoundingClientRect().width;
+    }
+    $(wrap).toggleClass('beku', wrap.clientWidth - kiri >= 120);
+  }
+  if (window.ResizeObserver) {
+    var pengamat = new ResizeObserver(bekukanKolom);
+    $('#kd-wrap, #kd-wrap thead th:nth-child(-n+4)').each(function () { pengamat.observe(this); });
+  }
+
   function gambarBaris() {
     var html = '';
     baris.forEach(function (r, i) {
@@ -349,6 +378,7 @@ if (!empty($akses_ditolak)) : ?>
         '<td data-label="Kategori">' + pil(r.kategori_sku) + '</td>' + selJual(r.jual, r.belum) + '</tr>';
     });
     $('#kd-body').html(html || '<tr><td colspan="' + LEBAR + '" class="kd-empty"><i class="fa fa-search"></i>Tidak ada SKU yang cocok dengan pencarian / filter.</td></tr>');
+    bekukanKolom();
   }
 
   /** "(103)" di judul tiap kolom bulan = jumlah SKU (dari semua yang cocok) yang angkanya belum final; kosong bila 0. */
