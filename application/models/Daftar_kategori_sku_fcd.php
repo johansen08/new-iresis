@@ -10,8 +10,8 @@ class Daftar_kategori_sku_fcd extends CI_Model
     /** Nilai filter khusus untuk SKU yang kolom kategori_sku-nya NULL / kosong. */
     const BELUM_ADA = '__BELUM__';
     const UKURAN_BOLEH = [25, 50, 100];
-    /** Jumlah kolom bulan penjualan (bulan berjalan + 12 bulan sebelumnya; per Des 2026 = DES/26 s.d. DES/25). */
-    const JUMLAH_BULAN = 13;
+    /** Bulan penjualan tertua yang ditampilkan. Kolomnya bulan berjalan s.d. bulan ini, jadi bertambah tiap ganti bulan. */
+    const BULAN_AWAL = '2025-12-01';
     /** Umur cache penjualan (detik). Lewat dari ini dianggap basi dan dihitung ulang. */
     const CACHE_PENJUALAN_DETIK = 1800;
     /**
@@ -45,7 +45,7 @@ class Daftar_kategori_sku_fcd extends CI_Model
     {
         $awal = new DateTime(date('Y-m-01'));
         $out  = [];
-        for ($i = 0; $i < self::JUMLAH_BULAN; $i++) {
+        for ($i = 0, $n = $this->jumlah_bulan(); $i < $n; $i++) {
             $dari   = (clone $awal)->modify("-$i month");
             $sampai = (clone $dari)->modify('+1 month');
             $out[]  = [
@@ -55,6 +55,13 @@ class Daftar_kategori_sku_fcd extends CI_Model
             ];
         }
         return $out;
+    }
+
+    /** Jumlah kolom bulan penjualan: BULAN_AWAL s.d. bulan berjalan. */
+    public function jumlah_bulan()
+    {
+        list($tahun, $bulan) = array_map('intval', explode('-', self::BULAN_AWAL));
+        return ((int) date('Y') - $tahun) * 12 + (int) date('n') - $bulan + 1;
     }
 
     /**
@@ -363,14 +370,14 @@ class Daftar_kategori_sku_fcd extends CI_Model
     /** Pcs per bulan satu SKU dari hasil penjualan(); null per bulan bila data penjualan tidak tersedia. */
     public function penjualan_sku($penjualan, $sku)
     {
-        if ($penjualan === null) return array_fill(0, self::JUMLAH_BULAN, null);
-        return $penjualan['data'][$this->kunci_sku($sku)] ?? array_fill(0, self::JUMLAH_BULAN, 0);
+        if ($penjualan === null) return array_fill(0, $this->jumlah_bulan(), null);
+        return $penjualan['data'][$this->kunci_sku($sku)] ?? array_fill(0, $this->jumlah_bulan(), 0);
     }
 
     /** Pcs belum final per bulan satu SKU (> 0 berarti angka bulan itu masih bisa berubah). */
     public function belum_final_sku($penjualan, $sku)
     {
-        return $penjualan['belum'][$this->kunci_sku($sku)] ?? array_fill(0, self::JUMLAH_BULAN, 0);
+        return $penjualan['belum'][$this->kunci_sku($sku)] ?? array_fill(0, $this->jumlah_bulan(), 0);
     }
 
     /**
@@ -380,7 +387,7 @@ class Daftar_kategori_sku_fcd extends CI_Model
     public function jumlah_sku_belum_final($penjualan, array $rows)
     {
         if ($penjualan === null) return null;
-        $total = array_fill(0, self::JUMLAH_BULAN, 0);
+        $total = array_fill(0, $this->jumlah_bulan(), 0);
         foreach ($rows as $r) {
             foreach ($this->belum_final_sku($penjualan, $r['id_sku']) as $i => $pcs) {
                 if ($pcs > 0) $total[$i]++;
@@ -395,7 +402,7 @@ class Daftar_kategori_sku_fcd extends CI_Model
      */
     private function urutkan(array $rows, $penjualan, $urut, $arah)
     {
-        if ($penjualan === null || !ctype_digit((string) $urut) || (int) $urut >= self::JUMLAH_BULAN) {
+        if ($penjualan === null || !ctype_digit((string) $urut) || (int) $urut >= $this->jumlah_bulan()) {
             return $rows;
         }
         $i = (int) $urut;
