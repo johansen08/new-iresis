@@ -24,6 +24,14 @@ class Cron extends CI_Controller
         $this->load->database();
     }
 
+    /** Laporan -> Bonus Tahunan: hitung ulang snapshot (baca-saja ke DB). `cron bonus_tahunan 2026` */
+    public function bonus_tahunan($tahun = null)
+    {
+        $this->load->model('bonus_tahunan_fcd');
+        $galat = $this->bonus_tahunan_fcd->proses($tahun ? (int) $tahun : (int) date('Y'));
+        echo ($galat === null ? 'selesai' : 'gagal: ' . $galat) . PHP_EOL;
+    }
+
     public function auto_upload_sku()
     {
         ini_set('memory_limit', '3072M');
