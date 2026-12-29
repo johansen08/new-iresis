@@ -9,6 +9,7 @@ require_once __DIR__ . '/Xlsx_alir.php';
  * BACA-SAJA ke database (SELECT ke prod dan arsip). Hasilnya berkas di
  * application/cache/bonus_tahunan/<tahun>/<putaran>/:
  *   detail_01..12.tsv  satu baris per resi
+ *   kesalahan.tsv      satu baris per kesalahan picker / komplain QC
  *   rekap.json         total per orang per bulan
  *   2 berkas Excel     lengkap dan REKAP ONLY
  * Aturan hitung: docs/BONUS_TAHUNAN.md.
@@ -16,6 +17,8 @@ require_once __DIR__ . '/Xlsx_alir.php';
  * Kolom TSV: 0 tgl pesan, 1 no pesanan, 2 no resi, 3 sku, 4 jumlah sku, 5 qty,
  * 6 waktu picking, 7 picker, 8 absen, 9 status, 10 waktu packing, 11 packer,
  * 12 absen, 13 status, 14 dihitung picking, 15 dihitung packing.
+ * Kolom kesalahan.tsv: 0 tgl pesan, 1 bulan, 2 no resi, 3 no pesanan, 4 sku,
+ * 5 jenis (PICKER/PACKER), 6 tipe, 7 nama, 8 absen, 9 tgl lapor, 10 dipotong, 11 alasan.
  */
 class Bonus_tahunan_gen
 {
@@ -23,7 +26,9 @@ class Bonus_tahunan_gen
     const BULAN  = array('JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI', 'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER (1-25)');
     const SINGKAT = array('JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES');
     const DIKECUALIKAN = '/train|fake|test|dummy|^iresis\s*$|\(ID 134 /i';
-    const SPESIAL_PICK = '1_SKU_PICKER';
+    const POIN_KESALAHAN = 50;
+    // tbltypemasalah: 5 = Reject Display, 6 = Selisih Paket Cancel -- bukan kesalahan picker.
+    const TIPE_TANPA_POIN = '5,6';
 
     private $db;
     private $tahun;
@@ -38,6 +43,7 @@ class Bonus_tahunan_gen
     private $akun = array();      // id_user => nama
     private $pegawai = array();   // kode_pegawai => nama
     private $cache_orang = array();
+    private $salah = array('pick' => array(), 'pack' => array());   // NO RESI => daftar kesalahan
 
     public function __construct($param = array())
     {
@@ -68,6 +74,8 @@ class Bonus_tahunan_gen
         $this->lapor(1, 'Membaca daftar pegawai');
         $this->muat_referensi();
         $this->tarik($dir);
+        $this->lapor(64, 'Membaca data kesalahan picker dan packer');
+        $this->muat_kesalahan();
         $this->db->close();
 
         $rekap = $this->rapikan($dir);
@@ -113,6 +121,38 @@ class Bonus_tahunan_gen
         }
         foreach ($this->q($this->db_prod, 'SELECT kode_pegawai, nama_pegawai FROM tblpegawai') as $r) {
             $this->pegawai[$r[0]] = trim($r[1]);
+        }
+    }
+
+    /** Arsip dibaca dulu lalu ditimpa prod (arsip bisa tertinggal), dikunci per id laporan. */
+    private function muat_kesalahan()
+    {
+        $dari = "'" . $this->tahun . "-01-01'";
+        $pick = array();
+        $pack = array();
+        foreach (array($this->db_arsip, $this->db_prod) as $db) {
+            foreach ($this->q($db, "SELECT m.id_masalahpicker, IFNULL(p.noresi, m.noresi), m.sku, IFNULL(t.type_masalah, m.id_typemasalah), m.created
+                    FROM tblmasalahpicker m
+                    LEFT JOIN tblprintresi p ON p.id_printresi = m.id_printresi
+                    LEFT JOIN " . $this->db_prod . ".tbltypemasalah t ON t.id_typemasalah = m.id_typemasalah
+                    WHERE m.created >= $dari AND m.id_typemasalah NOT IN (" . self::TIPE_TANPA_POIN . ')') as $r) {
+                $pick[$r[0]] = array(trim((string) $r[1]), (string) $r[2], (string) $r[3], (string) $r[4]);
+            }
+            $hapus = array();
+            foreach ($this->q($db, "SELECT id_complain, TRIM(no_resi), kategori_komplain, created_at, hasil_investigasi, is_deleted
+                    FROM tblcs_complain WHERE created_at >= $dari") as $r) {
+                // Komplain yang diubah/dihapus di prod harus menimpa salinan arsip yang lama.
+                if ($r[4] === 'QC Salah' && (int) $r[5] === 0) {
+                    $pack[$r[0]] = array((string) $r[1], '', (string) $r[2], (string) $r[3]);
+                } else {
+                    unset($pack[$r[0]]);
+                }
+            }
+        }
+        foreach (array('pick' => $pick, 'pack' => $pack) as $j => $data) {
+            foreach ($data as $v) {
+                $this->salah[$j][mb_strtoupper($v[0], 'UTF-8')][] = $v;
+            }
         }
     }
 
@@ -435,6 +475,8 @@ class Bonus_tahunan_gen
         $orang = array();
         $jumlah = array();
         $status = array('pick' => array(), 'pack' => array());
+        $daftar = array();   // baris kesalahan.tsv
+        $sisa = $this->salah;
 
         for ($m = 1; $m <= 12; $m++) {
             $this->lapor(65 + $m, 'Menghitung rekap ' . self::BULAN[$m - 1]);
@@ -477,7 +519,8 @@ class Bonus_tahunan_gen
                     $k = $nm . '|' . $no;
                     if (!isset($orang[$k])) {
                         $orang[$k] = array('nama' => $nm, 'absen' => $no, 'jab' => array(),
-                            'pick' => array_fill(0, 12, 0), 'pack' => array_fill(0, 12, 0));
+                            'pick' => array_fill(0, 12, 0), 'pack' => array_fill(0, 12, 0),
+                            'salah_pick' => array_fill(0, 12, 0), 'salah_pack' => array_fill(0, 12, 0));
                     }
                     if ($jab !== '') {
                         $orang[$k]['jab'][$jab] = TRUE;
@@ -485,6 +528,24 @@ class Bonus_tahunan_gen
                     if (!$spesial) {
                         $hit[$j] = TRUE;
                         $orang[$k][$j][$m - 1]++;
+                    }
+                }
+                // Kesalahan hanya memotong bila resinya dihitung di meja yang bersangkutan.
+                foreach (array('pick', 'pack') as $j) {
+                    if (empty($this->salah[$j][$u])) {
+                        continue;
+                    }
+                    unset($sisa[$j][$u]);
+                    $scan = $p[$j][0] !== '';
+                    list($nm, $no, , $ikut) = $scan ? $this->orang($j, $p[$j][4]) : array('', '', '', FALSE);
+                    $alasan = !$scan ? 'Resi tidak punya scan di meja ini'
+                        : (!$ikut ? 'Akun tidak ikut dihitung' : ($spesial ? 'Resi 1 SKU spesial tidak dihitung' : ''));
+                    foreach ($this->salah[$j][$u] as $e) {
+                        if ($hit[$j]) {
+                            $orang[$nm . '|' . $no]['salah_' . $j][$m - 1]++;
+                        }
+                        $daftar[] = array($v[0], $m, $v[2], $v[1], $e[1] !== '' ? $e[1] : $v[3], $j === 'pick' ? 'PICKER' : 'PACKER',
+                            $e[2], $nm, $no, $e[3], $hit[$j] ? 'YA' : 'TIDAK', $alasan);
                     }
                 }
                 fwrite($f, implode("\t", array_merge(array_slice($v, 0, 6), array_slice($p['pick'], 0, 4), array_slice($p['pack'], 0, 4),
@@ -496,6 +557,28 @@ class Bonus_tahunan_gen
             unlink($mentah);
         }
         unlink($dir . '/titip.json');
+
+        // Kesalahan yang resinya tidak ada di data periode ini tetap didaftar, tanpa memotong.
+        foreach ($sisa as $j => $per_resi) {
+            foreach ($per_resi as $daftar_e) {
+                foreach ($daftar_e as $e) {
+                    $daftar[] = array('', '', $e[0], '', $e[1], $j === 'pick' ? 'PICKER' : 'PACKER', $e[2], '', '', $e[3],
+                        'TIDAK', 'Resi tidak ada di data periode ini');
+                }
+            }
+        }
+        usort($daftar, function ($a, $b) {
+            return array($a[0] === '', $a[0], $a[2], $a[5], $a[9]) <=> array($b[0] === '', $b[0], $b[2], $b[5], $b[9]);
+        });
+        $f = fopen($dir . '/kesalahan.tsv', 'wb');
+        $tipe = array();
+        foreach ($daftar as $d) {
+            $tipe[$d[6]] = TRUE;
+            fwrite($f, implode("\t", array_map(array(__CLASS__, 'bersih'), $d)) . "\n");
+        }
+        fclose($f);
+        $tipe = array_keys($tipe);
+        sort($tipe);
 
         $orang = array_values($orang);
         usort($orang, function ($a, $b) {
@@ -521,6 +604,9 @@ class Bonus_tahunan_gen
             'dibuat'        => date('Y-m-d H:i:s'),
             'jumlah_detail' => $jumlah,
             'status'        => $status,
+            'poin'          => self::POIN_KESALAHAN,
+            'jumlah_kesalahan' => count($daftar),
+            'tipe_kesalahan'   => $tipe,
             'orang'         => $orang,
         );
     }
@@ -540,8 +626,13 @@ class Bonus_tahunan_gen
             array('Periode', 'Tanggal pesan ' . $tgl($rekap['dari']) . ' - ' . $tgl($rekap['sampai']) . ' (data prod + arsip, ditarik ' . $tgl($rekap['dibuat']) . ')'),
             array('Total picking', 'Resi menurut pegawai pada scan picker'),
             array('Total packing', 'Resi menurut akun pada scan packing pertama'),
-            array('Total semua', 'Total picking + total packing'),
-            array('Rumus', 'REKAP menjumlahkan REKAP PER BULAN; REKAP PER BULAN memakai COUNTIFS ke sheet DETAIL bulan itu (nama, no absen, DIHITUNG = YA)'),
+            array('Total kotor', 'Total picking + total packing'),
+            array('Total bersih', 'Total kotor - minus poin. Setiap kesalahan = ' . self::POIN_KESALAHAN . ' poin (1 poin = 1 resi); hasil bisa minus'),
+            array('Kesalahan picker', 'Satu baris laporan masalah picker (tidak ambil, lebih ambil, kurang ambil, salah ambil). Reject display dan selisih paket cancel tidak dihitung'),
+            array('Kesalahan packer', 'Satu komplain CS berhasil investigasi QC Salah yang belum dihapus, dibebankan ke packer pada scan packing resinya'),
+            array('Kapan memotong', 'Hanya bila resinya dihitung di meja itu (DIHITUNG = YA). Selain itu kesalahan tetap terdaftar di sheet KESALAHAN dengan DIPOTONG = TIDAK'),
+            array('Bulan kesalahan', 'Mengikuti tanggal pesan resi, bukan tanggal laporan'),
+            array('Rumus', 'REKAP menjumlahkan REKAP PER BULAN; REKAP PER BULAN memakai COUNTIFS ke sheet DETAIL bulan itu (jumlah resi) dan ke sheet KESALAHAN (jumlah salah)'),
             array('Resi >1 SKU', 'Dihitung semua, apa pun statusnya'),
             array('Resi 1 SKU', 'Semua status dihitung kecuali resi yang ditandai 1 SKU (SPESIAL) di PICKING: resi itu tidak dihitung untuk picker maupun packer. Status SPESIAL di packing saja tidak berpengaruh'),
             array('Status packing kosong', 'Diisi dari status harian packer, ditandai (CATATAN HARIAN); tanpa catatan: TANPA STATUS. Hanya keterangan, tidak memengaruhi hitungan'),
@@ -552,41 +643,146 @@ class Bonus_tahunan_gen
         );
     }
 
+    /** Angka satu karyawan setahun, urut sesuai kolom E..O sheet REKAP. */
+    private static function ringkas(array $o)
+    {
+        $p = array_sum($o['pick']);
+        $sp = array_sum($o['salah_pick']);
+        $k = array_sum($o['pack']);
+        $sk = array_sum($o['salah_pack']);
+        $mp = $sp * self::POIN_KESALAHAN;
+        $mk = $sk * self::POIN_KESALAHAN;
+        return array($p, $sp, $mp, $p - $mp, $k, $sk, $mk, $k - $mk, $p + $k, $mp + $mk, $p + $k - $mp - $mk);
+    }
+
+    const JUDUL_REKAP = array('TOTAL PICKING', 'SALAH PICKER', 'MINUS POIN PICKER', 'BERSIH PICKING', 'TOTAL PACKING', 'SALAH PACKER',
+        'MINUS POIN PACKER', 'BERSIH PACKING', 'TOTAL KOTOR', 'TOTAL MINUS POIN', 'TOTAL BERSIH');
+
     private function sheet_rekap(Xlsx_alir $x, array $rekap, $berumus)
     {
         $orang = $rekap['orang'];
-        $n = count($orang);
-        $a = 4;
-        $b = 3 + $n;
-        $x->buka_sheet('REKAP', array(6, 26, 11, 18, 17, 17, 17), 'A3:G' . $b, 'E4');
-        $tp = 0;
-        $tk = 0;
+        $b = 3 + count($orang);
+        $x->buka_sheet('REKAP', array(6, 26, 11, 18, 15, 14, 14, 15, 15, 14, 14, 15, 15, 14, 16), 'A3:O' . $b, 'E4');
+
+        $total = array_fill(0, 11, 0);
         foreach ($orang as $o) {
-            $tp += array_sum($o['pick']);
-            $tk += array_sum($o['pack']);
+            foreach (self::ringkas($o) as $i => $v) {
+                $total[$i] += $v;
+            }
         }
-        $x->baris(1, array(
-            Xlsx_alir::sel('E1', $tp, 4, $berumus ? "SUM(E$a:E$b)" : null),
-            Xlsx_alir::sel('F1', $tk, 4, $berumus ? "SUM(F$a:F$b)" : null),
-            Xlsx_alir::sel('G1', $tp + $tk, 4, $berumus ? "SUM(G$a:G$b)" : null),
-        ));
-        $this->baris_judul($x, 3, array('NO', 'NAMA', 'NO ABSEN', 'JABATAN', 'TOTAL PICKING', 'TOTAL PACKING', 'TOTAL SEMUA'));
+        $sel = array();
+        foreach ($total as $i => $v) {
+            $c = Xlsx_alir::kolom(5 + $i);
+            $sel[] = Xlsx_alir::sel($c . '1', $v, 4, $berumus ? "SUM({$c}4:{$c}$b)" : null);
+        }
+        $x->baris(1, $sel);
+        $this->baris_judul($x, 3, array_merge(array('NO', 'NAMA', 'NO ABSEN', 'JABATAN'), self::JUDUL_REKAP));
+
         foreach ($orang as $i => $o) {
             $r = $i + 4;
-            $fp = array();
-            $fk = array();
-            for ($m = 0; $m < 12; $m++) {
-                $fp[] = "'REKAP PER BULAN'!" . Xlsx_alir::kolom(5 + 2 * $m) . ($i + 2);
-                $fk[] = "'REKAP PER BULAN'!" . Xlsx_alir::kolom(6 + 2 * $m) . ($i + 2);
+            // REKAP PER BULAN: per bulan 5 kolom (picking, salah picker, packing, salah packer, bersih) mulai E.
+            $jumlah = function ($geser) use ($i) {
+                $f = array();
+                for ($m = 0; $m < 12; $m++) {
+                    $f[] = "'REKAP PER BULAN'!" . Xlsx_alir::kolom(5 + 5 * $m + $geser) . ($i + 2);
+                }
+                return implode('+', $f);
+            };
+            $poin = self::POIN_KESALAHAN;
+            $rumus = !$berumus ? array() : array($jumlah(0), $jumlah(1), "F$r*$poin", "E$r-G$r", $jumlah(2), $jumlah(3), "J$r*$poin",
+                "I$r-K$r", "E$r+I$r", "G$r+K$r", "H$r+L$r");
+            $sel = $this->sel_orang($r, $i, $o);
+            foreach (self::ringkas($o) as $k => $v) {
+                $sel[] = Xlsx_alir::sel(Xlsx_alir::kolom(5 + $k) . $r, $v, $k === 10 ? 6 : 2, $berumus ? $rumus[$k] : null);
             }
-            $p = array_sum($o['pick']);
-            $k = array_sum($o['pack']);
-            $x->baris($r, array_merge($this->sel_orang($r, $i, $o), array(
-                Xlsx_alir::sel("E$r", $p, 2, $berumus ? implode('+', $fp) : null),
-                Xlsx_alir::sel("F$r", $k, 2, $berumus ? implode('+', $fk) : null),
-                Xlsx_alir::sel("G$r", $p + $k, 6, $berumus ? "E$r+F$r" : null),
-            )));
+            $x->baris($r, $sel);
         }
+        $x->tutup_sheet();
+    }
+
+    private function sheet_bulan(Xlsx_alir $x, array $rekap)
+    {
+        $orang = $rekap['orang'];
+        $jml = $rekap['jumlah_detail'];
+        $n = count($orang);
+        $akhir_salah = $rekap['jumlah_kesalahan'] + 1;
+        $judul = array('NO', 'NAMA', 'NO ABSEN', 'JABATAN');
+        foreach (self::BULAN as $b) {
+            array_push($judul, "$b PICKING", "$b SALAH PICKER", "$b PACKING", "$b SALAH PACKER", "$b BERSIH");
+        }
+        $judul[] = 'TOTAL BERSIH';
+        $ujung = Xlsx_alir::kolom(count($judul));
+        $x->buka_sheet('REKAP PER BULAN', array_merge(array(6, 26, 11, 18), array_fill(0, 61, 14)), 'A1:' . $ujung . ($n + 1), 'E2');
+        $this->baris_judul($x, 1, $judul);
+
+        $jumlah_kolom = array_fill(0, 61, 0);
+        foreach ($orang as $i => $o) {
+            $r = $i + 2;
+            $sel = $this->sel_orang($r, $i, $o);
+            $bersih = array();
+            $total = 0;
+            for ($m = 0; $m < 12; $m++) {
+                $k = 5 * $m;
+                $c = array();
+                for ($g = 0; $g < 5; $g++) {
+                    $c[] = Xlsx_alir::kolom(5 + $k + $g);
+                }
+                $sh = "'DETAIL " . self::SINGKAT[$m] . "'!";
+                $akhir = $jml[$m] + 1;
+                $resi = function ($c1, $c2, $c3) use ($sh, $akhir, $r) {
+                    return "COUNTIFS($sh\$$c1\$2:\$$c1\$$akhir,\$B$r,$sh\$$c2\$2:\$$c2\$$akhir,\$C$r,$sh\$$c3\$2:\$$c3\$$akhir,\"YA\")";
+                };
+                $salah = function ($jenis) use ($akhir_salah, $r, $m) {
+                    $s = "KESALAHAN!";
+                    $z = max(2, $akhir_salah);
+                    return "COUNTIFS($s\$I\$2:\$I\$$z,\$B$r,$s\$J\$2:\$J\$$z,\$C$r,$s\$G\$2:\$G\$$z,\"$jenis\",$s\$C\$2:\$C\$$z," . ($m + 1) . ",$s\$L\$2:\$L\$$z,\"YA\")";
+                };
+                $nilai = array($o['pick'][$m], $o['salah_pick'][$m], $o['pack'][$m], $o['salah_pack'][$m]);
+                $nilai[] = $nilai[0] + $nilai[2] - self::POIN_KESALAHAN * ($nilai[1] + $nilai[3]);
+                $rumus = array($resi('I', 'J', 'P'), $salah('PICKER'), $resi('M', 'N', 'Q'), $salah('PACKER'),
+                    "{$c[0]}$r+{$c[2]}$r-" . self::POIN_KESALAHAN . "*({$c[1]}$r+{$c[3]}$r)");
+                for ($g = 0; $g < 5; $g++) {
+                    $sel[] = Xlsx_alir::sel($c[$g] . $r, $nilai[$g], 2, $rumus[$g]);
+                    $jumlah_kolom[$k + $g] += $nilai[$g];
+                }
+                $bersih[] = $c[4] . $r;
+                $total += $nilai[4];
+            }
+            $jumlah_kolom[60] += $total;
+            $sel[] = Xlsx_alir::sel($ujung . $r, $total, 6, implode('+', $bersih));
+            $x->baris($r, $sel);
+        }
+        $r = $n + 2;
+        $sel = array(Xlsx_alir::sel("B$r", 'TOTAL', 8));
+        foreach ($jumlah_kolom as $k => $v) {
+            $c = Xlsx_alir::kolom(5 + $k);
+            $sel[] = Xlsx_alir::sel("$c$r", $v, 6, "SUM({$c}2:{$c}" . ($n + 1) . ')');
+        }
+        $x->baris($r, $sel);
+        $x->tutup_sheet();
+    }
+
+    private function sheet_kesalahan(Xlsx_alir $x, array $rekap, $dir)
+    {
+        $x->buka_sheet('KESALAHAN', array(8, 17, 7, 22, 24, 40, 10, 24, 18, 11, 17, 10, 36), 'A1:M' . ($rekap['jumlah_kesalahan'] + 1), 'E2');
+        $this->baris_judul($x, 1, array('NO', 'TANGGAL PESAN', 'BULAN', 'NO RESI', 'NO PESANAN', 'SKU', 'JENIS', 'TIPE KESALAHAN', 'NAMA',
+            'NO ABSEN', 'TANGGAL LAPOR', 'DIPOTONG', 'ALASAN'));
+        $h = fopen($dir . '/kesalahan.tsv', 'rb');
+        $i = 0;
+        while (($l = fgets($h)) !== FALSE) {
+            $v = explode("\t", rtrim($l, "\n"));
+            $r = ++$i + 1;
+            $v[0] = self::serial($v[0]);
+            $v[1] = $v[1] === '' ? '' : (int) $v[1];
+            $v[9] = self::serial($v[9]);
+            $gaya = array(0 => 7, 9 => 7, 2 => 3, 3 => 3, 8 => 3);
+            $sel = array(Xlsx_alir::sel("A$r", $i));
+            foreach ($v as $k => $isi) {
+                $sel[] = Xlsx_alir::sel(Xlsx_alir::kolom($k + 2) . $r, $isi, isset($gaya[$k]) ? $gaya[$k] : 0);
+            }
+            $x->baris($r, $sel);
+        }
+        fclose($h);
         $x->tutup_sheet();
     }
 
@@ -614,9 +810,7 @@ class Bonus_tahunan_gen
 
     private function excel_lengkap(array $rekap, $dir)
     {
-        $orang = $rekap['orang'];
         $jml = $rekap['jumlah_detail'];
-        $n = count($orang);
         foreach ($jml as $c) {
             if ($c > 1048574) {
                 throw new RuntimeException('Baris DETAIL satu bulan melebihi batas Excel.');
@@ -627,43 +821,9 @@ class Bonus_tahunan_gen
         $this->lapor(78, 'Menyusun sheet REKAP');
         $this->sheet_rekap($x, $rekap, TRUE);
 
-        $x->buka_sheet('REKAP PER BULAN', array_merge(array(6, 26, 11, 18), array_fill(0, 25, 14)), 'A1:AC' . ($n + 1), 'E2');
-        $judul = array('NO', 'NAMA', 'NO ABSEN', 'JABATAN');
-        foreach (self::BULAN as $b) {
-            $judul[] = "$b PICKING";
-            $judul[] = "$b PACKING";
-        }
-        $judul[] = 'TOTAL SEMUA';
-        $this->baris_judul($x, 1, $judul);
-        $jumlah_kolom = array_fill(0, 24, 0);
-        foreach ($orang as $i => $o) {
-            $r = $i + 2;
-            $sel = $this->sel_orang($r, $i, $o);
-            $total = 0;
-            for ($k = 0; $k < 24; $k++) {
-                $m = intdiv($k, 2);
-                $pick = $k % 2 === 0;
-                $v = $pick ? $o['pick'][$m] : $o['pack'][$m];
-                $akhir = $jml[$m] + 1;
-                $sh = "'DETAIL " . self::SINGKAT[$m] . "'!";
-                list($c1, $c2, $c3) = $pick ? array('I', 'J', 'P') : array('M', 'N', 'Q');
-                $rumus = "COUNTIFS($sh\$$c1\$2:\$$c1\$$akhir,\$B$r,$sh\$$c2\$2:\$$c2\$$akhir,\$C$r,$sh\$$c3\$2:\$$c3\$$akhir,\"YA\")";
-                $sel[] = Xlsx_alir::sel(Xlsx_alir::kolom(5 + $k) . $r, $v, 2, $rumus);
-                $jumlah_kolom[$k] += $v;
-                $total += $v;
-            }
-            $sel[] = Xlsx_alir::sel("AC$r", $total, 6, "SUM(E$r:AB$r)");
-            $x->baris($r, $sel);
-        }
-        $r = $n + 2;
-        $sel = array(Xlsx_alir::sel("B$r", 'TOTAL', 8));
-        for ($k = 0; $k < 24; $k++) {
-            $c = Xlsx_alir::kolom(5 + $k);
-            $sel[] = Xlsx_alir::sel("$c$r", $jumlah_kolom[$k], 6, "SUM({$c}2:{$c}" . ($n + 1) . ')');
-        }
-        $sel[] = Xlsx_alir::sel("AC$r", array_sum($jumlah_kolom), 6, 'SUM(AC2:AC' . ($n + 1) . ')');
-        $x->baris($r, $sel);
-        $x->tutup_sheet();
+        $this->lapor(78, 'Menyusun sheet REKAP PER BULAN dan KESALAHAN');
+        $this->sheet_bulan($x, $rekap);
+        $this->sheet_kesalahan($x, $rekap, $dir);
 
         $judul = array('NO', 'TANGGAL PESAN', 'NO PESANAN', 'NO RESI', 'SKU', 'JUMLAH SKU', 'TOTAL QTY', 'TANGGAL PICKING', 'PICKER', 'NO ABSEN PICKER',
             'STATUS PICKING', 'TANGGAL PACKING', 'PACKER', 'NO ABSEN PACKER', 'STATUS PACKING', 'DIHITUNG PICKING', 'DIHITUNG PACKING');
