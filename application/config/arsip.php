@@ -48,6 +48,12 @@ $config['purna_aktif'] = TRUE;  // dinyalakan 21 Sep 2026 14.15 setelah purna pe
 // Jumlah resi per batch (panjang daftar IN). 2.000 resi ≈ 10-15 rb baris anak.
 $config['purna_batch_resi'] = 2000;
 
+// modified_at SEBELUM waktu ini tidak dianggap aktivitas saat memilih calon purna
+// (tanda "masih terbuka" di tabel anak tetap berlaku). Sekali pakai: impor/koreksi
+// bulan Jul 2025–Nov 2026 (Nov–Des 2026) membuat ±1,84 juta resi lama tertahan
+// 60 hari lagi. Perubahan SESUDAH waktu ini tetap dihitung. Kosong = tidak dipakai.
+$config['purna_abaikan_ubah_sebelum'] = '2026-12-30 00:00:00';
+
 // Gerbang keselamatan: purna MENOLAK jalan kalau backup arsip terbaru lebih tua
 // dari N jam, atau sinkron terakhir lebih tua dari N jam. Pola berkas mengikuti
 // task "IRESIS - Backup arsip 02.30" (backup_db.ps1 -Database iresis_arsip).
