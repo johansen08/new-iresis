@@ -187,6 +187,7 @@ $route['bonus-picker/export-excel-detail'] = 'bonus_picker/export_excel_detail';
 $route['bonus-tahunan'] = 'bonus_tahunan/index';
 $route['bonus-tahunan/get-data'] = 'bonus_tahunan/get_data';
 $route['bonus-tahunan/detail'] = 'bonus_tahunan/detail';
+$route['bonus-tahunan/kesalahan'] = 'bonus_tahunan/kesalahan';
 $route['bonus-tahunan/mulai-proses'] = 'bonus_tahunan/mulai_proses';
 $route['bonus-tahunan/status'] = 'bonus_tahunan/status';
 $route['bonus-tahunan/unduh/(lengkap|rekap)'] = 'bonus_tahunan/unduh/$1';

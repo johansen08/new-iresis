@@ -29,19 +29,20 @@ C:\xampp\php\php.exe C:\xampp\htdocs\new-iresis\index.php cron bonus_tahunan 202
 
 | Tab | Isi | Filter |
 |---|---|---|
-| Rekap | Total picking, packing, semua per karyawan | cari nama/absen, jabatan, bulan (total ikut dihitung ulang), kontribusi, minimal total |
-| Rekap per Bulan | Kolom per bulan: Total / Picking / Packing / keduanya | sama dengan Rekap |
+| Rekap | Picking, packing, jumlah salah, minus poin, bersih, total kotor & bersih per karyawan | cari nama/absen, jabatan, bulan (total ikut dihitung ulang), kontribusi, ada/tanpa kesalahan, minimal bersih |
+| Rekap per Bulan | Kolom per bulan: Bersih / Kotor / Picking / Packing / Kesalahan | sama dengan Rekap |
 | Detail Resi | Satu baris per resi, per bulan tanggal pesan, dihalamankan di server | cari resi/pesanan/SKU, karyawan, peran, status picking, status packing, dihitung, jumlah SKU, rentang tanggal |
+| Kesalahan | Satu baris per kesalahan picker / komplain QC, dipotong atau tidak beserta alasannya | bulan, cari resi/pesanan/SKU, karyawan, jenis, tipe, dipotong |
 | Keterangan | Aturan hitung | — |
 
-Klik nama karyawan untuk membuka detail resinya.
+Klik nama karyawan untuk membuka detail resinya; klik angka kesalahan untuk membuka daftarnya.
 
 ## Export Excel (2 berkas)
 
 Selalu seluruh data tahun itu (tidak mengikuti filter), dibuat saat Proses Data:
 
 - `Rekap_Bonus_Picker_Packer_<tahun>.xlsx` — REKAP, REKAP PER BULAN (rumus
-  COUNTIFS), DETAIL JAN…DES, KETERANGAN. Ratusan MB; berat dibuka.
+  COUNTIFS), KESALAHAN, DETAIL JAN…DES, KETERANGAN. Ratusan MB; berat dibuka.
 - `Rekap_Bonus_Picker_Packer_<tahun> (REKAP ONLY).xlsx` — sheet REKAP saja, berupa angka.
 
 ## Aturan hitung
@@ -55,6 +56,26 @@ Selalu seluruh data tahun itu (tidak mengikuti filter), dibuat saat Proses Data:
 - Tidak dihitung: akun trainee/trainer/fake/testing, akun IRESIS, picker ID 134
   (pola `Bonus_tahunan_gen::DIKECUALIKAN`).
 - Nama digabung menurut nama + no absen (angka di ujung `NAMA - JABATAN - NOABSEN`).
+
+## Potongan kesalahan
+
+Setiap kesalahan = **50 poin** (1 poin = 1 resi, `Bonus_tahunan_gen::POIN_KESALAHAN`).
+Bersih = kotor − jumlah salah × 50, boleh minus.
+
+- Picker: satu baris `tblmasalahpicker` (kecuali tipe 5 Reject Display dan
+  6 Selisih Paket Cancel), dibebankan ke picker pada scan resinya.
+- Packer: satu `tblcs_complain` berhasil investigasi `QC Salah` yang belum
+  dihapus, dibebankan ke packer pada scan packing resinya (bukan nama yang
+  diketik di komplain). Status di prod menimpa salinan arsip.
+- **Hanya memotong bila resinya dihitung** (DIHITUNG = YA) di meja itu
+  (keputusan 29 Des 2026). Resi 1 SKU spesial, akun yang dikecualikan, dan
+  resi di luar periode tetap terdaftar di Kesalahan dengan DIPOTONG = TIDAK.
+- Bulannya mengikuti tanggal pesan resi. Laporan yang masuk belakangan baru
+  terhitung setelah **Proses Data** dijalankan lagi.
+- Data masalah picker baru ada sejak 25 Maret 2026.
+
+Angka di sini tidak sama dengan menu Bonus Picker / Bonus Packer: menu itu
+bonus harian dengan aturan jam dan status sendiri.
 
 ## Berkas
 

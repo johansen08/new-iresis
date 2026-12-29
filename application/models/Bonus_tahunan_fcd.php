@@ -34,7 +34,8 @@ class Bonus_tahunan_fcd extends CI_Model
             return null;
         }
         $d = $this->folder($tahun) . '/' . basename(trim(file_get_contents($penunjuk)));
-        return is_file($d . '/rekap.json') ? $d : null;
+        // Snapshot dari sebelum ada potongan kesalahan dianggap belum diproses.
+        return is_file($d . '/rekap.json') && is_file($d . '/kesalahan.tsv') ? $d : null;
     }
 
     public function rekap($tahun)
@@ -207,6 +208,42 @@ class Bonus_tahunan_fcd extends CI_Model
             @unlink($f);
         }
         @rmdir($d);
+    }
+
+    // ------------------------------------------------------------- kesalahan
+
+    /** Satu halaman daftar kesalahan. $f: bulan, jenis, tipe[], orang[], dipotong (''|YA|TIDAK), q. */
+    public function kesalahan($tahun, array $f, $halaman, $per)
+    {
+        $d = $this->aktif($tahun);
+        if ($d === null) {
+            return null;
+        }
+        $orang = array_flip($f['orang']);
+        $tipe = array_flip($f['tipe']);
+        $lewati = ($halaman - 1) * $per;
+        $semua = 0;
+        $cocok = 0;
+        $baris = array();
+        $h = fopen($d . '/kesalahan.tsv', 'rb');
+        while (($l = fgets($h)) !== FALSE) {
+            $semua++;
+            $v = explode("\t", rtrim($l, "\n"));
+            if (($f['bulan'] && (int) $v[1] !== $f['bulan'])
+                || ($f['jenis'] !== '' && $v[5] !== $f['jenis'])
+                || ($tipe && !isset($tipe[$v[6]]))
+                || ($orang && !isset($orang[$v[7] . '|' . $v[8]]))
+                || ($f['dipotong'] !== '' && $v[10] !== $f['dipotong'])
+                || ($f['q'] !== '' && stripos($v[2] . "\t" . $v[3] . "\t" . $v[4], $f['q']) === FALSE)) {
+                continue;
+            }
+            if ($cocok >= $lewati && count($baris) < $per) {
+                $baris[] = $v;
+            }
+            $cocok++;
+        }
+        fclose($h);
+        return array('baris' => $baris, 'total' => $cocok, 'semua' => $semua);
     }
 
     // ---------------------------------------------------------------- detail

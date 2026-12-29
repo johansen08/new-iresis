@@ -103,6 +103,38 @@ class Bonus_tahunan extends MY_Controller
         $this->make_ajax_response(200, 'OK', $hasil);
     }
 
+    /** Daftar kesalahan picker & packer (tab Kesalahan). */
+    public function kesalahan()
+    {
+        $tahun = $this->tahun($this->input->get('tahun'));
+        session_write_close();
+        $daftar = function ($k) {
+            $v = $this->input->get($k);
+            return is_array($v) ? array_values(array_filter($v, 'is_string')) : [];
+        };
+        $teks = function ($k) {
+            $v = $this->input->get($k);
+            return is_string($v) ? trim($v) : '';
+        };
+        $per = (int) $this->input->get('per');
+        $per = in_array($per, [25, 50, 100, 200], TRUE) ? $per : 50;
+
+        $hasil = $this->bonus_tahunan_fcd->kesalahan($tahun, [
+            'bulan'    => min(12, max(0, (int) $teks('bulan'))),
+            'jenis'    => in_array($teks('jenis'), ['PICKER', 'PACKER'], TRUE) ? $teks('jenis') : '',
+            'tipe'     => $daftar('tipe'),
+            'orang'    => $daftar('orang'),
+            'dipotong' => in_array($teks('dipotong'), ['YA', 'TIDAK'], TRUE) ? $teks('dipotong') : '',
+            'q'        => mb_substr($teks('q'), 0, 60),
+        ], max(1, (int) $this->input->get('halaman')), $per);
+
+        if ($hasil === null) {
+            $this->make_ajax_response(404, 'Data tahun ' . $tahun . ' belum diproses.');
+            return;
+        }
+        $this->make_ajax_response(200, 'OK', $hasil);
+    }
+
     public function mulai_proses()
     {
         if ($this->input->method() !== 'post') {
