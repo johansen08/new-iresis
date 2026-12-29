@@ -708,12 +708,9 @@ class Arsip_fcd extends CI_Model
     public function laporan_purna()
     {
         $hari = (int) $this->cfg['retensi_hari'];
+        $akhir = $this->sql_aktivitas_terakhir();
         $r = $this->ambil_row("SELECT COUNT(*) jml, MIN(akhir) tertua, MAX(akhir) termuda FROM (
-                SELECT GREATEST(
-                    COALESCE(NULLIF(tanggal_printresi, '0000-00-00 00:00:00'), '1970-01-01'),
-                    COALESCE(created_at,  '1970-01-01'),
-                    COALESCE(modified_at, '1970-01-01')
-                ) akhir FROM `{$this->prod}`.`tblprintresi`
+                SELECT $akhir akhir FROM `{$this->prod}`.`tblprintresi` p
             ) x WHERE akhir < NOW() - INTERVAL $hari DAY");
         if (!$r) {
             $this->log[] = date("H:i:s") . "  " . 'laporan: gagal menghitung — ' . $this->pesan_error();
@@ -726,6 +723,24 @@ class Arsip_fcd extends CI_Model
             number_format($out['resi_lewat_retensi']), $hari, $r->tertua ?: '-',
             empty($this->cfg['purna_aktif']) ? ' (purna_aktif masih FALSE)' : '');
         return $out;
+    }
+
+    /**
+     * Ekspresi SQL "aktivitas terakhir" satu resi (alias p = tblprintresi):
+     * yang terbaru dari tanggal cetak, created_at, dan modified_at. modified_at
+     * yang lebih tua dari `purna_abaikan_ubah_sebelum` tidak dihitung.
+     */
+    private function sql_aktivitas_terakhir()
+    {
+        $ubah  = 'p.modified_at';
+        $batas = isset($this->cfg['purna_abaikan_ubah_sebelum']) ? (string) $this->cfg['purna_abaikan_ubah_sebelum'] : '';
+        // Format salah = diabaikan (modified_at dihitung penuh, arah yang aman).
+        if (preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $batas)) {
+            $ubah = "IF(p.modified_at >= '$batas', p.modified_at, NULL)";
+        }
+        return "GREATEST(
+                    COALESCE(NULLIF(p.tanggal_printresi, '0000-00-00 00:00:00'), '1970-01-01'),
+                    COALESCE(p.created_at, '1970-01-01'), COALESCE($ubah, '1970-01-01'))";
     }
 
     // ------------------------------------------------------------------
@@ -829,11 +844,10 @@ class Arsip_fcd extends CI_Model
     private function calon_purna($id_awal, $batas, $cutoff)
     {
         $p = "`{$this->prod}`";
+        $akhir = $this->sql_aktivitas_terakhir();
         $sql = "SELECT p.id_printresi, p.noresi FROM $p.`tblprintresi` p
             WHERE p.id_printresi > ?
-              AND GREATEST(
-                    COALESCE(NULLIF(p.tanggal_printresi, '0000-00-00 00:00:00'), '1970-01-01'),
-                    COALESCE(p.created_at, '1970-01-01'), COALESCE(p.modified_at, '1970-01-01')) < ?
+              AND $akhir < ?
               AND (p.status_pesanan IN ('CANCELED','COMPLETED','SHIPPED','RETURNED')
                    OR EXISTS (SELECT 1 FROM $p.`tblresikeluar` k WHERE k.id_resi = p.id_printresi))
               AND NOT EXISTS (SELECT 1 FROM $p.`tblpacking` x WHERE x.id_resi = p.id_printresi AND x.tanggal_packing >= ?)

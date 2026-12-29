@@ -146,6 +146,11 @@ aktivitas: ketiganya dari kolom Excel upload resi dan 36–53 % nilainya di masa
 (hari/bulan tertukar — temuan 22 Sep 2026; pada putaran pertama itu menahan 159 rb resi tua di
 prod). Aktivitas nyata (packing, keluar, retur) sudah dicek lewat tabel anaknya:
 
+**Pengecualian `modified_at` (29 Des 2026).** Impor dan koreksi bulan lama (Jul 2025–Nov 2026) membuat
+±1,84 juta resi tertahan 60 hari lagi, sehingga prod kembali 2,5 juta resi. Karena itu `modified_at`
+sebelum `purna_abaikan_ubah_sebelum` (`2026-12-30 00:00:00`) tidak dihitung; perubahan sesudahnya tetap
+dihitung. Impor bulan lama berikutnya kembali menunggu 60 hari, kecuali batas ini dimajukan.
+
 | Ditunda kalau | Alasan |
 |---|---|
 | packing / ambil barang / keluar / retur / verifikasi / cancel / komplain bertanggal ≥ cutoff | masih ada aktivitas |
