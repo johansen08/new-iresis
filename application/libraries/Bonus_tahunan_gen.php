@@ -622,24 +622,27 @@ class Bonus_tahunan_gen
             $b = array('Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember');
             return (int) substr($s, 8, 2) . ' ' . $b[(int) substr($s, 5, 2) - 1] . ' ' . substr($s, 0, 4);
         };
+        // Istilah KAPITAL, penjelasan singkat dan formal (maks. 140 karakter) -- tampil di web dan Excel.
         return array(
-            array('Periode', 'Tanggal pesan ' . $tgl($rekap['dari']) . ' - ' . $tgl($rekap['sampai']) . ' (data prod + arsip, ditarik ' . $tgl($rekap['dibuat']) . ')'),
-            array('Total picking', 'Resi menurut pegawai pada scan picker'),
-            array('Total packing', 'Resi menurut akun pada scan packing pertama'),
-            array('Total kotor', 'Total picking + total packing'),
-            array('Total bersih', 'Total kotor - minus poin. Setiap kesalahan = ' . self::POIN_KESALAHAN . ' poin (1 poin = 1 resi); hasil bisa minus'),
-            array('Kesalahan picker', 'Satu baris laporan masalah picker (tidak ambil, lebih ambil, kurang ambil, salah ambil). Reject display dan selisih paket cancel tidak dihitung'),
-            array('Kesalahan packer', 'Satu komplain CS berhasil investigasi QC Salah yang belum dihapus, dibebankan ke packer pada scan packing resinya'),
-            array('Kapan memotong', 'Hanya bila resinya dihitung di meja itu (DIHITUNG = YA). Selain itu kesalahan tetap terdaftar di sheet KESALAHAN dengan DIPOTONG = TIDAK'),
-            array('Bulan kesalahan', 'Mengikuti tanggal pesan resi, bukan tanggal laporan'),
-            array('Rumus', 'REKAP menjumlahkan REKAP PER BULAN; REKAP PER BULAN memakai COUNTIFS ke sheet DETAIL bulan itu (jumlah resi) dan ke sheet KESALAHAN (jumlah salah)'),
-            array('Resi >1 SKU', 'Dihitung semua, apa pun statusnya'),
-            array('Resi 1 SKU', 'Semua status dihitung kecuali resi yang ditandai 1 SKU (SPESIAL) di PICKING: resi itu tidak dihitung untuk picker maupun packer. Status SPESIAL di packing saja tidak berpengaruh'),
-            array('Status packing kosong', 'Diisi dari status harian packer, ditandai (CATATAN HARIAN); tanpa catatan: TANPA STATUS. Hanya keterangan, tidak memengaruhi hitungan'),
-            array('Yang tidak dihitung', 'Akun trainee / trainer / fake / testing, akun umum IRESIS, dan picker nomor pegawai 134. Resinya tetap ada di DETAIL dengan DIHITUNG = TIDAK'),
-            array('Penggabungan nama', 'Picker dan packer digabung menurut nama + no absen'),
-            array('Cancel / retur', 'Tetap dihitung bila sudah di-scan'),
-            array('BELUM SCAN', 'Resi belum punya scan di meja tersebut'),
+            array('PERIODE', 'Tanggal pesan ' . $tgl($rekap['dari']) . ' s.d. ' . $tgl($rekap['sampai']) . '. Data ditarik ' . $tgl($rekap['dibuat']) . '.'),
+            array('SUMBER DATA', 'Basis data produksi dan arsip.'),
+            array('TOTAL PICKING', 'Jumlah resi menurut pegawai pada pemindaian picking.'),
+            array('TOTAL PACKING', 'Jumlah resi menurut akun pada pemindaian packing pertama.'),
+            array('TOTAL KOTOR', 'Total picking ditambah total packing.'),
+            array('SALAH PICKER', 'Laporan tidak, lebih, kurang, atau salah ambil. Reject display dan selisih paket cancel dikecualikan.'),
+            array('SALAH PACKER', 'Komplain CS berhasil investigasi QC Salah, dibebankan kepada packer resi tersebut.'),
+            array('MINUS POIN', 'Jumlah salah dikali ' . self::POIN_KESALAHAN . '. Satu poin setara satu resi.'),
+            array('TOTAL BERSIH', 'Total kotor dikurangi minus poin. Nilai dapat negatif.'),
+            array('KETENTUAN POTONGAN', 'Berlaku hanya pada resi yang dihitung. Kesalahan lain tetap dicatat tanpa potongan.'),
+            array('BULAN KESALAHAN', 'Mengikuti tanggal pesan resi, bukan tanggal laporan.'),
+            array('RESI LEBIH DARI 1 SKU', 'Seluruhnya dihitung.'),
+            array('RESI 1 SKU', 'Dihitung, kecuali berstatus 1 SKU (SPESIAL) pada picking: tidak dihitung bagi picker maupun packer.'),
+            array('STATUS PACKING KOSONG', 'Diisi dari status harian packer bertanda CATATAN HARIAN. Tidak memengaruhi hitungan.'),
+            array('TIDAK DIHITUNG', 'Akun trainee, trainer, fake, testing, IRESIS, dan picker nomor pegawai 134.'),
+            array('PENGGABUNGAN NAMA', 'Berdasarkan nama dan nomor absen.'),
+            array('CANCEL DAN RETUR', 'Tetap dihitung apabila sudah dipindai.'),
+            array('BELUM SCAN', 'Resi belum dipindai pada meja terkait.'),
+            array('RUMUS EXCEL', 'REKAP menjumlahkan REKAP PER BULAN, yang mengacu pada sheet DETAIL dan KESALAHAN.'),
         );
     }
 
@@ -662,7 +665,7 @@ class Bonus_tahunan_gen
     {
         $orang = $rekap['orang'];
         $b = 3 + count($orang);
-        $x->buka_sheet('REKAP', array(6, 26, 11, 18, 15, 14, 14, 15, 15, 14, 14, 15, 15, 14, 16), 'A3:O' . $b, 'E4');
+        $x->buka_sheet('REKAP', array(6, 26, 11, 18, 15, 14, 14, 15, 15, 14, 14, 15, 15, 14, 16), 'A3:O' . $b, 'E4', 'BF9000');
 
         $total = array_fill(0, 11, 0);
         foreach ($orang as $o) {
@@ -712,7 +715,7 @@ class Bonus_tahunan_gen
         }
         $judul[] = 'TOTAL BERSIH';
         $ujung = Xlsx_alir::kolom(count($judul));
-        $x->buka_sheet('REKAP PER BULAN', array_merge(array(6, 26, 11, 18), array_fill(0, 61, 14)), 'A1:' . $ujung . ($n + 1), 'E2');
+        $x->buka_sheet('REKAP PER BULAN', array_merge(array(6, 26, 11, 18), array_fill(0, 61, 14)), 'A1:' . $ujung . ($n + 1), 'E2', 'BF9000');
         $this->baris_judul($x, 1, $judul);
 
         $jumlah_kolom = array_fill(0, 61, 0);
@@ -764,7 +767,7 @@ class Bonus_tahunan_gen
 
     private function sheet_kesalahan(Xlsx_alir $x, array $rekap, $dir)
     {
-        $x->buka_sheet('KESALAHAN', array(8, 17, 7, 22, 24, 40, 10, 24, 18, 11, 17, 10, 36), 'A1:M' . ($rekap['jumlah_kesalahan'] + 1), 'E2');
+        $x->buka_sheet('KESALAHAN', array(8, 17, 7, 22, 24, 40, 10, 24, 18, 11, 17, 10, 36), 'A1:M' . ($rekap['jumlah_kesalahan'] + 1), 'E2', 'C00000');
         $this->baris_judul($x, 1, array('NO', 'TANGGAL PESAN', 'BULAN', 'NO RESI', 'NO PESANAN', 'SKU', 'JENIS', 'TIPE KESALAHAN', 'NAMA',
             'NO ABSEN', 'TANGGAL LAPOR', 'DIPOTONG', 'ALASAN'));
         $h = fopen($dir . '/kesalahan.tsv', 'rb');
@@ -836,7 +839,7 @@ class Bonus_tahunan_gen
         }
         for ($m = 0; $m < 12; $m++) {
             $this->lapor(79 + $m, 'Menyusun sheet DETAIL ' . self::SINGKAT[$m]);
-            $x->buka_sheet('DETAIL ' . self::SINGKAT[$m], $lebar, 'A1:Q' . ($jml[$m] + 1), 'E2');
+            $x->buka_sheet('DETAIL ' . self::SINGKAT[$m], $lebar, 'A1:Q' . ($jml[$m] + 1), 'E2', '1F4E78');
             $this->baris_judul($x, 1, $judul);
             $h = fopen(sprintf('%s/detail_%02d.tsv', $dir, $m + 1), 'rb');
             $i = 0;
@@ -859,7 +862,7 @@ class Bonus_tahunan_gen
         }
 
         $ket = self::keterangan($rekap);
-        $x->buka_sheet('KETERANGAN', array(24, 130), 'A1:B' . (count($ket) + 1), 'A2');
+        $x->buka_sheet('KETERANGAN', array(28, 105), 'A1:B' . (count($ket) + 1), 'A2', '548235');
         $this->baris_judul($x, 1, array('KETERANGAN', 'PENJELASAN'));
         foreach ($ket as $i => $k) {
             $r = $i + 2;
