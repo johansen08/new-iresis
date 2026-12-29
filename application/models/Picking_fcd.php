@@ -87,6 +87,7 @@ class Picking_fcd extends CI_Model
                 ->limit(1)
                 ->get()
                 ->row();
+            if (function_exists('diag_tahap')) diag_tahap('cek_resi', $this->db);
 
             if (empty($receipt)) {
                 $this->db->trans_rollback();
@@ -175,8 +176,11 @@ class Picking_fcd extends CI_Model
                 $this->db->where('id_printresi', $id_resi)
                     ->update('tblprintresi', ['tipe_resi' => $tipe_resi]);
 
+                if (function_exists('diag_tahap')) diag_tahap('simpan_data', $this->db);
+
                 // Log KPI secara asynchronous (non-blocking) - gunakan admin_pegawai sebagai id_user
                 $this->log_kpi_transaksi_async($user['id_user'], $picking['status_performa_id'] ?? null, $id_resi);
+                if (function_exists('diag_tahap')) diag_tahap('kpi', $this->db);
 
             } else if ($mode == PICKING_UPDATE_PACKER) {
                 // Update Picker hanya untuk MENGOREKSI nama picker yang sudah ada.
@@ -206,6 +210,7 @@ class Picking_fcd extends CI_Model
 
             // Commit transaction
             $this->db->trans_complete();
+            if (function_exists('diag_tahap')) diag_tahap('commit', $this->db);
             
             if ($this->db->trans_status() === FALSE) {
                 return ['error' => TRUE, 'code' => 500, 'message' => 'Database transaction failed'];
