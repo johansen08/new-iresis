@@ -55,7 +55,7 @@ class Xlsx_alir
     }
 
     /** $beku = sel kiri-atas area yang bisa digulir, mis. "E4". $filter = rentang autofilter. */
-    public function buka_sheet($nama, array $lebar, $filter, $beku)
+    public function buka_sheet($nama, array $lebar, $filter, $beku, $warna_tab = null)
     {
         $berkas = $this->folder . '/sheet' . (count($this->sheet) + 1) . '.xml';
         $this->f = fopen($berkas, 'wb');
@@ -75,6 +75,7 @@ class Xlsx_alir
         }
         $this->buf = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            . ($warna_tab ? '<sheetPr><tabColor rgb="FF' . $warna_tab . '"/></sheetPr>' : '')
             . '<sheetViews><sheetView workbookViewId="0">' . $pane . '</sheetView></sheetViews>'
             . '<sheetFormatPr defaultRowHeight="15"/><cols>' . $cols . '</cols><sheetData>';
     }

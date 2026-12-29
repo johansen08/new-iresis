@@ -1,7 +1,7 @@
 <?php
 // View menu Laporan -> Bonus Tahunan. Dimuat lewat AJAX (SPA); semua selector
-// diawali #bt-root. Rekap disaring di browser (± ratusan baris), detail resi
-// disaring & dihalamankan di server.
+// diawali #bt-root. Rekap disaring di browser, detail resi dan kesalahan disaring
+// & dihalamankan di server. Dasar tata letak: docs/UIUX_BONUS_TAHUNAN.md.
 if (!empty($akses_ditolak)) : ?>
 <div class="row"><div class="col-md-12"><div class="panel panel-default">
   <div class="panel-heading"><h3 class="panel-title"><strong>Bonus Tahunan</strong></h3></div>
@@ -11,179 +11,223 @@ if (!empty($akses_ditolak)) : ?>
 </div></div></div>
 <?php return; endif; ?>
 <style>
-  #bt-root { --line:#e4e9ef; --muted:#66758a; --brand:#1f4e78; --soft:#eaf1f8; --gold:#fff3a3; --goldline:#e6cf3c; color:#1c2733; padding:4px 0 28px; }
+  #bt-root { --line:#dde3ea; --muted:#4f5d6e; --brand:#1f4e78; --soft:#eaf1f8; --gold:#fff6c2; --goldline:#d9c233; --red:#a61b12; --h:34px; color:#17212d; padding:2px 0 8px; font-size:13px; }
   #bt-root * { box-sizing:border-box; }
-  #bt-root .card { background:#fff; border:1px solid var(--line); border-radius:10px; box-shadow:0 1px 2px rgba(16,24,40,.05); }
-  #bt-root .head { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; margin-bottom:12px; }
-  #bt-root .head h2 { margin:0; font-size:22px; font-weight:700; }
+  #bt-root button { font-family:inherit; }
+  #bt-root :focus-visible { outline:3px solid #f59f00; outline-offset:1px; }
+  #bt-root .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  #bt-root .card { background:#fff; border:1px solid var(--line); border-radius:10px; }
   #bt-root .info { font-size:12px; color:var(--muted); }
   #bt-root .push { margin-left:auto; }
-  #bt-root .btn2 { border:1px solid var(--line); background:#fff; border-radius:8px; padding:7px 13px; font-weight:600; font-size:13px; cursor:pointer; color:#1c2733; }
+  #bt-root .btn2 { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:var(--h); min-width:var(--h); border:1px solid var(--line); background:#fff; border-radius:8px; padding:0 12px; font-weight:600; font-size:13px; cursor:pointer; color:#17212d; text-decoration:none; }
   #bt-root .btn2:hover { background:var(--soft); }
   #bt-root .btn2.pri { background:var(--brand); border-color:var(--brand); color:#fff; }
-  #bt-root .btn2.ok { background:#1d7a46; border-color:#1d7a46; color:#fff; }
-  #bt-root .btn2:disabled { opacity:.5; cursor:not-allowed; }
-  #bt-root .ctl { height:34px; border:1px solid var(--line); border-radius:8px; padding:0 9px; font-size:13px; background:#fff; color:#1c2733; }
-  #bt-root .kpi { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:12px; }
-  #bt-root .kpi > div { flex:1 1 180px; padding:12px 16px; background:var(--gold); border:1px solid var(--goldline); border-radius:10px; }
-  #bt-root .kpi > div.plain { background:#fff; border-color:var(--line); }
-  #bt-root .kpi span { display:block; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:#5c5320; }
-  #bt-root .kpi b { font-size:24px; }
-  #bt-root .kpi small { display:block; color:var(--muted); font-size:11px; }
-  #bt-root .proses { padding:14px 16px; margin-bottom:12px; }
-  #bt-root .bar { height:10px; background:var(--soft); border-radius:99px; overflow:hidden; margin:8px 0 6px; }
-  #bt-root .bar i { display:block; height:100%; width:0; background:var(--brand); transition:width .4s; }
-  #bt-root .galat { background:#fdecec; border:1px solid #f3b9b9; color:#8f1d1d; border-radius:10px; padding:10px 14px; margin-bottom:12px; }
-  #bt-root .kosong { text-align:center; padding:44px 16px; color:var(--muted); }
-  #bt-root .kosong i { font-size:34px; display:block; margin-bottom:10px; }
-  #bt-root .bt-tabs { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:-1px; position:relative; z-index:1; }
-  #bt-root .bt-tabs button { border:1px solid var(--line); border-bottom:0; background:#eef2f6; padding:9px 16px; border-radius:9px 9px 0 0; font-weight:600; font-size:13px; color:var(--muted); cursor:pointer; }
-  #bt-root .bt-tabs button.on { background:#fff; color:var(--brand); box-shadow:inset 0 3px 0 var(--brand); }
+  #bt-root .btn2.on { border-color:var(--brand); color:var(--brand); }
+  #bt-root .btn2:disabled { opacity:.45; cursor:not-allowed; }
+  #bt-root .link { display:inline-flex; align-items:center; border:0; background:none; padding:0 4px; min-height:32px; min-width:32px; color:var(--brand); font-weight:700; cursor:pointer; text-align:left; }
+  #bt-root .ctl { min-height:var(--h); border:1px solid #c3ccd6; border-radius:8px; padding:0 10px; font-size:13px; background:#fff; color:#17212d; }
+  #bt-root .badge2 { display:inline-block; min-width:18px; padding:1px 5px; border-radius:99px; background:var(--brand); color:#fff; font-size:11px; font-weight:700; line-height:16px; text-align:center; }
+
+  /* kepala & ringkasan */
+  #bt-root .head { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; margin-bottom:8px; }
+  #bt-root .head h2 { margin:0; font-size:19px; font-weight:700; }
+  #bt-root .sum { display:grid; grid-template-columns:1.25fr 1fr 1fr .6fr; margin-bottom:8px; overflow:hidden; }
+  #bt-root .sum > div { padding:6px 16px; border-left:1px solid var(--line); }
+  #bt-root .sum > div:first-child { border-left:0; background:var(--gold); box-shadow:inset 4px 0 0 var(--goldline); }
+  #bt-root .sum span.judul { display:block; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); }
+  #bt-root .sum b.angka { display:block; font-size:19px; line-height:1.3; font-variant-numeric:tabular-nums; }
+  #bt-root .sum div:first-child b.angka { font-size:28px; line-height:1.15; }
+  #bt-root .sum small { display:block; font-size:12px; color:var(--muted); }
+  #bt-root .minus { color:var(--red); }
+
+  /* tab */
+  #bt-root .bt-tabs { display:flex; gap:2px; overflow-x:auto; margin:0; padding:0 0 0 2px; }
+  #bt-root .bt-tabs button { flex:0 0 auto; min-height:36px; border:1px solid var(--line); border-bottom:0; background:#e9eef3; padding:0 14px; border-radius:8px 8px 0 0; font-weight:600; color:var(--muted); cursor:pointer; }
+  #bt-root .bt-tabs button[aria-selected=true] { background:#fff; color:var(--brand); box-shadow:inset 0 3px 0 var(--brand); }
   #bt-root .panel2 { border-top-left-radius:0; }
-  #bt-root .filter { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:12px; border-bottom:1px solid var(--line); }
-  #bt-root .filter .cari { min-width:230px; flex:1 1 230px; max-width:340px; }
-  #bt-root .chips { padding:0 12px; }
-  #bt-root .chip { display:inline-block; margin:8px 6px 0 0; background:var(--soft); color:var(--brand); border-radius:99px; padding:3px 10px; font-size:12px; font-weight:600; cursor:pointer; }
-  /* pilihan ganda */
-  #bt-root .multi { position:relative; }
-  #bt-root .multi > button { min-width:140px; text-align:left; }
-  #bt-root .multi > button.aktif { border-color:var(--brand); color:var(--brand); font-weight:700; }
-  #bt-root .multi .drop { display:none; position:absolute; z-index:30; top:38px; left:0; width:270px; background:#fff; border:1px solid var(--line); border-radius:10px; box-shadow:0 10px 28px rgba(16,24,40,.18); padding:8px; }
-  #bt-root .multi.buka .drop { display:block; }
-  #bt-root .multi .drop input[type=text] { width:100%; margin-bottom:6px; }
-  #bt-root .multi .opsi { max-height:240px; overflow:auto; }
-  #bt-root .multi label { display:flex; gap:8px; align-items:flex-start; font-weight:400; margin:0; padding:5px 6px; border-radius:6px; cursor:pointer; font-size:12.5px; }
-  #bt-root .multi label:hover { background:var(--soft); }
+
+  /* toolbar */
+  #bt-root .bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 10px; border-bottom:1px solid var(--line); }
+  #bt-root .cari { flex:1 1 220px; max-width:320px; }
+  #bt-root .seg { display:inline-flex; flex-wrap:wrap; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  #bt-root .seg button { border:0; border-left:1px solid var(--line); background:#fff; min-height:32px; padding:0 11px; font-size:12.5px; font-weight:600; cursor:pointer; color:#17212d; }
+  #bt-root .seg button:first-child { border-left:0; }
+  #bt-root .seg button[aria-pressed=true] { background:var(--brand); color:#fff; }
+  #bt-root .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  #bt-root .chips:not(:empty) { padding:6px 10px; border-bottom:1px solid var(--line); }
+  #bt-root .chip { min-height:32px; border:0; background:var(--soft); color:var(--brand); border-radius:99px; padding:0 12px; font-size:12px; font-weight:600; cursor:pointer; }
+  #bt-root .chip.semua { background:none; text-decoration:underline; }
+
+  /* panel melayang: filter, periode, unduhan */
+  #bt-root .anchor { position:relative; }
+  #bt-root .pop { position:absolute; z-index:40; top:calc(100% + 4px); left:0; background:#fff; border:1px solid #c3ccd6; border-radius:12px; box-shadow:0 14px 36px rgba(16,24,40,.22); text-align:left; }
+  #bt-root .pop.kanan { left:auto; right:0; }
+  #bt-root .pop-head { display:flex; align-items:center; justify-content:space-between; padding:6px 10px 6px 12px; border-bottom:1px solid var(--line); font-weight:700; }
+  #bt-root .pop-foot { display:flex; gap:8px; justify-content:flex-end; padding:8px 10px; border-top:1px solid var(--line); }
+  #bt-root .pop-foot .kiri { margin-right:auto; }
+  #bt-root .fpanel { width:540px; }
+  #bt-root .fbody { display:flex; height:260px; }
+  #bt-root .fkat { flex:0 0 190px; overflow:auto; background:#f5f7fa; border-right:1px solid var(--line); padding:6px; }
+  #bt-root .fkat button { display:flex; width:100%; min-height:36px; align-items:center; justify-content:space-between; gap:6px; border:0; background:none; border-radius:8px; padding:0 10px; text-align:left; font-weight:600; cursor:pointer; color:#17212d; }
+  #bt-root .fkat button[aria-selected=true] { background:#fff; color:var(--brand); box-shadow:0 1px 3px rgba(16,24,40,.12); }
+  #bt-root .fops { flex:1; overflow:auto; padding:8px 10px; }
+  #bt-root .fops .ctl { width:100%; margin-bottom:6px; }
+  #bt-root .fops label.opsi { display:flex; gap:9px; align-items:center; min-height:32px; margin:0; padding:2px 6px; border-radius:6px; font-weight:400; cursor:pointer; }
+  #bt-root .fops label.opsi:hover { background:var(--soft); }
+  #bt-root .fops input[type=checkbox], #bt-root .fops input[type=radio] { width:17px; height:17px; margin:0; flex:0 0 auto; }
+  #bt-root .ppanel { width:320px; }
+  #bt-root .pintas { display:flex; flex-wrap:wrap; gap:6px; padding:8px 10px 0; }
+  #bt-root .kisi { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; padding:8px 10px; }
+  #bt-root .kisi button, #bt-root .kal button { min-height:34px; border:1px solid var(--line); background:#fff; border-radius:7px; font-size:12.5px; cursor:pointer; color:#17212d; }
+  #bt-root .kisi button small { display:block; font-size:10px; color:var(--muted); line-height:1.1; }
+  #bt-root .kisi button[aria-pressed=true], #bt-root .kal button[aria-pressed=true] { background:var(--brand); border-color:var(--brand); color:#fff; }
+  #bt-root .kisi button[aria-pressed=true] small { color:#dbe7f3; }
+  #bt-root .kal { display:grid; grid-template-columns:repeat(7,1fr); gap:3px; padding:0 10px 8px; }
+  #bt-root .kal i { font-style:normal; text-align:center; font-size:11px; font-weight:700; color:var(--muted); }
+  #bt-root .kal button { min-height:32px; padding:0; }
+  #bt-root .kal button.antara { background:var(--soft); border-color:var(--soft); }
+  #bt-root .kal button:disabled { opacity:.3; cursor:not-allowed; }
+  #bt-root .sub { padding:6px 12px 4px; border-top:1px solid var(--line); font-size:12px; color:var(--muted); }
+  #bt-root .upanel { width:360px; }
+  #bt-root .berkas { display:flex; gap:10px; align-items:center; padding:10px 12px; border-bottom:1px solid var(--line); }
+  #bt-root .berkas div { flex:1; }
+
+  /* dialog */
+  #bt-root .tirai { position:fixed; top:0; right:0; bottom:0; left:0; z-index:1100; background:rgba(16,24,40,.45); display:flex; align-items:center; justify-content:center; padding:16px; }
+  #bt-root .tirai[hidden], #bt-root .pop[hidden], #bt-root .badge2[hidden] { display:none; }
+  #bt-root .dialog { width:420px; max-width:100%; background:#fff; border-radius:12px; padding:18px; }
+  #bt-root .dialog h3 { margin:0 0 8px; font-size:16px; font-weight:700; }
+
   /* tabel */
-  #bt-root .wrap { overflow:auto; max-height:62vh; }
+  #bt-root .wrap { overflow:auto; min-height:240px; }
   #bt-root table { width:100%; border-collapse:separate; border-spacing:0; font-size:12.5px; }
-  #bt-root th { position:sticky; top:0; z-index:2; background:var(--brand); color:#fff; text-transform:uppercase; font-size:11px; padding:8px 9px; white-space:nowrap; text-align:left; }
-  #bt-root th.s { cursor:pointer; }
-  #bt-root td { padding:6px 9px; border-bottom:1px solid var(--line); white-space:nowrap; vertical-align:top; }
-  #bt-root td.sku { white-space:normal; min-width:220px; max-width:360px; }
+  #bt-root th { position:sticky; top:0; z-index:2; height:32px; background:var(--brand); color:#fff; text-transform:uppercase; font-size:11px; padding:0 7px; white-space:nowrap; text-align:left; }
+  #bt-root thead tr:nth-child(2) th { top:32px; }
+  #bt-root th.grup { text-align:center; border-left:1px solid rgba(255,255,255,.4); }
+  #bt-root th.r { text-align:right; }
+  #bt-root th button { border:0; background:none; color:inherit; font:inherit; text-transform:inherit; min-height:32px; min-width:32px; padding:0; cursor:pointer; }
+  #bt-root td { height:34px; padding:1px 7px; border-bottom:1px solid var(--line); white-space:nowrap; vertical-align:middle; }
+  #bt-root td.sku { white-space:normal; min-width:170px; max-width:260px; }
+  #bt-root td small { display:block; color:var(--muted); font-size:11px; }
+  #bt-root td .link small { display:inline; }
   #bt-root .r { text-align:right; font-variant-numeric:tabular-nums; }
-  #bt-root tbody tr:hover td { background:#f4f8fc; }
-  #bt-root tfoot td { position:sticky; bottom:0; background:var(--gold); font-weight:700; border-top:1px solid var(--goldline); }
-  #bt-root .lengket { position:sticky; left:0; background:#fff; z-index:1; }
-  #bt-root th.lengket { background:var(--brand); z-index:3; }
-  #bt-root tfoot td.lengket { background:var(--gold); z-index:3; }
-  #bt-root .nama, #bt-root .salah { color:var(--brand); font-weight:700; cursor:pointer; }
-  #bt-root .salah { color:#b42318; text-decoration:underline; }
-  #bt-root .minus { color:#b42318; }
-  #bt-root td.bersih { background:#fffbe0; font-weight:700; }
-  #bt-root th.grup { text-align:center; border-left:1px solid rgba(255,255,255,.35); }
-  #bt-root thead tr.kedua th { top:31px; }
-  #bt-root .tag { display:inline-block; border-radius:5px; padding:1px 6px; font-size:11px; font-weight:700; }
-  #bt-root .tag.ya { background:#e2f5e9; color:#146c39; }
-  #bt-root .tag.tdk { background:#eef1f5; color:#66758a; }
-  #bt-root .kaki { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 12px; border-top:1px solid var(--line); font-size:12.5px; }
-  #bt-root .kaki .hal { margin-left:auto; display:flex; gap:4px; align-items:center; }
-  #bt-root .kaki .btn2 { padding:4px 10px; }
+  #bt-root .g { border-left:1px solid var(--line); }
+  #bt-root .nol { color:#66758a; }
+  #bt-root tbody tr:hover td { background:#f3f7fb; }
+  #bt-root td.bersih { background:#fffbe3; font-weight:700; }
+  #bt-root tfoot td { position:sticky; bottom:0; background:var(--gold); font-weight:700; border-top:1px solid var(--goldline); z-index:1; }
+  #bt-root .kunci { position:sticky; left:0; background:#fff; z-index:1; box-shadow:1px 0 0 var(--line); }
+  #bt-root th.kunci { background:var(--brand); z-index:4; }
+  #bt-root tfoot td.kunci { background:var(--gold); z-index:3; }
+  #bt-root .salah { color:var(--red); text-decoration:underline; justify-content:flex-end; }
+  #bt-root .tag { display:inline-block; border-radius:5px; padding:1px 7px; font-size:11px; font-weight:700; }
+  #bt-root .tag.ya { background:#ddf3e5; color:#0f5c30; }
+  #bt-root .tag.tdk { background:#eceff3; color:#445163; }
+  #bt-root .kosong { text-align:center; padding:36px 16px; color:var(--muted); white-space:normal; }
+  #bt-root .ket td { white-space:normal; height:auto; padding:7px 10px; }
+  #bt-root .ket td:first-child { width:230px; font-weight:700; }
+  #bt-root .skel td span { display:block; height:11px; border-radius:6px; background:#e8edf3; }
+  #bt-root .kaki { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:6px 10px; border-top:1px solid var(--line); }
+  #bt-root .kaki .hal { margin-left:auto; display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
   #bt-root .muat { opacity:.45; pointer-events:none; }
-  #bt-root .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
-  #bt-root .seg button { border:0; background:#fff; padding:7px 11px; font-size:12.5px; font-weight:600; cursor:pointer; }
-  #bt-root .seg button.on { background:var(--brand); color:#fff; }
-  #bt-root .ket td { white-space:normal; }
-  @media (max-width:768px) { #bt-root .push { margin-left:0; } #bt-root .multi .drop { width:230px; } }
+  #bt-root .proses { padding:8px 14px; margin-bottom:8px; }
+  #bt-root .progres { height:8px; background:var(--soft); border-radius:99px; overflow:hidden; margin:5px 0 2px; }
+  #bt-root .progres i { display:block; height:100%; width:0; background:var(--brand); transition:width .4s; }
+  #bt-root .galat { background:#fdecec; border:1px solid #f0b4b4; color:#84160f; border-radius:10px; padding:8px 14px; margin-bottom:8px; }
+
+  @media (pointer:coarse) { #bt-root { --h:44px; } #bt-root .link, #bt-root .chip { min-height:40px; } }
+  @media (max-width:768px) {
+    #bt-root .sum { grid-template-columns:1fr 1fr; }
+    #bt-root .sum > div:nth-child(3) { border-left:0; border-top:1px solid var(--line); }
+    #bt-root .sum > div:nth-child(4) { border-top:1px solid var(--line); }
+    #bt-root .push { margin-left:0; }
+    #bt-root .pop { position:fixed; left:8px; right:8px; top:auto; bottom:8px; width:auto; max-height:85vh; overflow:auto; }
+    #bt-root .fkat { flex-basis:132px; }
+    #bt-root .kaki .hal { margin-left:0; }
+  }
 </style>
 
 <div id="bt-root">
   <div class="head">
-    <h2><i class="fa fa-trophy"></i> Bonus Tahunan</h2>
-    <select class="ctl" id="bt-tahun" title="Tahun">
-      <?php foreach ($daftar_tahun as $t) : ?><option value="<?= (int) $t ?>"><?= (int) $t ?></option><?php endforeach; ?>
+    <h2><i class="fa fa-trophy" aria-hidden="true"></i> Bonus Tahunan</h2>
+    <label class="sr" for="bt-tahun">Tahun</label>
+    <select class="ctl" id="bt-tahun">
+      <?php foreach ($daftar_tahun as $t) : ?><option value="<?= (int) $t ?>">Tahun <?= (int) $t ?></option><?php endforeach; ?>
     </select>
     <span class="info" id="bt-info"></span>
     <span class="push"></span>
-    <button type="button" class="btn2" id="bt-proses" title="Hitung ulang dari data scan"><i class="fa fa-refresh"></i> Proses Data</button>
-    <button type="button" class="btn2 ok" id="bt-export" disabled><i class="fa fa-file-excel-o"></i> Export Excel (2 file)</button>
+    <button type="button" class="btn2" id="bt-proses"><i class="fa fa-refresh" aria-hidden="true"></i> Proses Data</button>
+    <div class="anchor">
+      <button type="button" class="btn2 pri" id="bt-export" data-pop="unduh" aria-haspopup="dialog" aria-expanded="false" disabled><i class="fa fa-download" aria-hidden="true"></i> Unduh Excel <i class="fa fa-caret-down" aria-hidden="true"></i></button>
+      <div class="pop kanan upanel" id="pop-unduh" role="dialog" aria-label="Unduh Excel" hidden></div>
+    </div>
   </div>
 
-  <div class="card proses" id="bt-jalan" style="display:none">
+  <div class="card proses" id="bt-jalan" style="display:none" role="status">
     <strong id="bt-tahap">Menyiapkan</strong> <span class="info" id="bt-waktu"></span>
-    <div class="bar"><i id="bt-bar"></i></div>
-    <div class="info">Proses berjalan di server; halaman ini boleh ditinggal. Data lama tetap bisa dipakai sampai proses selesai.</div>
+    <div class="progres"><i id="bt-bar"></i></div>
+    <div class="info">Halaman boleh ditinggal. Data lama tetap dapat dipakai sampai proses selesai.</div>
   </div>
-  <div class="galat" id="bt-galat" style="display:none"></div>
-  <div class="galat" id="bt-unduhan" style="display:none;background:var(--soft);border-color:#bcd2e8;color:var(--brand)"></div>
+  <div class="galat" id="bt-galat" style="display:none" role="alert"></div>
 
-  <div class="card kosong" id="bt-kosong" style="display:none">
-    <i class="fa fa-database"></i>
-    <div id="bt-kosong-teks">Memuat…</div>
-  </div>
+  <div class="card kosong" id="bt-kosong"><div id="bt-kosong-teks">Memuat…</div></div>
 
   <div id="bt-isi" style="display:none">
-    <div class="kpi">
-      <div><span>Total Picking</span><b id="k-pick">0</b><small id="k-pick-s"></small></div>
-      <div><span>Total Packing</span><b id="k-pack">0</b><small id="k-pack-s"></small></div>
-      <div><span>Total Kotor</span><b id="k-semua">0</b><small id="k-semua-s"></small></div>
-      <div class="plain"><span>Total Minus Poin</span><b id="k-minus" class="minus">0</b><small id="k-minus-s"></small></div>
-      <div><span>Total Bersih</span><b id="k-bersih">0</b><small id="k-bersih-s"></small></div>
-      <div class="plain"><span>Karyawan</span><b id="k-orang">0</b><small id="k-orang-s"></small></div>
+    <div class="card sum" aria-live="polite">
+      <div><span class="judul">Total Bersih</span><b class="angka" id="k-bersih">0</b><small id="k-bersih-s"></small></div>
+      <div><span class="judul">Picking Bersih</span><b class="angka" id="k-pick">0</b><small id="k-pick-s"></small></div>
+      <div><span class="judul">Packing Bersih</span><b class="angka" id="k-pack">0</b><small id="k-pack-s"></small></div>
+      <div><span class="judul">Karyawan</span><b class="angka" id="k-orang">0</b><small id="k-orang-s"></small></div>
     </div>
 
-    <div class="bt-tabs">
-      <button type="button" data-tab="rekap" class="on">Rekap</button>
-      <button type="button" data-tab="bulan">Rekap per Bulan</button>
-      <button type="button" data-tab="detail">Detail Resi</button>
-      <button type="button" data-tab="salah">Kesalahan</button>
-      <button type="button" data-tab="ket">Keterangan</button>
+    <div class="bt-tabs" role="tablist" aria-label="Tampilan laporan">
+      <button type="button" role="tab" data-tab="rekap">Rekap</button>
+      <button type="button" role="tab" data-tab="bulan">Rekap per Bulan</button>
+      <button type="button" role="tab" data-tab="salah">Kesalahan</button>
+      <button type="button" role="tab" data-tab="detail">Detail Resi</button>
+      <button type="button" role="tab" data-tab="ket">Keterangan</button>
     </div>
-    <div class="card panel2">
-      <!-- filter rekap (dipakai tab Rekap & Rekap per Bulan) -->
-      <div class="filter" id="f-rekap">
-        <input type="search" class="ctl cari" id="r-cari" placeholder="Cari nama / no absen…">
-        <div class="multi" data-nama="jab" data-judul="Jabatan"></div>
-        <div class="multi" data-nama="bln" data-judul="Bulan"></div>
-        <select class="ctl" id="r-peran">
-          <option value="">Semua kontribusi</option>
-          <option value="keduanya">Picking dan packing</option>
-          <option value="pick">Hanya picking</option>
-          <option value="pack">Hanya packing</option>
-        </select>
-        <select class="ctl" id="r-salah"><option value="">Dengan / tanpa kesalahan</option><option value="ada">Ada kesalahan</option><option value="bersih">Tanpa kesalahan</option></select>
-        <input type="number" class="ctl" id="r-min" placeholder="Minimal bersih" style="width:140px">
-        <div class="seg" id="r-mode" style="display:none">
-          <button type="button" data-mode="bersih" class="on">Bersih</button><button type="button" data-mode="kotor">Kotor</button><button type="button" data-mode="pick">Picking</button><button type="button" data-mode="pack">Packing</button><button type="button" data-mode="salah">Kesalahan</button>
+    <div class="card panel2" role="tabpanel">
+      <div class="bar" id="bt-toolbar">
+        <label class="sr" for="bt-cari">Cari</label>
+        <input type="search" class="ctl cari" id="bt-cari">
+        <div class="anchor">
+          <button type="button" class="btn2" id="bt-tfilter" data-pop="filter" aria-haspopup="dialog" aria-expanded="false"><i class="fa fa-filter" aria-hidden="true"></i> Filter <span class="badge2" id="bt-nfilter" hidden></span></button>
+          <div class="pop fpanel" id="pop-filter" role="dialog" aria-label="Filter" hidden></div>
         </div>
-        <button type="button" class="btn2" data-reset="rekap"><i class="fa fa-undo"></i> Reset</button>
-      </div>
-      <!-- filter detail -->
-      <div class="filter" id="f-detail" style="display:none">
-        <select class="ctl" id="d-bulan" title="Bulan tanggal pesan"></select>
-        <input type="search" class="ctl cari" id="d-cari" placeholder="Cari no resi / no pesanan / SKU…">
-        <div class="multi" data-nama="orang" data-judul="Karyawan"></div>
-        <select class="ctl" id="d-peran"><option value="">Sebagai picker / packer</option><option value="pick">Sebagai picker</option><option value="pack">Sebagai packer</option></select>
-        <div class="multi" data-nama="spick" data-judul="Status picking"></div>
-        <div class="multi" data-nama="spack" data-judul="Status packing"></div>
-        <div class="multi" data-nama="hit" data-judul="Dihitung"></div>
-        <select class="ctl" id="d-sku"><option value="">Semua jumlah SKU</option><option value="1">1 SKU</option><option value="multi">Lebih dari 1 SKU</option></select>
-        <input type="date" class="ctl" id="d-dari" title="Tanggal pesan dari">
-        <input type="date" class="ctl" id="d-sampai" title="Tanggal pesan sampai">
-        <button type="button" class="btn2" data-reset="detail"><i class="fa fa-undo"></i> Reset</button>
-      </div>
-      <!-- filter kesalahan -->
-      <div class="filter" id="f-salah" style="display:none">
-        <select class="ctl" id="s-bulan" title="Bulan tanggal pesan"></select>
-        <input type="search" class="ctl cari" id="s-cari" placeholder="Cari no resi / no pesanan / SKU…">
-        <div class="multi" data-nama="sorang" data-judul="Karyawan"></div>
-        <select class="ctl" id="s-jenis"><option value="">Picker dan packer</option><option value="PICKER">Picker</option><option value="PACKER">Packer</option></select>
-        <div class="multi" data-nama="stipe" data-judul="Tipe kesalahan"></div>
-        <select class="ctl" id="s-potong"><option value="">Dipotong dan tidak</option><option value="YA">Dipotong</option><option value="TIDAK">Tidak dipotong</option></select>
-        <button type="button" class="btn2" data-reset="salah"><i class="fa fa-undo"></i> Reset</button>
+        <div class="anchor">
+          <button type="button" class="btn2" id="bt-tperiode" data-pop="periode" aria-haspopup="dialog" aria-expanded="false"><i class="fa fa-calendar" aria-hidden="true"></i> <span id="bt-lperiode">Setahun</span> <i class="fa fa-caret-down" aria-hidden="true"></i></button>
+          <div class="pop ppanel" id="pop-periode" role="dialog" aria-label="Pilih periode" hidden></div>
+        </div>
+        <span class="push info" id="bt-lmode">Tampilkan</span>
+        <div class="seg" id="bt-mode" role="group" aria-label="Angka yang ditampilkan">
+          <button type="button" data-mode="bersih">Bersih</button><button type="button" data-mode="kotor">Kotor</button><button type="button" data-mode="pick">Picking</button><button type="button" data-mode="pack">Packing</button><button type="button" data-mode="salah">Kesalahan</button>
+        </div>
       </div>
       <div class="chips" id="bt-chips"></div>
       <div class="wrap" id="bt-wrap"><table id="bt-tabel"></table></div>
       <div class="kaki" id="bt-kaki">
-        <span id="bt-jumlah"></span>
+        <span id="bt-jumlah" role="status"></span>
         <span class="hal">
-          <select class="ctl" id="bt-per" title="Baris per halaman"><option>25</option><option selected>50</option><option>100</option><option>200</option></select>
-          <button type="button" class="btn2" data-hal="awal" title="Halaman pertama">&laquo;</button>
-          <button type="button" class="btn2" data-hal="mundur" title="Sebelumnya">&lsaquo;</button>
+          <label class="sr" for="bt-per">Baris per halaman</label>
+          <select class="ctl" id="bt-per"><option value="25">25 baris</option><option value="50" selected>50 baris</option><option value="100">100 baris</option><option value="200">200 baris</option></select>
+          <button type="button" class="btn2" data-hal="awal" aria-label="Halaman pertama">&laquo;</button>
+          <button type="button" class="btn2" data-hal="mundur" aria-label="Halaman sebelumnya">&lsaquo;</button>
           <span id="bt-hal"></span>
-          <button type="button" class="btn2" data-hal="maju" title="Berikutnya">&rsaquo;</button>
-          <button type="button" class="btn2" data-hal="akhir" title="Halaman terakhir">&raquo;</button>
+          <button type="button" class="btn2" data-hal="maju" aria-label="Halaman berikutnya">&rsaquo;</button>
+          <button type="button" class="btn2" data-hal="akhir" aria-label="Halaman terakhir">&raquo;</button>
         </span>
+      </div>
+    </div>
+  </div>
+
+  <div class="tirai" id="bt-tirai" hidden>
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="bt-djudul" aria-describedby="bt-disi">
+      <h3 id="bt-djudul">Proses ulang data?</h3>
+      <p id="bt-disi"></p>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button type="button" class="btn2" id="bt-dbatal">Batal</button>
+        <button type="button" class="btn2 pri" id="bt-djalan">Jalankan</button>
       </div>
     </div>
   </div>
@@ -193,30 +237,77 @@ if (!empty($akses_ditolak)) : ?>
 (function () {
   var $root = $('#bt-root');
   var URL = '<?= base_url('bonus-tahunan') ?>';
-  var BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember (1-25)'];
-  var rekap = null, ket = [], berkas = {}, proses = {}, tab = 'rekap', mode = 'bersih', POIN = 50;
-  var urut = { k: 'absen', d: 1 }, hal = { rekap: 1, bulan: 1, detail: 1, salah: 1 }, per = 50;
-  var pilih = { jab: [], bln: [], orang: [], spick: [], spack: [], hit: [], sorang: [], stipe: [] };
-  var xhrDetail = null, tunda = null, jamProses = null;
+  var BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  var SGKT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  var CARI = { rekap: 'Cari nama atau no absen…', bulan: 'Cari nama atau no absen…', salah: 'Cari no resi, no pesanan, SKU…', detail: 'Cari no resi, no pesanan, SKU…' };
+
+  var rekap = null, ket = [], berkas = {}, proses = {}, POIN = 50;
+  var tab = 'rekap', mode = 'bersih', urut = { k: 'absen', d: 1 }, per = 50, nHal = 1;
+  var xhr = null, tunda = null, jamProses = null, popAktif = null;
+  var cari, hal, filter, bulan, rentang, draf, kategori;
+
+  function awal() {
+    cari = { rekap: '', salah: '', detail: '' };
+    hal = { rekap: 1, bulan: 1, salah: 1, detail: 1 };
+    filter = { rekap: kosongFilter('rekap'), salah: kosongFilter('salah'), detail: kosongFilter('detail') };
+    bulan = { rekap: [], salah: 0, detail: 12 };
+    rentang = { dari: 0, sampai: 0 };
+  }
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   function num(n) { return Number(n).toLocaleString('id-ID'); }
+  function dua(n) { return (n < 10 ? '0' : '') + n; }
   function hidup() { return $.contains(document.documentElement, $root[0]); }   // FALSE bila sudah pindah menu
-  function tanggal(s) { return s ? s.substr(8, 2) + '/' + s.substr(5, 2) + '/' + s.substr(0, 4) + s.substr(10, 6) : ''; }
+  function tanggal(s) { return s ? s.substr(8, 2) + '/' + s.substr(5, 2) + '/' + s.substr(0, 4) : ''; }
+  function jam(s) { return s ? s.substr(11, 5) : ''; }
   function mb(b) { return b > 1048576 ? num(Math.round(b / 1048576)) + ' MB' : num(Math.round(b / 1024)) + ' KB'; }
-  function jumlah(a) { var t = 0, i; for (i = 0; i < 12; i++) { if (!pilih.bln.length || pilih.bln.indexOf(String(i + 1)) > -1) { t += a[i]; } } return t; }
-  function galat(teks) { $('#bt-galat').html('<i class="fa fa-exclamation-triangle"></i> ' + esc(teks)).toggle(!!teks); }
+  function galat(teks) { $('#bt-galat').text(teks || '').toggle(!!teks); }
+  function kunci() { return tab === 'bulan' ? 'rekap' : tab; }   // Rekap & Rekap per Bulan berbagi filter
+
+  // ------------------------------------------------------------ definisi filter
+  function opsiOrang() { return rekap.orang.map(function (o) { return [o.nama + '|' + o.absen, o.nama + ' (' + o.absen + ')']; }); }
+  function sama(a) { return a.map(function (s) { return [s, s]; }); }
+  var DEF = {
+    rekap: [
+      { k: 'jab', j: 'Jabatan', t: 'banyak', o: function () { var u = {}; rekap.orang.forEach(function (o) { o.jab.split(' / ').forEach(function (x) { if (x) { u[x] = 1; } }); }); return sama(Object.keys(u).sort()); } },
+      { k: 'peran', j: 'Kontribusi', t: 'satu', o: function () { return [['', 'Semua'], ['keduanya', 'Picking dan packing'], ['pick', 'Hanya picking'], ['pack', 'Hanya packing']]; } },
+      { k: 'ada', j: 'Kesalahan', t: 'satu', o: function () { return [['', 'Semua'], ['ada', 'Ada kesalahan'], ['bersih', 'Tanpa kesalahan']]; } },
+      { k: 'min', j: 'Minimal bersih', t: 'angka' }
+    ],
+    salah: [
+      { k: 'orang', j: 'Karyawan', t: 'banyak', o: opsiOrang },
+      { k: 'jenis', j: 'Jenis', t: 'satu', o: function () { return [['', 'Picker dan packer'], ['PICKER', 'Picker'], ['PACKER', 'Packer']]; } },
+      { k: 'tipe', j: 'Tipe kesalahan', t: 'banyak', o: function () { return sama(rekap.tipe_kesalahan); } },
+      { k: 'dipotong', j: 'Status potongan', t: 'satu', o: function () { return [['', 'Semua'], ['YA', 'Dipotong'], ['TIDAK', 'Tidak dipotong']]; } }
+    ],
+    detail: [
+      { k: 'orang', j: 'Karyawan', t: 'banyak', o: opsiOrang },
+      { k: 'peran', j: 'Peran karyawan', t: 'satu', o: function () { return [['', 'Picker atau packer'], ['pick', 'Sebagai picker'], ['pack', 'Sebagai packer']]; } },
+      { k: 'status_pick', j: 'Status picking', t: 'banyak', o: function () { return sama(rekap.status.pick); } },
+      { k: 'status_pack', j: 'Status packing', t: 'banyak', o: function () { return sama(rekap.status.pack); } },
+      { k: 'hitung', j: 'Dihitung', t: 'banyak', o: function () { return [['pick', 'Dihitung picking'], ['pack', 'Dihitung packing'], ['tidak', 'Tidak dihitung']]; } },
+      { k: 'sku', j: 'Jumlah SKU', t: 'satu', o: function () { return [['', 'Semua'], ['1', '1 SKU'], ['multi', 'Lebih dari 1 SKU']]; } }
+    ]
+  };
+  function kosongFilter(t) {
+    var f = {};
+    ({ rekap: ['jab', 'peran:', 'ada:', 'min:'], salah: ['orang', 'jenis:', 'tipe', 'dipotong:'], detail: ['orang', 'peran:', 'status_pick', 'status_pack', 'hitung', 'sku:'] })[t].forEach(function (k) {
+      if (k.slice(-1) === ':') { f[k.slice(0, -1)] = ''; } else { f[k] = []; }
+    });
+    return f;
+  }
+  function defDari(k, nama) { return DEF[k].filter(function (x) { return x.k === nama; })[0]; }
+  function terpakai(def, v) { return def.t === 'banyak' ? v.length : (v === '' ? 0 : 1); }
 
   // ------------------------------------------------------------ muat data
   function muat() {
     galat('');
     $('#bt-isi').addClass('muat');
-    if (!rekap) { $('#bt-kosong').show(); $('#bt-kosong-teks').text('Memuat…'); }
     $.ajax({ url: URL + '/get-data', data: { tahun: $('#bt-tahun').val() }, dataType: 'json', cache: false })
       .done(function (res) {
         if (!hidup()) { return; }
         $('#bt-isi').removeClass('muat');
-        if (res.code !== 200) { galat(res.message); return; }
+        if (res.code !== 200) { $('#bt-kosong').hide(); galat(res.message); return; }
         rekap = res.data.rekap || null; ket = res.data.ket || []; berkas = res.data.berkas || {}; proses = res.data.proses || {};
         tampilkan();
         pantau(proses);
@@ -224,7 +315,7 @@ if (!empty($akses_ditolak)) : ?>
       .fail(function () {
         if (!hidup()) { return; }
         $('#bt-isi').removeClass('muat'); $('#bt-kosong').hide();
-        galat('Data gagal dimuat. Periksa koneksi atau login ulang, lalu buka menu ini lagi.');
+        galat('Data gagal dimuat. Periksa koneksi atau masuk ulang, lalu buka menu ini lagi.');
       });
   }
 
@@ -233,55 +324,19 @@ if (!empty($akses_ditolak)) : ?>
     $('#bt-isi').toggle(ada); $('#bt-kosong').toggle(!ada);
     $('#bt-export').prop('disabled', !(ada && berkas.lengkap && berkas.rekap));
     if (!ada) {
-      $('#bt-kosong-teks').html('Data tahun ' + esc($('#bt-tahun').val()) + ' belum diproses.<br>Klik <b>Proses Data</b> untuk menghitungnya. Sebaiknya di luar jam sibuk scan.');
+      $('#bt-kosong-teks').html('Data tahun ' + esc($('#bt-tahun').val()) + ' belum diproses.<br>Klik <b>Proses Data</b> di kanan atas. Sebaiknya di luar jam sibuk.');
       $('#bt-info').text('');
       return;
     }
-    $('#bt-info').html('Tanggal pesan ' + tanggal(rekap.dari) + ' – ' + tanggal(rekap.sampai) + ' · data diproses <b>' + tanggal(rekap.dibuat) + '</b>');
     POIN = rekap.poin;
-    pilih = { jab: [], bln: [], orang: [], spick: [], spack: [], hit: [], sorang: [], stipe: [] };
-    hal = { rekap: 1, bulan: 1, detail: 1, salah: 1 };
-    isiPilihan();
-    var bln = 0;
-    rekap.jumlah_detail.forEach(function (c, i) { if (c) { bln = i; } });
-    $('#d-bulan').html(BULAN.map(function (b, i) { return '<option value="' + (i + 1) + '">' + b + ' (' + num(rekap.jumlah_detail[i]) + ')</option>'; }).join('')).val(bln + 1);
-    $('#s-bulan').html('<option value="0">Semua bulan</option>' + BULAN.map(function (b, i) { return '<option value="' + (i + 1) + '">' + b + '</option>'; }).join(''));
+    awal();
+    rekap.jumlah_detail.forEach(function (c, i) { if (c) { bulan.detail = i + 1; } });
+    $('#bt-info').text('Tanggal pesan ' + tanggal(rekap.dari) + ' – ' + tanggal(rekap.sampai) + ' · diproses ' + tanggal(rekap.dibuat) + ' ' + jam(rekap.dibuat));
     gambar();
   }
 
-  // ------------------------------------------------------------ pilihan ganda
-  function daftarOpsi(nama) {
-    var u = {};
-    if (nama === 'jab') { rekap.orang.forEach(function (o) { o.jab.split(' / ').forEach(function (j) { if (j) { u[j] = 1; } }); }); return Object.keys(u).sort().map(function (j) { return [j, j]; }); }
-    if (nama === 'bln') { return BULAN.map(function (b, i) { return [String(i + 1), b]; }); }
-    if (nama === 'stipe') { return rekap.tipe_kesalahan.map(function (s) { return [s, s]; }); }
-    if (nama === 'orang' || nama === 'sorang') { return rekap.orang.map(function (o) { return [o.nama + '|' + o.absen, o.nama + ' (' + o.absen + ')']; }); }
-    if (nama === 'spick') { return rekap.status.pick.map(function (s) { return [s, s]; }); }
-    if (nama === 'spack') { return rekap.status.pack.map(function (s) { return [s, s]; }); }
-    return [['pick', 'Dihitung picking'], ['pack', 'Dihitung packing'], ['tidak', 'Tidak dihitung']];
-  }
-  function isiPilihan() {
-    $root.find('.multi').each(function () {
-      var nama = $(this).data('nama'), ops = daftarOpsi(nama);
-      $(this).html('<button type="button" class="ctl"></button><div class="drop">' +
-        (ops.length > 10 ? '<input type="text" class="ctl saring" placeholder="Ketik untuk mencari…">' : '') +
-        '<div class="opsi">' + ops.map(function (o) { return '<label><input type="checkbox" value="' + esc(o[0]) + '"><span>' + esc(o[1]) + '</span></label>'; }).join('') + '</div></div>');
-      labelPilihan($(this));
-    });
-  }
-  function labelPilihan($m) {
-    var n = pilih[$m.data('nama')].length;
-    $m.children('button').toggleClass('aktif', n > 0).html(esc($m.data('judul')) + (n ? ' (' + n + ')' : '') + ' <i class="fa fa-caret-down"></i>');
-  }
-  function centang() {
-    $root.find('.multi').each(function () {
-      var nama = $(this).data('nama');
-      $(this).find('input[type=checkbox]').each(function () { this.checked = pilih[nama].indexOf(this.value) > -1; });
-      labelPilihan($(this));
-    });
-  }
-
-  // ------------------------------------------------------------ rekap
+  // ------------------------------------------------------------ hitungan rekap
+  function jumlah(a) { var t = 0, i; for (i = 0; i < 12; i++) { if (!bulan.rekap.length || bulan.rekap.indexOf(i + 1) > -1) { t += a[i]; } } return t; }
   function hitung(o) {
     var x = { nama: o.nama, absen: o.absen, jab: o.jab, o: o, pick: jumlah(o.pick), sp: jumlah(o.salah_pick), pack: jumlah(o.pack), sk: jumlah(o.salah_pack) };
     x.mp = x.sp * POIN; x.mk = x.sk * POIN;
@@ -289,8 +344,8 @@ if (!empty($akses_ditolak)) : ?>
     x.kotor = x.pick + x.pack; x.minus = x.mp + x.mk; x.bersih = x.kotor - x.minus;
     return x;
   }
-  var KOLOM = [['pick', 'Picking'], ['sp', 'Salah'], ['mp', 'Minus'], ['bp', 'Bersih Picking'], ['pack', 'Packing'], ['sk', 'Salah'], ['mk', 'Minus'],
-    ['bk', 'Bersih Packing'], ['kotor', 'Total Kotor'], ['minus', 'Total Minus'], ['bersih', 'Total Bersih']];
+  var KOLOM = [['pick', 'Resi'], ['sp', 'Salah'], ['mp', 'Minus'], ['bp', 'Bersih'], ['pack', 'Resi'], ['sk', 'Salah'], ['mk', 'Minus'], ['bk', 'Bersih'], ['kotor', 'Kotor'], ['minus', 'Minus'], ['bersih', 'Bersih']];
+  var AWAL_GRUP = { pick: 1, pack: 1, kotor: 1 };
   function total(list) {
     var t = {};
     KOLOM.forEach(function (c) { t[c[0]] = 0; });
@@ -298,14 +353,14 @@ if (!empty($akses_ditolak)) : ?>
     return t;
   }
   function tersaring() {
-    var q = $.trim($('#r-cari').val()).toLowerCase(), peran = $('#r-peran').val(), ada = $('#r-salah').val(), min = parseInt($('#r-min').val(), 10);
+    var f = filter.rekap, q = cari.rekap.toLowerCase(), min = parseInt(f.min, 10);
     var list = rekap.orang.map(hitung).filter(function (x) {
       if (q && x.nama.toLowerCase().indexOf(q) < 0 && x.absen.indexOf(q) < 0) { return false; }
-      if (pilih.jab.length && !x.jab.split(' / ').some(function (j) { return pilih.jab.indexOf(j) > -1; })) { return false; }
-      if (peran === 'keduanya' && !(x.pick > 0 && x.pack > 0)) { return false; }
-      if (peran === 'pick' && !(x.pick > 0 && x.pack === 0)) { return false; }
-      if (peran === 'pack' && !(x.pack > 0 && x.pick === 0)) { return false; }
-      if ((ada === 'ada' && !(x.sp + x.sk)) || (ada === 'bersih' && (x.sp + x.sk))) { return false; }
+      if (f.jab.length && !x.jab.split(' / ').some(function (j) { return f.jab.indexOf(j) > -1; })) { return false; }
+      if (f.peran === 'keduanya' && !(x.pick > 0 && x.pack > 0)) { return false; }
+      if (f.peran === 'pick' && !(x.pick > 0 && x.pack === 0)) { return false; }
+      if (f.peran === 'pack' && !(x.pack > 0 && x.pick === 0)) { return false; }
+      if ((f.ada === 'ada' && !(x.sp + x.sk)) || (f.ada === 'bersih' && (x.sp + x.sk))) { return false; }
       return isNaN(min) || x.bersih >= min;
     });
     var k = urut.k, d = urut.d;
@@ -326,14 +381,21 @@ if (!empty($akses_ditolak)) : ?>
     if (mode === 'salah') { return o.salah_pick[m] + o.salah_pack[m]; }
     return o.pick[m] + o.pack[m] - POIN * (o.salah_pick[m] + o.salah_pack[m]);
   }
-  function th(k, teks, kelas, extra) {
-    return '<th class="s ' + (kelas || '') + '" data-urut="' + k + '"' + (extra || '') + '>' + teks + (urut.k === k ? ' <i class="fa fa-caret-' + (urut.d > 0 ? 'up' : 'down') + '"></i>' : '') + '</th>';
-  }
-  function namaSel(x) { return '<span class="nama" data-orang="' + esc(x.nama + '|' + x.absen) + '" title="Lihat detail resinya">' + esc(x.nama) + '</span>'; }
-  function salahSel(x, n, jenis) {
-    return n ? '<span class="salah" data-orang="' + esc(x.nama + '|' + x.absen) + '" data-jenis="' + jenis + '" title="Lihat daftar kesalahannya">' + num(n) + '</span>' : '0';
-  }
 
+  // ------------------------------------------------------------ bagian tabel
+  function th(k, teks, kelas, extra) {
+    var aktif = urut.k === k;
+    return '<th class="' + (kelas || '') + '"' + (extra || '') + (aktif ? ' aria-sort="' + (urut.d > 0 ? 'ascending' : 'descending') + '"' : '') + '><button type="button" data-urut="' + k + '" title="Urutkan">' + teks +
+      (aktif ? ' <i class="fa fa-caret-' + (urut.d > 0 ? 'up' : 'down') + '" aria-hidden="true"></i>' : '') + '</button></th>';
+  }
+  function namaSel(x) { return '<button type="button" class="link nama" data-orang="' + esc(x.nama + '|' + x.absen) + '" title="Lihat detail resi">' + esc(x.nama) + '</button>'; }
+  function salahSel(x, n, jenis) {
+    return n ? '<button type="button" class="link salah" data-orang="' + esc(x.nama + '|' + x.absen) + '" data-jenis="' + jenis + '" title="Lihat daftar kesalahan">' + num(n) + '</button>' : '<span class="nol">–</span>';
+  }
+  function angka(v, kosongkan) { return kosongkan && !v ? '<span class="nol">–</span>' : num(v); }
+  function barisKosong(kolom, teks) {
+    return '<tr><td colspan="' + kolom + '" class="kosong">' + teks + '<br><button type="button" class="btn2" data-bersihkan="1">Hapus pencarian dan filter</button></td></tr>';
+  }
   function potong(list) {
     var n = Math.max(1, Math.ceil(list.length / per));
     if (hal[tab] > n) { hal[tab] = n; }
@@ -341,175 +403,309 @@ if (!empty($akses_ditolak)) : ?>
     kaki(list.length, n, a, Math.min(a + per, list.length), rekap.orang.length, 'karyawan');
     return { a: a, baris: list.slice(a, a + per) };
   }
-
-  function selRekap(x, k) {
-    if (k === 'sp') { return '<td class="r">' + salahSel(x, x.sp, 'PICKER') + '</td>'; }
-    if (k === 'sk') { return '<td class="r">' + salahSel(x, x.sk, 'PACKER') + '</td>'; }
-    var kelas = /^(mp|mk|minus)$/.test(k) && x[k] ? ' minus' : (/^(bp|bk|bersih)$/.test(k) ? ' bersih' : '');
-    return '<td class="r' + kelas + '">' + num(x[k]) + '</td>';
+  function kaki(total_, n, a, b, semua, satuan) {
+    nHal = n;
+    $('#bt-jumlah').text(total_ ? num(a + 1) + '–' + num(b) + ' dari ' + num(total_) + ' ' + satuan + (total_ !== semua ? ' (disaring dari ' + num(semua) + ')' : '') : 'Tidak ada ' + satuan);
+    $('#bt-hal').text('Hal. ' + num(hal[tab]) + ' / ' + num(n));
+    $root.find('[data-hal=awal],[data-hal=mundur]').prop('disabled', hal[tab] <= 1);
+    $root.find('[data-hal=maju],[data-hal=akhir]').prop('disabled', hal[tab] >= n);
   }
+  // Tabel mengisi sisa tinggi layar supaya hanya ada satu gulir dan pagination selalu terlihat.
+  function pas() {
+    var el = document.getElementById('bt-wrap');
+    if (!el || !el.offsetParent) { return; }
+    var kakiT = $('#bt-kaki').is(':visible') ? $('#bt-kaki').outerHeight() : 0;
+    var atas = el.getBoundingClientRect().top + window.pageYOffset;
+    el.style.height = Math.max(240, innerHeight - atas - kakiT - 14) + 'px';
+  }
+  function isiTabel(h) { $('#bt-tabel').html(h); $('#bt-wrap').removeClass('muat').scrollTop(0); pas(); }
+
   function gambarRekap(list, t) {
     var p = potong(list);
-    var h = '<thead><tr><th>No</th>' + th('nama', 'Nama', 'lengket') + th('absen', 'No Absen') + th('jab', 'Jabatan') +
-      KOLOM.map(function (c) { return th(c[0], c[1], 'r'); }).join('') + '</tr></thead><tbody>';
+    var h = '<thead><tr><th rowspan="2">No</th>' + th('nama', 'Nama', 'kunci', ' rowspan="2"') + th('absen', 'Absen', '', ' rowspan="2"') + th('jab', 'Jabatan', '', ' rowspan="2"') +
+      '<th class="grup" colspan="4">Picking</th><th class="grup" colspan="4">Packing</th><th class="grup" colspan="3">Total</th></tr><tr>' +
+      KOLOM.map(function (c) { return th(c[0], c[1], 'r' + (AWAL_GRUP[c[0]] ? ' g' : '')); }).join('') + '</tr></thead><tbody>';
     h += p.baris.map(function (x, i) {
-      return '<tr><td>' + (p.a + i + 1) + '</td><td class="lengket">' + namaSel(x) + '</td><td>' + esc(x.absen) + '</td><td>' + esc(x.jab) + '</td>' +
-        KOLOM.map(function (c) { return selRekap(x, c[0]); }).join('') + '</tr>';
-    }).join('') || '<tr><td colspan="15" class="kosong">Tidak ada karyawan yang cocok dengan filter.</td></tr>';
-    h += '</tbody><tfoot><tr><td></td><td class="lengket">TOTAL</td><td colspan="2">' + num(list.length) + ' karyawan</td>' +
+      return '<tr><td>' + (p.a + i + 1) + '</td><td class="kunci">' + namaSel(x) + '</td><td>' + esc(x.absen) + '</td><td>' + esc(x.jab) + '</td>' + KOLOM.map(function (c) {
+        var k = c[0], kelas = 'r' + (AWAL_GRUP[k] ? ' g' : ''), isi, minus = /^(mp|mk|minus)$/.test(k);
+        if (k === 'sp') { isi = salahSel(x, x.sp, 'PICKER'); }
+        else if (k === 'sk') { isi = salahSel(x, x.sk, 'PACKER'); }
+        else {
+          isi = angka(x[k], minus);
+          if (minus && x[k]) { kelas += ' minus'; }
+          if (/^(bp|bk|bersih)$/.test(k)) { kelas += ' bersih'; }
+        }
+        return '<td class="' + kelas + '">' + isi + '</td>';
+      }).join('') + '</tr>';
+    }).join('') || barisKosong(15, 'Tidak ada karyawan yang sesuai.');
+    h += '</tbody><tfoot><tr><td></td><td class="kunci">TOTAL</td><td colspan="2">' + num(list.length) + ' karyawan</td>' +
       KOLOM.map(function (c) { return '<td class="r">' + num(t[c[0]]) + '</td>'; }).join('') + '</tr></tfoot>';
-    $('#bt-tabel').html(h);
+    isiTabel(h);
   }
 
   function gambarBulan(list) {
-    var p = potong(list), dua = mode === 'salah';
-    var bln = BULAN.map(function (b, i) { return i; }).filter(function (i) { return !pilih.bln.length || pilih.bln.indexOf(String(i + 1)) > -1; });
-    var kunci = { bersih: 'bersih', kotor: 'kotor', pick: 'pick', pack: 'pack' }[mode];
-    var h = '<thead><tr>' + th('nama', 'Nama', 'lengket') + th('absen', 'No Absen');
-    bln.forEach(function (m) {
-      h += dua ? '<th class="r">' + BULAN[m].substr(0, 3) + ' Picker</th><th class="r">' + BULAN[m].substr(0, 3) + ' Packer</th>' : th('b' + m, BULAN[m].substr(0, 3), 'r');
-    });
-    h += (dua ? th('sp', 'Total Picker', 'r') + th('sk', 'Total Packer', 'r') : th(kunci, 'Total ' + mode, 'r')) + '</tr></thead><tbody>';
+    var p = potong(list), salah = mode === 'salah';
+    var bln = SGKT.map(function (b, i) { return i; }).filter(function (i) { return !bulan.rekap.length || bulan.rekap.indexOf(i + 1) > -1; });
+    var kt = { bersih: 'bersih', kotor: 'kotor', pick: 'pick', pack: 'pack' }[mode];
+    var judul = { bersih: 'Total Bersih', kotor: 'Total Kotor', pick: 'Total Picking', pack: 'Total Packing' }[mode];
+    var h, dalam = salah ? ' rowspan="2"' : '';
+    h = '<thead><tr>' + th('nama', 'Nama', 'kunci', dalam) + th('absen', 'Absen', '', dalam);
+    if (salah) {
+      h += bln.map(function (m) { return '<th class="grup" colspan="2">' + SGKT[m] + '</th>'; }).join('') + '<th class="grup" colspan="2">Total</th></tr><tr>' +
+        bln.map(function () { return '<th class="r g">Picker</th><th class="r">Packer</th>'; }).join('') + th('sp', 'Picker', 'r g') + th('sk', 'Packer', 'r');
+    } else {
+      h += bln.map(function (m) { return th('b' + m, SGKT[m], 'r'); }).join('') + th(kt, judul, 'r g');
+    }
+    h += '</tr></thead><tbody>';
     h += p.baris.map(function (x) {
-      var r = '<tr><td class="lengket">' + namaSel(x) + '</td><td>' + esc(x.absen) + '</td>';
+      var r = '<tr><td class="kunci">' + namaSel(x) + '</td><td>' + esc(x.absen) + '</td>';
       bln.forEach(function (m) {
-        r += dua ? '<td class="r">' + num(x.o.salah_pick[m]) + '</td><td class="r">' + num(x.o.salah_pack[m]) + '</td>' : '<td class="r">' + num(nilaiBulan(x, m)) + '</td>';
+        r += salah ? '<td class="r g">' + angka(x.o.salah_pick[m], true) + '</td><td class="r">' + angka(x.o.salah_pack[m], true) + '</td>' : '<td class="r">' + angka(nilaiBulan(x, m), true) + '</td>';
       });
-      return r + (dua ? '<td class="r">' + salahSel(x, x.sp, 'PICKER') + '</td><td class="r">' + salahSel(x, x.sk, 'PACKER') + '</td>' : '<td class="r"><b>' + num(x[kunci]) + '</b></td>') + '</tr>';
-    }).join('') || '<tr><td class="kosong" colspan="28">Tidak ada karyawan yang cocok dengan filter.</td></tr>';
-    h += '</tbody><tfoot><tr><td class="lengket">TOTAL</td><td></td>';
+      return r + (salah ? '<td class="r g">' + salahSel(x, x.sp, 'PICKER') + '</td><td class="r">' + salahSel(x, x.sk, 'PACKER') + '</td>' : '<td class="r g bersih">' + num(x[kt]) + '</td>') + '</tr>';
+    }).join('') || barisKosong(3 + bln.length * (salah ? 2 : 1) + (salah ? 1 : 0), 'Tidak ada karyawan yang sesuai.');
+    h += '</tbody><tfoot><tr><td class="kunci">TOTAL</td><td></td>';
     var gp = 0, gk = 0, grand = 0;
     bln.forEach(function (m) {
       var pc = 0, pk = 0, v = 0;
       list.forEach(function (x) { pc += x.o.salah_pick[m]; pk += x.o.salah_pack[m]; v += nilaiBulan(x, m); });
-      h += dua ? '<td class="r">' + num(pc) + '</td><td class="r">' + num(pk) + '</td>' : '<td class="r">' + num(v) + '</td>';
+      h += salah ? '<td class="r g">' + num(pc) + '</td><td class="r">' + num(pk) + '</td>' : '<td class="r">' + num(v) + '</td>';
       gp += pc; gk += pk; grand += v;
     });
-    $('#bt-tabel').html(h + (dua ? '<td class="r">' + num(gp) + '</td><td class="r">' + num(gk) + '</td>' : '<td class="r">' + num(grand) + '</td>') + '</tr></tfoot>');
+    isiTabel(h + (salah ? '<td class="r g">' + num(gp) + '</td><td class="r">' + num(gk) + '</td>' : '<td class="r g">' + num(grand) + '</td>') + '</tr></tfoot>');
   }
 
-  function kartu(list, t) {
-    var T = total(rekap.orang.map(hitung));
-    var disaring = list.length !== rekap.orang.length;
-    function ket2(semua) { return disaring ? 'dari ' + num(semua) + ' seluruhnya' : (pilih.bln.length ? pilih.bln.length + ' bulan dipilih' : 'setahun'); }
-    $('#k-pick').text(num(t.pick)); $('#k-pick-s').text(ket2(T.pick));
-    $('#k-pack').text(num(t.pack)); $('#k-pack-s').text(ket2(T.pack));
-    $('#k-semua').text(num(t.kotor)); $('#k-semua-s').text(ket2(T.kotor));
-    $('#k-minus').text(t.minus ? '−' + num(t.minus) : '0'); $('#k-minus-s').text(num(t.sp) + ' salah picker · ' + num(t.sk) + ' salah packer');
-    $('#k-bersih').text(num(t.bersih)); $('#k-bersih-s').text(ket2(T.bersih));
-    $('#k-orang').text(num(list.length)); $('#k-orang-s').text(disaring ? 'dari ' + num(rekap.orang.length) : 'semua karyawan');
+  function ringkasan(list, t) {
+    var disaring = list.length !== rekap.orang.length || bulan.rekap.length;
+    $('#k-bersih').text(num(t.bersih));
+    $('#k-bersih-s').html('Kotor ' + num(t.kotor) + ' − minus <span class="minus">' + num(t.minus) + '</span>' + (disaring ? ' · <strong>sesuai filter</strong>' : ''));
+    $('#k-pick').text(num(t.bp)); $('#k-pick-s').html(num(t.pick) + ' − <span class="minus">' + num(t.mp) + '</span> (' + num(t.sp) + ' salah)');
+    $('#k-pack').text(num(t.bk)); $('#k-pack-s').html(num(t.pack) + ' − <span class="minus">' + num(t.mk) + '</span> (' + num(t.sk) + ' salah)');
+    $('#k-orang').text(num(list.length)); $('#k-orang-s').text(list.length !== rekap.orang.length ? 'dari ' + num(rekap.orang.length) : 'seluruhnya');
   }
 
-  var FILTER = { rekap: '#f-rekap', bulan: '#f-rekap', detail: '#f-detail', salah: '#f-salah' };
+  // ------------------------------------------------------------ toolbar, chip, gambar
+  function labelPeriode() {
+    var t = rekap.tahun;
+    if (tab === 'detail') {
+      var m = bulan.detail;
+      return rentang.dari ? (rentang.dari === rentang.sampai ? rentang.dari : rentang.dari + '–' + rentang.sampai) + ' ' + SGKT[m - 1] + ' ' + t : BULAN[m - 1] + ' ' + t;
+    }
+    if (tab === 'salah') { return bulan.salah ? BULAN[bulan.salah - 1] + ' ' + t : 'Setahun'; }
+    var b = bulan.rekap;
+    if (!b.length) { return 'Setahun'; }
+    if (b.length === 1) { return BULAN[b[0] - 1] + ' ' + t; }
+    var urutan = b.every(function (v, i) { return !i || v === b[i - 1] + 1; });
+    return urutan ? SGKT[b[0] - 1] + '–' + SGKT[b[b.length - 1] - 1] + ' ' + t : b.length + ' bulan';
+  }
+
   function chips() {
-    var c = [];
-    $(FILTER[tab] || []).find('.multi').each(function () {
-      var $m = $(this), nama = $m.data('nama');
-      pilih[nama].forEach(function (v) {
-        var teks = $m.find('input[type=checkbox]').filter(function () { return this.value === v; }).next().text();
-        c.push('<span class="chip" data-nama="' + nama + '" data-nilai="' + esc(v) + '">' + esc($m.data('judul')) + ': ' + esc(teks) + ' &times;</span>');
+    var k = kunci(), c = [], n = 0;
+    if (DEF[k]) {
+      DEF[k].forEach(function (d) {
+        var v = filter[k][d.k];
+        if (!terpakai(d, v)) { return; }
+        n++;
+        var ops = d.o ? d.o() : [];
+        (d.t === 'banyak' ? v : [v]).forEach(function (x) {
+          var teks = d.t === 'angka' ? '≥ ' + num(x) : x;
+          ops.forEach(function (o) { if (o[0] === x) { teks = o[1]; } });
+          c.push('<button type="button" class="chip" data-k="' + d.k + '" data-v="' + esc(x) + '" aria-label="Hapus filter ' + esc(d.j + ' ' + teks) + '">' + esc(d.j + ': ' + teks) + ' &times;</button>');
+        });
       });
-    });
+    }
+    if (c.length > 1) { c.push('<button type="button" class="chip semua" data-bersihkan="1">Hapus semua</button>'); }
     $('#bt-chips').html(c.join(''));
+    $('#bt-nfilter').text(n).prop('hidden', !n);
+    $('#bt-tfilter').toggleClass('on', !!n);
   }
 
   function gambar() {
     if (!rekap) { return; }
-    $root.find('.bt-tabs button').removeClass('on').filter('[data-tab=' + tab + ']').addClass('on');
-    $('#f-rekap').toggle(tab === 'rekap' || tab === 'bulan');
-    $('#r-mode').toggle(tab === 'bulan');
-    $('#f-detail').toggle(tab === 'detail');
-    $('#f-salah').toggle(tab === 'salah');
-    $('#bt-kaki').toggle(tab !== 'ket');
+    tutup();
+    if (xhr) { xhr.abort(); xhr = null; }
+    $root.find('.bt-tabs [role=tab]').each(function () {
+      var aktif = $(this).data('tab') === tab;
+      $(this).attr({ 'aria-selected': aktif, tabindex: aktif ? 0 : -1 });
+    });
+    $('#bt-toolbar, #bt-kaki').toggle(tab !== 'ket');
+    $('#bt-mode, #bt-lmode').toggle(tab === 'bulan');
+    $('#bt-mode button').each(function () { $(this).attr('aria-pressed', $(this).data('mode') === mode); });
+    if (tab !== 'ket') {
+      $('#bt-cari').attr('placeholder', CARI[tab]);
+      if ($('#bt-cari').val().trim() !== cari[kunci()]) { $('#bt-cari').val(cari[kunci()]); }
+      $('#bt-lperiode').text(labelPeriode());
+    }
     var list = tersaring(), t = total(list);
-    kartu(list, t);
+    ringkasan(list, t);
     chips();
-    $('#bt-wrap').removeClass('muat');
     if (tab === 'rekap') { gambarRekap(list, t); }
     else if (tab === 'bulan') { gambarBulan(list); }
     else if (tab === 'ket') {
-      $('#bt-tabel').html('<thead><tr><th>Keterangan</th><th>Penjelasan</th></tr></thead><tbody class="ket">' + ket.map(function (k) { return '<tr><td><b>' + esc(k[0]) + '</b></td><td>' + esc(k[1]) + '</td></tr>'; }).join('') + '</tbody>');
-    } else if (tab === 'salah') { muatSalah(); }
-    else { muatDetail(); }
+      isiTabel('<thead><tr><th>Keterangan</th><th>Penjelasan</th></tr></thead><tbody class="ket">' + ket.map(function (k) { return '<tr><td>' + esc(k[0]) + '</td><td>' + esc(k[1]) + '</td></tr>'; }).join('') + '</tbody>');
+    } else { muatServer(); }
   }
 
-  // ------------------------------------------------------------ daftar kesalahan
-  function muatSalah() {
-    if (xhrDetail) { xhrDetail.abort(); }
-    $('#bt-wrap').addClass('muat');
-    $('#bt-jumlah').html('<i class="fa fa-spinner fa-spin"></i> Mencari…');
-    var diminta = hal.salah;
-    var x = xhrDetail = $.ajax({
-      url: URL + '/kesalahan', dataType: 'json', cache: false,
-      data: {
-        tahun: $('#bt-tahun').val(), bulan: $('#s-bulan').val(), q: $.trim($('#s-cari').val()), orang: pilih.sorang, jenis: $('#s-jenis').val(),
-        tipe: pilih.stipe, dipotong: $('#s-potong').val(), halaman: diminta, per: per
+  // ------------------------------------------------------------ tab yang dihitung server
+  function skeleton() {
+    var b = '';
+    for (var i = 0; i < 8; i++) { b += '<tr><td><span style="width:30px"></span></td><td><span style="width:' + (140 + (i % 3) * 60) + 'px"></span></td><td><span></span></td></tr>'; }
+    return '<tbody class="skel">' + b + '</tbody>';
+  }
+  function muatServer() {
+    var t = tab, f = filter[t], diminta = hal[t], data = { tahun: $('#bt-tahun').val(), q: cari[t], halaman: diminta, per: per };
+    $.extend(data, f);
+    if (t === 'salah') { data.bulan = bulan.salah; }
+    else {
+      data.bulan = bulan.detail;
+      if (rentang.dari) {
+        var awalan = rekap.tahun + '-' + dua(bulan.detail) + '-';
+        data.dari = awalan + dua(rentang.dari); data.sampai = awalan + dua(rentang.sampai);
       }
-    }).done(function (res) {
-      if (!hidup() || x !== xhrDetail || tab !== 'salah') { return; }
-      $('#bt-wrap').removeClass('muat');
-      if (res.code !== 200) { galat(res.message); return; }
-      galat('');
-      var d = res.data, n = Math.max(1, Math.ceil(d.total / per));
-      if (diminta > n) { hal.salah = n; muatSalah(); return; }
-      var a = (diminta - 1) * per;
-      kaki(d.total, n, a, a + d.baris.length, d.semua, 'kesalahan');
-      var h = '<thead><tr><th>No</th><th>Tanggal Pesan</th><th>No Resi</th><th>No Pesanan</th><th>SKU</th><th>Jenis</th><th>Tipe Kesalahan</th><th>Nama</th><th>Tanggal Lapor</th><th>Dipotong</th><th>Alasan</th></tr></thead><tbody>';
-      h += d.baris.map(function (v, i) {
-        return '<tr><td>' + num(a + i + 1) + '</td><td>' + (tanggal(v[0]) || '-') + '</td><td>' + esc(v[2]) + '</td><td>' + esc(v[3]) + '</td><td class="sku">' + esc(v[4]) + '</td><td>' + esc(v[5]) +
-          '</td><td>' + esc(v[6]) + '</td><td>' + (v[7] ? esc(v[7]) + ' <span class="info">' + esc(v[8]) + '</span>' : '-') + '</td><td>' + tanggal(v[9]) +
-          '</td><td><span class="tag ' + (v[10] === 'YA' ? 'ya' : 'tdk') + '">' + v[10] + '</span></td><td>' + esc(v[11]) + '</td></tr>';
-      }).join('') || '<tr><td colspan="11" class="kosong">Tidak ada kesalahan yang cocok dengan filter.</td></tr>';
-      $('#bt-tabel').html(h + '</tbody>');
-      $('#bt-wrap').scrollTop(0);
-    }).fail(function (xhr, st) {
-      if (st === 'abort' || !hidup()) { return; }
-      $('#bt-wrap').removeClass('muat'); $('#bt-jumlah').text(''); galat('Daftar kesalahan gagal dimuat.');
-    });
+    }
+    isiTabel(skeleton());
+    $('#bt-jumlah').html('<i class="fa fa-spinner fa-spin" aria-hidden="true"></i> Memuat…');
+    var x = xhr = $.ajax({ url: URL + (t === 'salah' ? '/kesalahan' : '/detail'), dataType: 'json', cache: false, data: data })
+      .done(function (res) {
+        if (!hidup() || x !== xhr || tab !== t) { return; }
+        xhr = null;
+        if (res.code !== 200) { isiTabel(''); $('#bt-jumlah').text(''); galat(res.message); return; }
+        galat('');
+        var d = res.data, n = Math.max(1, Math.ceil(d.total / per));
+        if (diminta > n) { hal[t] = n; muatServer(); return; }
+        var a = (diminta - 1) * per;
+        kaki(d.total, n, a, a + d.baris.length, d.semua, t === 'salah' ? 'kesalahan' : 'resi');
+        if (t === 'salah') { gambarSalah(d, a); } else { gambarDetail(d, a); }
+      })
+      .fail(function (r, st) {
+        if (st === 'abort' || !hidup()) { return; }
+        isiTabel(''); $('#bt-jumlah').text(''); galat('Data gagal dimuat. Coba ulangi.');
+      });
+  }
+  function tag(s) { return '<span class="tag ' + (s === 'YA' ? 'ya' : 'tdk') + '">' + esc(s) + '</span>'; }
+  function gambarSalah(d, a) {
+    var h = '<thead><tr><th>No</th><th class="kunci">No Resi / Pesanan</th><th>Tgl Pesan</th><th>SKU</th><th>Jenis</th><th>Tipe</th><th>Nama</th><th>Tgl Lapor</th><th>Dipotong</th><th>Alasan</th></tr></thead><tbody>';
+    h += d.baris.map(function (v, i) {
+      return '<tr><td>' + num(a + i + 1) + '</td><td class="kunci">' + esc(v[2]) + '<small>' + esc(v[3]) + '</small></td><td>' + (tanggal(v[0]) || '–') + '</td><td class="sku">' + esc(v[4]) + '</td><td>' + esc(v[5]) +
+        '</td><td>' + esc(v[6]) + '</td><td>' + (v[7] ? esc(v[7]) + '<small>' + esc(v[8]) + '</small>' : '–') + '</td><td>' + tanggal(v[9]) + '</td><td>' + tag(v[10]) + '</td><td>' + esc(v[11]) + '</td></tr>';
+    }).join('') || barisKosong(10, 'Tidak ada kesalahan yang sesuai.');
+    isiTabel(h + '</tbody>');
+  }
+  function gambarDetail(d, a) {
+    function sub(siapa) { return '<th class="g">' + siapa + '</th><th>Waktu</th><th>Status</th><th>Hitung</th>'; }
+    var h = '<thead><tr><th rowspan="2">No</th><th rowspan="2" class="kunci">No Resi / Pesanan</th><th rowspan="2">Tgl Pesan</th><th rowspan="2">SKU</th><th class="grup" colspan="4">Picking</th><th class="grup" colspan="4">Packing</th></tr><tr>' +
+      sub('Picker') + sub('Packer') + '</tr></thead><tbody>';
+    function meja(v, i, hit) {
+      return '<td class="g">' + (v[i + 1] ? esc(v[i + 1]) + '<small>' + esc(v[i + 2]) + '</small>' : '–') + '</td><td>' + (v[i] ? tanggal(v[i]).substr(0, 5) + '<small>' + jam(v[i]) + '</small>' : '–') +
+        '</td><td>' + esc(v[i + 3]).replace(' (CATATAN HARIAN)', '<small>catatan harian</small>') + '</td><td>' + tag(v[hit]) + '</td>';
+    }
+    h += d.baris.map(function (v, i) {
+      return '<tr><td>' + num(a + i + 1) + '</td><td class="kunci">' + esc(v[2]) + '<small>' + esc(v[1]) + '</small></td><td>' + tanggal(v[0]).substr(0, 5) + '<small>' + jam(v[0]) + '</small></td><td class="sku">' + esc(v[3]) +
+        '<small>' + esc(v[4]) + ' SKU · ' + esc(v[5]) + ' pcs</small></td>' + meja(v, 6, 14) + meja(v, 10, 15) + '</tr>';
+    }).join('') || barisKosong(12, 'Tidak ada resi yang sesuai pada periode ini.');
+    isiTabel(h + '</tbody>');
   }
 
-  // ------------------------------------------------------------ detail resi
-  function muatDetail() {
-    if (xhrDetail) { xhrDetail.abort(); }
-    $('#bt-wrap').addClass('muat');
-    $('#bt-jumlah').html('<i class="fa fa-spinner fa-spin"></i> Mencari…');
-    var diminta = hal.detail;
-    var x = xhrDetail = $.ajax({
-      url: URL + '/detail', dataType: 'json', cache: false,
-      data: {
-        tahun: $('#bt-tahun').val(), bulan: $('#d-bulan').val(), q: $.trim($('#d-cari').val()), orang: pilih.orang, peran: $('#d-peran').val(),
-        status_pick: pilih.spick, status_pack: pilih.spack, hitung: pilih.hit, sku: $('#d-sku').val(), dari: $('#d-dari').val(), sampai: $('#d-sampai').val(),
-        halaman: diminta, per: per
+  // ------------------------------------------------------------ panel melayang
+  function tutup(kembali) {
+    if (!popAktif) { return; }
+    var tombol = $root.find('[data-pop=' + popAktif + ']');
+    $('#pop-' + popAktif).prop('hidden', true);
+    tombol.attr('aria-expanded', 'false');
+    popAktif = null;
+    if (kembali) { tombol.trigger('focus'); }
+  }
+  function buka(nama) {
+    if (popAktif === nama) { tutup(true); return; }
+    tutup();
+    popAktif = nama;
+    if (nama === 'filter') { draf = $.extend(true, {}, filter[kunci()]); kategori = DEF[kunci()][0].k; panelFilter(); }
+    else if (nama === 'periode') {
+      var b = tab === 'detail' ? bulan.detail : (tab === 'salah' ? bulan.salah : bulan.rekap.slice());
+      draf = { bulan: b, dari: rentang.dari, sampai: rentang.sampai, mulai: 0 };
+      panelPeriode();
+    } else { panelUnduh(); }
+    var $p = $('#pop-' + nama).prop('hidden', false).css('transform', '');
+    $root.find('[data-pop=' + nama + ']').attr('aria-expanded', 'true');
+    // Jepit ke layar bila tombolnya dekat tepi.
+    var r = $p[0].getBoundingClientRect();
+    if (r.right > document.documentElement.clientWidth - 8) { $p.css('transform', 'translateX(' + (document.documentElement.clientWidth - 8 - r.right) + 'px)'); }
+    $p.find('input,button,a').not('[data-tutup]').first().trigger('focus');
+  }
+  function kepalaPanel(j) { return '<div class="pop-head"><span>' + j + '</span><button type="button" class="btn2" data-tutup="1" aria-label="Tutup">&times;</button></div>'; }
+  function kakiPanel() { return '<div class="pop-foot"><button type="button" class="btn2 kiri" data-aksi="reset">Reset</button><button type="button" class="btn2" data-tutup="1">Batal</button><button type="button" class="btn2 pri" data-aksi="terapkan">Terapkan</button></div>'; }
+
+  function isiKategori(d) {
+    var n = terpakai(d, draf[d.k]);
+    return esc(d.j) + (n ? ' <span class="badge2">' + n + '</span>' : ' <i class="fa fa-angle-right" aria-hidden="true"></i>');
+  }
+  function panelFilter() {
+    var kat = DEF[kunci()].map(function (d) {
+      return '<button type="button" role="tab" aria-selected="' + (d.k === kategori) + '" data-kat="' + d.k + '">' + isiKategori(d) + '</button>';
+    }).join('');
+    $('#pop-filter').html(kepalaPanel('Filter') + '<div class="fbody"><div class="fkat" role="tablist" aria-orientation="vertical">' + kat + '</div><div class="fops" id="bt-fops"></div></div>' + kakiPanel());
+    panelOpsi();
+  }
+  function panelOpsi() {
+    var d = defDari(kunci(), kategori), h = '';
+    if (d.t === 'angka') {
+      h = '<label for="bt-fmin">Total bersih paling sedikit</label><input type="number" class="ctl" id="bt-fmin" value="' + esc(draf[d.k]) + '" placeholder="Contoh: 10000">';
+    } else {
+      var ops = d.o();
+      if (ops.length > 10) { h = '<input type="search" class="ctl" id="bt-fsaring" placeholder="Cari ' + esc(d.j.toLowerCase()) + '…" aria-label="Cari pilihan">'; }
+      h += ops.map(function (o) {
+        var c = d.t === 'banyak' ? draf[d.k].indexOf(o[0]) > -1 : draf[d.k] === o[0];
+        return '<label class="opsi"><input type="' + (d.t === 'banyak' ? 'checkbox' : 'radio') + '" name="bt-ops" value="' + esc(o[0]) + '"' + (c ? ' checked' : '') + '><span>' + esc(o[1]) + '</span></label>';
+      }).join('');
+    }
+    $('#bt-fops').html(h).scrollTop(0);
+  }
+
+  function hariDalam(m) {
+    return +rekap.sampai.substr(5, 2) === m ? +rekap.sampai.substr(8, 2) : new Date(rekap.tahun, m, 0).getDate();
+  }
+  function panelPeriode() {
+    var banyak = tab === 'rekap' || tab === 'bulan', h = kepalaPanel(tab === 'detail' ? 'Periode tanggal pesan' : 'Bulan tanggal pesan');
+    function tb(data, teks) { return '<button type="button" class="btn2" data-pintas="' + data + '">' + teks + '</button>'; }
+    if (banyak) { h += '<div class="pintas">' + tb('', 'Setahun') + tb('1,2,3', 'Q1') + tb('4,5,6', 'Q2') + tb('7,8,9', 'Q3') + tb('10,11,12', 'Q4') + tb('1,2,3,4,5,6', 'Smt 1') + tb('7,8,9,10,11,12', 'Smt 2') + '</div>'; }
+    if (tab === 'salah') { h += '<div class="pintas">' + tb('', 'Setahun') + '</div>'; }
+    h += '<div class="kisi">' + SGKT.map(function (s, i) {
+      var m = i + 1, c = banyak ? draf.bulan.indexOf(m) > -1 : draf.bulan === m;
+      return '<button type="button" data-bulan="' + m + '" aria-pressed="' + c + '">' + s + (tab === 'detail' ? '<small>' + num(Math.round(rekap.jumlah_detail[i] / 1000)) + ' rb</small>' : '') + '</button>';
+    }).join('') + '</div>';
+    if (tab === 'detail') {
+      var m = draf.bulan, geser = (new Date(rekap.tahun, m - 1, 1).getDay() + 6) % 7, i;
+      h += '<div class="sub">' + (draf.mulai ? 'Klik tanggal akhir.' : (draf.dari ? 'Terpilih ' + draf.dari + '–' + draf.sampai + ' ' + BULAN[m - 1] + '.' : 'Sebulan penuh. Klik tanggal awal lalu tanggal akhir.')) + '</div><div class="kal">';
+      h += ['Sn', 'Sl', 'Rb', 'Km', 'Jm', 'Sb', 'Mg'].map(function (x) { return '<i>' + x + '</i>'; }).join('');
+      for (i = 0; i < geser; i++) { h += '<span></span>'; }
+      for (i = 1; i <= new Date(rekap.tahun, m, 0).getDate(); i++) {
+        var ujung = i === draf.dari || i === draf.sampai, antara = draf.dari && i > draf.dari && i < draf.sampai;
+        h += '<button type="button" data-hari="' + i + '" aria-pressed="' + ujung + '" class="' + (antara ? 'antara' : '') + '"' + (i > hariDalam(m) ? ' disabled' : '') + ' aria-label="' + i + ' ' + BULAN[m - 1] + '">' + i + '</button>';
       }
-    }).done(function (res) {
-      if (!hidup() || x !== xhrDetail || tab !== 'detail') { return; }
-      $('#bt-wrap').removeClass('muat');
-      if (res.code !== 200) { galat(res.message); return; }
-      galat('');
-      var d = res.data, n = Math.max(1, Math.ceil(d.total / per));
-      if (diminta > n) { hal.detail = n; muatDetail(); return; }
-      var a = (diminta - 1) * per;
-      kaki(d.total, n, a, a + d.baris.length, d.semua, 'resi');
-      var h = '<thead><tr><th>No</th><th>Tanggal Pesan</th><th>No Pesanan</th><th>No Resi</th><th>SKU</th><th>Jml SKU</th><th>Qty</th><th>Tanggal Picking</th><th>Picker</th><th>Status Picking</th><th>Tanggal Packing</th><th>Packer</th><th>Status Packing</th><th>Dihitung Picking</th><th>Dihitung Packing</th></tr></thead><tbody>';
-      h += d.baris.map(function (v, i) {
-        function ya(s) { return '<span class="tag ' + (s === 'YA' ? 'ya' : 'tdk') + '">' + s + '</span>'; }
-        function org(nama, no) { return nama ? esc(nama) + ' <span class="info">' + esc(no) + '</span>' : '-'; }
-        return '<tr><td>' + num(a + i + 1) + '</td><td>' + tanggal(v[0]) + '</td><td>' + esc(v[1]) + '</td><td>' + esc(v[2]) + '</td><td class="sku">' + esc(v[3]) + '</td><td class="r">' + esc(v[4]) + '</td><td class="r">' + esc(v[5]) + '</td><td>' +
-          tanggal(v[6]) + '</td><td>' + org(v[7], v[8]) + '</td><td>' + esc(v[9]) + '</td><td>' + tanggal(v[10]) + '</td><td>' + org(v[11], v[12]) + '</td><td>' + esc(v[13]) + '</td><td>' + ya(v[14]) + '</td><td>' + ya(v[15]) + '</td></tr>';
-      }).join('') || '<tr><td colspan="15" class="kosong">Tidak ada resi yang cocok dengan filter di bulan ini.</td></tr>';
-      $('#bt-tabel').html(h + '</tbody>');
-      $('#bt-wrap').scrollTop(0);
-    }).fail(function (xhr, st) {
-      if (st === 'abort' || !hidup()) { return; }
-      $('#bt-wrap').removeClass('muat'); $('#bt-jumlah').text(''); galat('Detail gagal dimuat.');
-    });
+      h += '</div>';
+    }
+    $('#pop-periode').html(h + kakiPanel());
   }
 
-  function kaki(total, n, a, b, semua, satuan) {
-    $('#bt-jumlah').text(total ? 'Menampilkan ' + num(a + 1) + '–' + num(b) + ' dari ' + num(total) + ' ' + satuan + (total !== semua ? ' (disaring dari ' + num(semua) + ')' : '') : '0 ' + satuan);
-    $('#bt-hal').text('Hal. ' + num(hal[tab]) + ' / ' + num(n)).data('n', n);
-    $root.find('[data-hal=awal],[data-hal=mundur]').prop('disabled', hal[tab] <= 1);
-    $root.find('[data-hal=maju],[data-hal=akhir]').prop('disabled', hal[tab] >= n);
+  function panelUnduh() {
+    var t = $('#bt-tahun').val();
+    function satu(j, judul, b, isi) {
+      return '<div class="berkas"><div><b>' + judul + '</b> <span class="info">' + mb(b.ukuran) + '</span><br><span class="info">' + isi + '</span></div>' +
+        '<a class="btn2" href="' + URL + '/unduh/' + j + '?tahun=' + t + '" aria-label="Unduh ' + esc(b.nama) + '"><i class="fa fa-download" aria-hidden="true"></i></a></div>';
+    }
+    $('#pop-unduh').html(kepalaPanel('Unduh Excel ' + esc(t)) + satu('rekap', 'Rekap saja', berkas.rekap, 'Sheet REKAP berupa angka. Ringan dibuka.') +
+      satu('lengkap', 'Lengkap', berkas.lengkap, 'Semua sheet, rumus, dan detail resi. Perlu komputer ber-RAM besar.') +
+      '<div class="sub">Berisi data setahun penuh, tidak mengikuti filter.</div><div class="pop-foot"><button type="button" class="btn2 pri" data-aksi="keduanya">Unduh keduanya</button></div>');
+  }
+  function unduhKeduanya() {
+    var t = $('#bt-tahun').val();
+    ['rekap', 'lengkap'].forEach(function (j, i) {
+      setTimeout(function () {
+        var a = document.createElement('a');
+        a.href = URL + '/unduh/' + j + '?tahun=' + t; a.download = '';
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      }, i * 1200);
+    });
   }
 
   // ------------------------------------------------------------ proses data
@@ -522,7 +718,7 @@ if (!empty($akses_ditolak)) : ?>
     if (proses.status === 'gagal') { galat('Proses data terakhir gagal: ' + (proses.pesan || '')); }
     if (!jalan) { return; }
     $('#bt-tahap').text(proses.tahap + ' — ' + proses.persen + '%');
-    $('#bt-waktu').text('sudah ' + Math.floor(proses.detik / 60) + ' mnt ' + (proses.detik % 60) + ' dtk');
+    $('#bt-waktu').text('berjalan ' + Math.floor(proses.detik / 60) + ' mnt ' + (proses.detik % 60) + ' dtk');
     $('#bt-bar').css('width', proses.persen + '%');
     jamProses = setTimeout(function () {
       if (!hidup()) { return; }
@@ -534,16 +730,126 @@ if (!empty($akses_ditolak)) : ?>
         .fail(function () { if (hidup()) { pantau(proses); } });
     }, 2000);
   }
+  function dialog(tampil) {
+    $('#bt-tirai').prop('hidden', !tampil);
+    $(tampil ? '#bt-dbatal' : '#bt-proses').trigger('focus');
+  }
 
   // ------------------------------------------------------------ kejadian
-  function ulang() { hal[tab] = 1; gambar(); }
-  function ulangNanti() { clearTimeout(tunda); tunda = setTimeout(function () { if (hidup()) { ulang(); } }, 350); }
+  function ulang() { hal[tab] = 1; if (tab === 'rekap') { hal.bulan = 1; } if (tab === 'bulan') { hal.rekap = 1; } gambar(); }
+  function bersihkan() { var k = kunci(); filter[k] = kosongFilter(k); cari[k] = ''; $('#bt-cari').val(''); ulang(); }
 
-  $('#bt-tahun').on('change', function () { rekap = null; $('#bt-isi').hide(); muat(); });
-  $('#bt-proses').on('click', function () {
+  $('#bt-tahun').on('change', function () { rekap = null; tutup(); $('#bt-isi').hide(); $('#bt-kosong').show(); $('#bt-kosong-teks').text('Memuat…'); muat(); });
+  $('#bt-cari').on('input', function () {
+    clearTimeout(tunda);
+    var v = this.value.trim(), k = kunci();
+    tunda = setTimeout(function () { if (hidup() && kunci() === k && cari[k] !== v) { cari[k] = v; ulang(); } }, 350);
+  });
+  $('#bt-per').on('change', function () { per = +this.value; hal = { rekap: 1, bulan: 1, salah: 1, detail: 1 }; gambar(); });
+  $root.on('click', '[data-pop]', function () { buka($(this).data('pop')); });
+  $root.on('click', '[data-tutup]', function () { tutup(true); });
+  $root.on('click', '[data-kat]', function () { kategori = $(this).data('kat'); panelFilter(); $('#pop-filter [data-kat=' + kategori + ']').trigger('focus'); });
+  $root.on('change', '#bt-fops input[name=bt-ops]', function () {
+    var d = defDari(kunci(), kategori);
+    draf[d.k] = d.t === 'banyak' ? $('#bt-fops input:checked').map(function () { return this.value; }).get() : this.value;
+    $('#pop-filter [data-kat=' + d.k + ']').html(isiKategori(d));
+  });
+  $root.on('input', '#bt-fmin', function () { draf.min = this.value.trim(); });
+  $root.on('input', '#bt-fsaring', function () {
+    var q = this.value.toLowerCase();
+    $('#bt-fops label.opsi').each(function () { $(this).toggle($(this).text().toLowerCase().indexOf(q) > -1); });
+  });
+  $root.on('click', '[data-pintas]', function () {
+    var v = String($(this).attr('data-pintas'));
+    draf.bulan = tab === 'salah' ? 0 : (v ? v.split(',').map(Number) : []);
+    panelPeriode();
+    $('#pop-periode [data-pintas="' + v + '"]').trigger('focus');
+  });
+  $root.on('click', '[data-bulan]', function () {
+    var m = +$(this).attr('data-bulan');
+    if (tab === 'rekap' || tab === 'bulan') {
+      var i = draf.bulan.indexOf(m);
+      if (i > -1) { draf.bulan.splice(i, 1); } else { draf.bulan.push(m); draf.bulan.sort(function (a, b) { return a - b; }); }
+    } else {
+      if (draf.bulan !== m) { draf.dari = draf.sampai = draf.mulai = 0; }
+      draf.bulan = m;
+    }
+    panelPeriode(); $('#pop-periode [data-bulan=' + m + ']').trigger('focus');
+  });
+  $root.on('click', '[data-hari]', function () {
+    var d = +$(this).attr('data-hari');
+    if (!draf.mulai) { draf.mulai = d; draf.dari = draf.sampai = d; }
+    else { draf.dari = Math.min(draf.mulai, d); draf.sampai = Math.max(draf.mulai, d); draf.mulai = 0; }
+    panelPeriode(); $('#pop-periode [data-hari=' + d + ']').trigger('focus');
+  });
+  $root.on('click', '[data-aksi]', function () {
+    var aksi = $(this).data('aksi');
+    if (aksi === 'keduanya') { unduhKeduanya(); tutup(true); return; }
+    var p = popAktif, k = kunci();
+    if (aksi === 'reset') {
+      if (p === 'filter') { draf = kosongFilter(k); panelFilter(); }
+      else { draf = { bulan: tab === 'detail' ? draf.bulan : (tab === 'salah' ? 0 : []), dari: 0, sampai: 0, mulai: 0 }; panelPeriode(); }
+      $('#pop-' + p + ' [data-aksi=reset]').trigger('focus');
+      return;
+    }
+    if (p === 'filter') { filter[k] = draf; }
+    else if (tab === 'detail') { bulan.detail = draf.bulan; rentang = { dari: draf.dari, sampai: draf.sampai }; }
+    else if (tab === 'salah') { bulan.salah = draf.bulan; }
+    else { bulan.rekap = draf.bulan.length === 12 ? [] : draf.bulan; }
+    tutup(true); ulang();
+  });
+  $root.on('click', '.chip[data-k]', function () {
+    var k = kunci(), nama = $(this).data('k'), v = String($(this).attr('data-v'));
+    filter[k][nama] = $.isArray(filter[k][nama]) ? filter[k][nama].filter(function (x) { return x !== v; }) : '';
+    ulang();
+    $('#bt-tfilter').trigger('focus');
+  });
+  $root.on('click', '[data-bersihkan]', function () { bersihkan(); $('#bt-cari').trigger('focus'); });
+  $root.on('click', '.bt-tabs [role=tab]', function () { tab = $(this).data('tab'); galat(''); gambar(); });
+  $root.on('keydown', '.bt-tabs [role=tab]', function (e) {
+    var geser = e.key === 'ArrowRight' ? 1 : (e.key === 'ArrowLeft' ? -1 : 0);
+    if (!geser) { return; }
+    var $t = $root.find('.bt-tabs [role=tab]'), i = ($t.index(this) + geser + $t.length) % $t.length;
+    e.preventDefault(); $t.eq(i).trigger('click').trigger('focus');
+  });
+  $root.on('click', '#bt-mode button', function () { mode = $(this).data('mode'); urut = { k: 'absen', d: 1 }; gambar(); });
+  $root.on('click', '[data-urut]', function () {
+    var k = $(this).data('urut');
+    urut = urut.k === k ? { k: k, d: -urut.d } : { k: k, d: /^(nama|absen|jab)$/.test(k) ? 1 : -1 };
+    ulang();
+    $root.find('[data-urut=' + k + ']').trigger('focus');
+  });
+  $root.on('click', '[data-hal]', function () {
+    var a = $(this).data('hal');
+    hal[tab] = a === 'awal' ? 1 : (a === 'akhir' ? nHal : Math.min(nHal, Math.max(1, hal[tab] + (a === 'maju' ? 1 : -1))));
+    gambar();
+  });
+  $root.on('click', '.nama', function () {
+    filter.detail = kosongFilter('detail'); filter.detail.orang = [String($(this).attr('data-orang'))];
+    cari.detail = ''; rentang = { dari: 0, sampai: 0 };
+    if (bulan.rekap.length) { bulan.detail = bulan.rekap[0]; }
+    tab = 'detail'; hal.detail = 1; gambar();
+  });
+  $root.on('click', '.salah', function () {
+    filter.salah = kosongFilter('salah'); filter.salah.orang = [String($(this).attr('data-orang'))];
+    filter.salah.jenis = $(this).data('jenis'); filter.salah.dipotong = 'YA';
+    cari.salah = ''; bulan.salah = bulan.rekap.length === 1 ? bulan.rekap[0] : 0;
+    tab = 'salah'; hal.salah = 1; gambar();
+  });
+  $root.on('click', '#bt-proses', function () {
+    $('#bt-disi').text('Data tahun ' + $('#bt-tahun').val() + ' dihitung ulang dari seluruh pemindaian. Lama proses sekitar 8 menit; jalankan di luar jam sibuk.');
+    dialog(true);
+  });
+  $('#bt-dbatal').on('click', function () { dialog(false); });
+  $('#bt-tirai').on('keydown', function (e) {   // fokus tidak keluar dari dialog
+    if (e.key !== 'Tab') { return; }
+    e.preventDefault();
+    $(document.activeElement.id === 'bt-dbatal' ? '#bt-djalan' : '#bt-dbatal').trigger('focus');
+  });
+  $('#bt-djalan').on('click', function () {
     var thn = $('#bt-tahun').val();
-    if (!window.confirm('Hitung ulang data tahun ' + thn + '?\n\nProses membaca jutaan baris scan dan menyusun Excel (beberapa menit). Sebaiknya dijalankan di luar jam sibuk.')) { return; }
-    var $b = $(this).prop('disabled', true);
+    dialog(false);
+    var $b = $('#bt-proses').prop('disabled', true);
     galat('');
     $.ajax({ url: URL + '/mulai-proses', type: 'POST', data: { tahun: thn }, dataType: 'json' })
       .done(function (res) {
@@ -553,75 +859,18 @@ if (!empty($akses_ditolak)) : ?>
       })
       .fail(function () { $b.prop('disabled', false); galat('Proses gagal dimulai.'); });
   });
-  $('#bt-export').on('click', function () {
-    var thn = $('#bt-tahun').val();
-    $('#bt-unduhan').html('<i class="fa fa-download"></i> Mengunduh 2 file: <a href="' + URL + '/unduh/rekap?tahun=' + thn + '">' + esc(berkas.rekap.nama) + '</a> (' + mb(berkas.rekap.ukuran) + ') dan <a href="' +
-      URL + '/unduh/lengkap?tahun=' + thn + '">' + esc(berkas.lengkap.nama) + '</a> (' + mb(berkas.lengkap.ukuran) + '). Isinya seluruh data tahun ' + esc(thn) + ', tidak mengikuti filter. ' +
-      'Bila browser hanya menyimpan satu, izinkan unduhan ganda atau klik nama filenya. File lengkap berat dibuka: gunakan komputer dengan RAM besar.').show();
-    ['rekap', 'lengkap'].forEach(function (j, i) {
-      setTimeout(function () {
-        var a = document.createElement('a');
-        a.href = URL + '/unduh/' + j + '?tahun=' + thn; a.download = '';
-        document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      }, i * 1200);
-    });
-  });
-  $root.on('click', '.bt-tabs button', function () { tab = $(this).data('tab'); galat(''); if (xhrDetail) { xhrDetail.abort(); } gambar(); });
-  $('#r-cari, #r-min, #d-cari, #s-cari').on('input', ulangNanti);
-  $('#r-peran, #r-salah, #d-bulan, #d-peran, #d-sku, #d-dari, #d-sampai, #s-bulan, #s-jenis, #s-potong').on('change', ulang);
-  $('#bt-per').on('change', function () { per = +this.value; hal = { rekap: 1, bulan: 1, detail: 1, salah: 1 }; gambar(); });
-  $root.on('click', '[data-hal]', function () {
-    var n = $('#bt-hal').data('n') || 1, a = $(this).data('hal');
-    hal[tab] = a === 'awal' ? 1 : (a === 'akhir' ? n : Math.min(n, Math.max(1, hal[tab] + (a === 'maju' ? 1 : -1))));
-    gambar();
-  });
-  $root.on('click', '#r-mode button', function () { mode = $(this).data('mode'); urut = { k: 'absen', d: 1 }; $(this).addClass('on').siblings().removeClass('on'); gambar(); });
-  $root.on('click', 'th[data-urut]', function () {
-    var k = $(this).data('urut');
-    urut = urut.k === k ? { k: k, d: -urut.d } : { k: k, d: /^(nama|absen|jab)$/.test(k) ? 1 : -1 };
-    ulang();
-  });
-  $root.on('click', '[data-reset]', function () {
-    var apa = $(this).data('reset');
-    if (apa === 'rekap') { $('#r-cari, #r-min').val(''); $('#r-peran, #r-salah').val(''); pilih.jab = []; pilih.bln = []; urut = { k: 'absen', d: 1 }; }
-    else if (apa === 'salah') { resetSalah(); }
-    else { $('#d-cari, #d-dari, #d-sampai').val(''); $('#d-peran, #d-sku').val(''); pilih.orang = []; pilih.spick = []; pilih.spack = []; pilih.hit = []; }
-    centang(); ulang();
-  });
-  function resetSalah() { $('#s-cari').val(''); $('#s-jenis, #s-potong').val(''); $('#s-bulan').val('0'); pilih.sorang = []; pilih.stipe = []; }
-  $root.on('click', '.salah', function () {
-    resetSalah();
-    pilih.sorang = [String($(this).attr('data-orang'))];
-    $('#s-jenis').val($(this).data('jenis')); $('#s-potong').val('YA');
-    if (pilih.bln.length === 1) { $('#s-bulan').val(pilih.bln[0]); }
-    tab = 'salah'; hal.salah = 1; centang(); gambar();
-  });
-  $root.on('click', '.chip', function () {
-    var nama = $(this).data('nama'), v = String($(this).attr('data-nilai'));
-    pilih[nama] = pilih[nama].filter(function (x) { return x !== v; });
-    centang(); ulang();
-  });
-  $root.on('click', '.nama', function () {
-    var v = String($(this).attr('data-orang'));
-    pilih.orang = [v]; pilih.spick = []; pilih.spack = []; pilih.hit = [];
-    $('#d-cari, #d-dari, #d-sampai').val(''); $('#d-peran, #d-sku').val('');
-    if (pilih.bln.length) { $('#d-bulan').val(pilih.bln[0]); }
-    tab = 'detail'; hal.detail = 1; centang(); gambar();
-  });
-  $root.on('click', '.multi > button', function () { var $m = $(this).parent(), buka = !$m.hasClass('buka'); $root.find('.multi').removeClass('buka'); $m.toggleClass('buka', buka); $m.find('.saring').focus(); });
-  $root.on('input', '.multi .saring', function () {
-    var q = this.value.toLowerCase();
-    $(this).next().children('label').each(function () { $(this).toggle($(this).text().toLowerCase().indexOf(q) > -1); });
-  });
-  $root.on('change', '.multi input[type=checkbox]', function () {
-    var $m = $(this).closest('.multi');
-    pilih[$m.data('nama')] = $m.find('input:checked').map(function () { return this.value; }).get();
-    labelPilihan($m); ulangNanti();
-  });
-  $(document).off('.bonustahunan').on('click.bonustahunan keydown.bonustahunan', function (e) {
-    if (e.type === 'keydown' ? e.key === 'Escape' : !$(e.target).closest('#bt-root .multi').length) { $('#bt-root .multi').removeClass('buka'); }
-  });
 
+  // Penangan tingkat dokumen dipasang ulang tiap menu dibuka, jadi dilepas dulu.
+  $(document).off('.bonustahunan').on('keydown.bonustahunan', function (e) {
+    if (e.key !== 'Escape' || !hidup()) { return; }
+    if (!$('#bt-tirai').prop('hidden')) { dialog(false); } else { tutup(true); }
+  }).on('mousedown.bonustahunan', function (e) {
+    // Klik di luar panel menutupnya.
+    if (popAktif && document.contains(e.target) && !$(e.target).closest('#bt-root .anchor').length) { tutup(); }
+  });
+  $(window).off('.bonustahunan').on('resize.bonustahunan', function () { if (hidup()) { pas(); } });
+
+  awal();
   muat();
 })();
 </script>

@@ -31,11 +31,16 @@ C:\xampp\php\php.exe C:\xampp\htdocs\new-iresis\index.php cron bonus_tahunan 202
 |---|---|---|
 | Rekap | Picking, packing, jumlah salah, minus poin, bersih, total kotor & bersih per karyawan | cari nama/absen, jabatan, bulan (total ikut dihitung ulang), kontribusi, ada/tanpa kesalahan, minimal bersih |
 | Rekap per Bulan | Kolom per bulan: Bersih / Kotor / Picking / Packing / Kesalahan | sama dengan Rekap |
-| Detail Resi | Satu baris per resi, per bulan tanggal pesan, dihalamankan di server | cari resi/pesanan/SKU, karyawan, peran, status picking, status packing, dihitung, jumlah SKU, rentang tanggal |
 | Kesalahan | Satu baris per kesalahan picker / komplain QC, dipotong atau tidak beserta alasannya | bulan, cari resi/pesanan/SKU, karyawan, jenis, tipe, dipotong |
+| Detail Resi | Satu baris per resi, per bulan tanggal pesan, dihalamankan di server | cari resi/pesanan/SKU, karyawan, peran, status picking, status packing, dihitung, jumlah SKU, rentang tanggal |
 | Keterangan | Aturan hitung | — |
 
 Klik nama karyawan untuk membuka detail resinya; klik angka kesalahan untuk membuka daftarnya.
+
+Filter berada di satu tombol **Filter** (pilih kategori, lalu opsi, lalu
+Terapkan); waktu dipilih di tombol **Periode** (pintasan, bulan, dan kalender
+rentang tanggal pada Detail Resi). Urutan tab sama dengan urutan sheet Excel.
+Temuan audit UI/UX dan kriteria verifikasinya: `docs/UIUX_BONUS_TAHUNAN.md`.
 
 ## Export Excel (2 berkas)
 
