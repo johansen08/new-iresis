@@ -113,9 +113,11 @@ bertambah satu kolom tiap ganti bulan (cache dengan susunan bulan lain diabaikan
 * Aturan: `status_pesanan = 'COMPLETED'` dan `status_label_mp` bukan `Paket Hilang`; bulan menurut `tanggal_pesan`;
   jumlah `tbldetailprintresi.jumlah` per SKU. SHIPPED / PROCESSING / RETURNED / CANCELED tidak dihitung, jadi bulan
   berjalan masih bertambah.
+* **Pengecualian SO (29 Des 2026):** pesanan `SO-…` (resi manual) yang PROCESSING dianggap final **dan** terjual,
+  berlaku untuk semua bulan. Bisa membuat angka berbeda dari total COMPLETED di Excel Jubelio. Data tidak diubah.
 * Sumber: prod + resi yang hanya ada di arsip (purna), untuk angka terjual maupun penanda belum final.
 * **Angka orange** (layar dan Excel) = SKU itu di bulan itu masih punya pesanan belum final (status selain
-  COMPLETED / RETURNED / CANCELED / RESI DIGANTI). Ditandai per angka, bukan seluruh kolom. Pesanan + SKU yang sudah
+  COMPLETED / RETURNED / CANCELED / RESI DIGANTI, dan selain SO yang PROCESSING). Ditandai per angka, bukan seluruh kolom. Pesanan + SKU yang sudah
   punya salinan berstatus final di prod atau arsip (resi lama yang diganti) diabaikan. Pesanan tanpa nomor resi tidak
   ada di iresis, jadi tidak ikut.
 * Baris yang hanya ada di arsip tidak diperbarui upload / cek status, jadi angka orange dari arsip menetap sampai

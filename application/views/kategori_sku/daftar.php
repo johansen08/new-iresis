@@ -249,7 +249,7 @@ if (!empty($akses_ditolak)) : ?>
         <header class="kd-card-head"><span class="kd-card-ikon" aria-hidden="true"><i class="fa fa-bar-chart"></i></span>
           <div><h4 id="kd-j1">Pcs terjual per bulan</h4><p>Bulan mengikuti tanggal pesan</p></div></header>
         <ul class="kd-aturan">
-          <li class="ya"><i class="fa fa-check" aria-hidden="true"></i><span>Dihitung: <b>COMPLETED</b></span></li>
+          <li class="ya"><i class="fa fa-check" aria-hidden="true"></i><span>Dihitung: <b>COMPLETED</b> dan <b>SO</b> (manual) yang PROCESSING</span></li>
           <li class="tidak"><i class="fa fa-times" aria-hidden="true"></i><span>Tidak: <b>Paket Hilang</b>, retur, cancel, belum selesai</span></li>
         </ul>
       </section>
@@ -261,7 +261,7 @@ if (!empty($akses_ditolak)) : ?>
           <div class="kd-contoh-kotak"><span class="kd-contoh-angka">1.250</span><span class="kd-contoh-nama">Final</span></div>
           <div class="kd-contoh-kotak oranye"><span class="kd-contoh-angka">1.250</span><span class="kd-contoh-nama">Masih bisa berubah</span></div>
         </div>
-        <p class="kd-card-kaki">Orange = masih ada pesanan <b>SHIPPED</b>, <b>PROCESSING</b>, dll. <b class="kd-belum">(103)</b> di judul kolom = jumlah SKU yang angkanya belum final.</p>
+        <p class="kd-card-kaki">Orange = masih ada pesanan <b>SHIPPED</b>, <b>PROCESSING</b> (selain SO), dll. <b class="kd-belum">(103)</b> di judul kolom = jumlah SKU yang angkanya belum final.</p>
       </section>
 
       <section class="kd-card kd-card-data" id="kd-data" data-keadaan="muat" aria-labelledby="kd-j3">
