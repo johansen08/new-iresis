@@ -10,6 +10,8 @@ class MY_Controller extends CI_Controller
     {
         header("Access-Control-Allow-Origin: *");
         parent::__construct();
+        // Hanya aktif saat diagnosa scan dipasang (Picker::__construct).
+        if (function_exists('diag_tahap')) diag_tahap('sesi');
 
         if (!$this->session->userdata('user')) {
             if ($this->input->is_ajax_request()) {

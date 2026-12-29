@@ -14,7 +14,19 @@ class Picker extends MY_Controller
     
     function __construct()
     {
+        // Diagnosa scan lambat harus mulai SEBELUM parent, supaya lama membuka
+        // sesi/koneksi ikut terukur. Lihat helpers/diagnosa_scan_helper.php.
+        $diagnosa = isset($GLOBALS['RTR']) && $GLOBALS['RTR']->method === 'save_scan_picker';
+        if ($diagnosa) {
+            require_once APPPATH . 'helpers/diagnosa_scan_helper.php';
+            diag_scan_mulai(function () { return get_instance(); });
+        }
+
         parent::__construct();
+
+        if ($diagnosa) {
+            $this->db->save_queries = TRUE;
+        }
 
         $this->load->model('picking_fcd');
         $this->load->model('employee_fcd');
@@ -24,6 +36,10 @@ class Picker extends MY_Controller
         // (mati bawaan, ikut saklar 'waktu_packer_aktif' di secrets.php).
         $this->load->helper('waktu_packer');
         waktu_packer_pasang($this, ['save_scan_picker']);
+
+        if ($diagnosa) {
+            diag_tahap('konstruktor', $this->db);
+        }
     }
 
     public function scan_picker()
@@ -57,6 +73,7 @@ class Picker extends MY_Controller
             $this->make_ajax_response(400, $this->receipt_fcd->pesan_pesanan_ganda($scan['noresi'], $scan['ganda']), ['EXCEPTION_CODE' => 'ORDER_AMBIGUOUS']);
         }
         $noresi = $scan['noresi'];
+        if (function_exists('diag_tahap')) diag_tahap('cari_resi', $this->db);
 
         $picking['noresi'] = $noresi;
         $picking['yangambil_pegawai'] = $this->input->post('id_pegawaipicker');
@@ -143,6 +160,8 @@ class Picker extends MY_Controller
                 }
             }
         }
+
+        if (function_exists('diag_tahap')) diag_tahap('status', $this->db);
 
         $save = $this->picking_fcd->save($picking, $this->data['user']);
 
