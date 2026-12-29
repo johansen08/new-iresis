@@ -19,6 +19,11 @@ class Picker extends MY_Controller
         $this->load->model('picking_fcd');
         $this->load->model('employee_fcd');
         $this->load->model('Notification');
+
+        // Waktu respons scan picker ikut dicatat ke logs/waktu_packer.log
+        // (mati bawaan, ikut saklar 'waktu_packer_aktif' di secrets.php).
+        $this->load->helper('waktu_packer');
+        waktu_packer_pasang($this, ['save_scan_picker']);
     }
 
     public function scan_picker()
