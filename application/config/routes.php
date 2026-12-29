@@ -183,6 +183,14 @@ $route['bonus-picker/get-data'] = 'bonus_picker/get_data';
 $route['bonus-picker/export-excel'] = 'bonus_picker/export_excel';
 $route['bonus-picker/export-excel-detail'] = 'bonus_picker/export_excel_detail';
 
+// Laporan -> Bonus Tahunan (rekap setahun dari snapshot, unduhan 2 Excel)
+$route['bonus-tahunan'] = 'bonus_tahunan/index';
+$route['bonus-tahunan/get-data'] = 'bonus_tahunan/get_data';
+$route['bonus-tahunan/detail'] = 'bonus_tahunan/detail';
+$route['bonus-tahunan/mulai-proses'] = 'bonus_tahunan/mulai_proses';
+$route['bonus-tahunan/status'] = 'bonus_tahunan/status';
+$route['bonus-tahunan/unduh/(lengkap|rekap)'] = 'bonus_tahunan/unduh/$1';
+
 // TIM PACKER -> Bonus Packer (laporan hasil hitung bonus, baca-saja)
 $route['bonus-packer'] = 'bonus_packer/index';
 $route['bonus-packer/get-data'] = 'bonus_packer/get_data';

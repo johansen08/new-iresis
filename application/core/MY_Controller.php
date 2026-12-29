@@ -108,7 +108,7 @@ class MY_Controller extends CI_Controller
      * berkas ini. Itulah satu-satunya pemicu agar blok migrasi dijalankan ulang
      * di server, sekaligus membuang cache pohon menu semua pengguna.
      */
-    const BOOTSTRAP_VERSI = '2026-12-19.1';
+    const BOOTSTRAP_VERSI = '2026-12-29.1';
 
     /**
      * Menjalankan seluruh migrasi + auto-create menu SEKALI saja per versi.
@@ -211,6 +211,7 @@ class MY_Controller extends CI_Controller
         $this->run_scan_retur_webcam_migration();
         $this->run_video_retur_menu_migration();
         $this->run_spx_instant_migration();
+        $this->run_bonus_tahunan_migration();
 
         @file_put_contents($penanda, self::BOOTSTRAP_VERSI, LOCK_EX);
 
@@ -2394,6 +2395,45 @@ class MY_Controller extends CI_Controller
                 'uri'       => $uri,
                 'icon'      => 'fa fa-money',
                 'sortorder' => 13, // setelah Salah Ambil Special (12)
+                'isactive'  => 1,
+                'createdby' => 1,
+                'created'   => date('Y-m-d H:i:s')
+            ]);
+            $menu_id = $this->db->insert_id();
+        } else {
+            $menu_id = $menu->id;
+        }
+
+        foreach ([1] as $roleid) {
+            $akses_ada = $this->db->get_where('roleaccess', ['roleid' => $roleid, 'menuid' => $menu_id])->row();
+            if (!$akses_ada) {
+                $this->db->insert('roleaccess', [
+                    'roleid'    => $roleid,
+                    'menuid'    => $menu_id,
+                    'created'   => date('Y-m-d H:i:s'),
+                    'createdby' => 1
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Menu Laporan -> "Bonus Tahunan" (uri `bonus-tahunan`). Tanpa tabel baru.
+     * Hak akses awal hanya webmaster (1) -- harus sejalan dengan
+     * Bonus_tahunan::ROLE_BOLEH. Alur: docs/BONUS_TAHUNAN.md.
+     */
+    protected function run_bonus_tahunan_migration()
+    {
+        $uri = 'bonus-tahunan';
+
+        $menu = $this->db->order_by('id', 'ASC')->limit(1)->get_where('menu', ['uri' => $uri])->row();
+        if (!$menu) {
+            $this->db->insert('menu', [
+                'name'      => 'Bonus Tahunan',
+                'parentid'  => 15, // Laporan
+                'uri'       => $uri,
+                'icon'      => 'fa fa-trophy',
+                'sortorder' => 110, // setelah Laporan Resi Spesial (105)
                 'isactive'  => 1,
                 'createdby' => 1,
                 'created'   => date('Y-m-d H:i:s')
