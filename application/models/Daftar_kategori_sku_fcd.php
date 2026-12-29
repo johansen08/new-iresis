@@ -22,7 +22,10 @@ class Daftar_kategori_sku_fcd extends CI_Model
     const POTONGAN_PER_DATABASE = 24;
     const KONEKSI_PARALEL = 6;
     const BATAS_HITUNG_DETIK = 180;
-    /** Status pesanan yang sudah final. Selain ini (SHIPPED, PROCESSING, dst.) angka bulannya masih bisa berubah. */
+    /**
+     * Status pesanan yang sudah final. Selain ini (SHIPPED, PROCESSING, dst.) angka bulannya masih bisa berubah.
+     * Pengecualian: pesanan SO (resi manual) yang PROCESSING dianggap final DAN terjual, lihat susun_potongan().
+     */
     const STATUS_FINAL = "'COMPLETED','RETURNED','CANCELED'";
     const NAMA_BULAN = [1 => 'JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEPT', 'OKT', 'NOV', 'DES'];
 
@@ -68,7 +71,8 @@ class Daftar_kategori_sku_fcd extends CI_Model
      * Hasil hitungan tersimpan (berapa pun umurnya), TANPA menghitung. Layar memakai ini supaya tabel tidak
      * pernah menunggu hitungan; kesegarannya dilihat lewat info_penjualan().
      *
-     * Penjualan = pesanan COMPLETED selain "Paket Hilang" (status_label_mp), bulan menurut tanggal_pesan.
+     * Penjualan = pesanan COMPLETED selain "Paket Hilang" (status_label_mp), ditambah pesanan SO (resi manual) yang
+     * PROCESSING; bulan menurut tanggal_pesan.
      *
      * @return array|null {bulan: [label], dihitung: 'Y-m-d H:i', waktu: epoch, durasi: detik,
      *                    data: {SKU_BESAR: [pcs per bulan]}, belum: {SKU_BESAR: [pcs belum final, ...]}}
@@ -205,9 +209,12 @@ class Daftar_kategori_sku_fcd extends CI_Model
         $arsip = (string) $this->config->item('db_arsip', 'arsip');
 
         $final   = self::STATUS_FINAL;
-        $terjual = "p.status_pesanan = 'COMPLETED' AND (p.status_label_mp IS NULL OR p.status_label_mp <> 'Paket Hilang')";
+        $selesai = "p.status_pesanan = 'COMPLETED' AND (p.status_label_mp IS NULL OR p.status_label_mp <> 'Paket Hilang')";
+        // Pesanan SO = resi manual: statusnya di Jubelio tidak bergerak dari PROCESSING, jadi dianggap final dan terjual.
+        $so_manual = "p.status_pesanan = 'PROCESSING' AND d.no_pesanan LIKE 'SO-%'";
         // 'RESI DIGANTI' = penanda resi dobel; pesanannya sudah dihitung lewat resi penggantinya.
-        $belum   = "(p.status_pesanan IS NULL OR p.status_pesanan NOT IN ($final, 'RESI DIGANTI'))";
+        $belum   = "(p.status_pesanan IS NULL OR p.status_pesanan NOT IN ($final, 'RESI DIGANTI'))
+            AND NOT (IFNULL(p.status_pesanan, '') = 'PROCESSING' AND IFNULL(d.no_pesanan, '') LIKE 'SO-%')";
         $pakai_arsip = $arsip !== '' && $arsip !== $prod;
         // Resi lama yang diganti (mis. nomor resi Lazada berubah) tertinggal SHIPPED selamanya. Pesanan + SKU
         // yang sudah punya salinan berstatus final (di prod atau arsip) tidak dihitung belum final.
@@ -216,6 +223,8 @@ class Daftar_kategori_sku_fcd extends CI_Model
                 JOIN `$db`.tblprintresi p2 ON p2.id_printresi = d2.id_resi
                 WHERE d2.no_pesanan = d.no_pesanan AND d2.sku = d.sku AND p2.status_pesanan IN ($final))";
         }, $pakai_arsip ? [$prod, $arsip] : [$prod]));
+        // SO yang sudah punya salinan final (mis. resinya diganti) tidak boleh terhitung dua kali.
+        $terjual = "($selesai OR ($so_manual AND $tanpa_salinan_final))";
 
         $kolom_t = $kolom_b = [];
         foreach ($bulan as $i => $b) {
@@ -226,7 +235,8 @@ class Daftar_kategori_sku_fcd extends CI_Model
         $rentang = "p.tanggal_pesan >= '{$bulan[count($bulan) - 1]['dari']}' AND p.tanggal_pesan < '{$bulan[0]['sampai']}'";
 
         $kolom  = array_merge($kolom_t, $kolom_b);
-        $syarat_dasar = "$rentang AND (($terjual) OR $belum)";
+        // Saringan kasar per baris header + rincian; salinan final SO disaring di dalam SUM.
+        $syarat_dasar = "$rentang AND (($selesai) OR ($so_manual) OR ($belum))";
         $sumber = [[$prod, $syarat_dasar]];
         if ($pakai_arsip) {
             $sumber[] = [$arsip, "$syarat_dasar
