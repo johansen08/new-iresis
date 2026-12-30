@@ -616,6 +616,34 @@ class Bonus_tahunan_gen
         return 'Rekap_Bonus_Picker_Packer_' . $tahun . ($rekap_saja ? ' (REKAP ONLY)' : '') . '.xlsx';
     }
 
+    public static function nama_berkas_bulan($tahun)
+    {
+        return 'Rekap_Bonus_Picker_Packer_' . $tahun . ' (REKAP + PER BULAN).xlsx';
+    }
+
+    /**
+     * Berkas ringan berisi REKAP dan REKAP PER BULAN. Dibuat dari rekap.json saat
+     * diunduh, jadi tidak perlu Proses Data ulang. Angka per bulan berupa nilai
+     * (sheet DETAIL tidak ikut); REKAP dan total tetap berumus.
+     */
+    public function excel_rekap_bulan(array $rekap, $tujuan)
+    {
+        $tmp = $tujuan . '.' . uniqid('', TRUE) . '.tmp';
+        if (!mkdir($tmp, 0775)) {
+            throw new RuntimeException('Tidak bisa membuat folder sementara.');
+        }
+        $x = new Xlsx_alir();
+        $x->mulai($tmp);
+        $this->sheet_rekap($x, $rekap, TRUE);
+        $this->sheet_bulan($x, $rekap, FALSE);
+        $x->simpan($tmp . '/hasil.xlsx');
+        // Dua unduhan bersamaan: yang kalah cukup memakai berkas yang sudah jadi.
+        if (!@rename($tmp . '/hasil.xlsx', $tujuan)) {
+            @unlink($tmp . '/hasil.xlsx');
+        }
+        @rmdir($tmp);
+    }
+
     public static function keterangan(array $rekap)
     {
         $tgl = function ($s) {
@@ -703,7 +731,7 @@ class Bonus_tahunan_gen
         $x->tutup_sheet();
     }
 
-    private function sheet_bulan(Xlsx_alir $x, array $rekap)
+    private function sheet_bulan(Xlsx_alir $x, array $rekap, $rujuk_detail = TRUE)
     {
         $orang = $rekap['orang'];
         $jml = $rekap['jumlah_detail'];
@@ -745,7 +773,8 @@ class Bonus_tahunan_gen
                 $rumus = array($resi('I', 'J', 'P'), $salah('PICKER'), $resi('M', 'N', 'Q'), $salah('PACKER'),
                     "{$c[0]}$r+{$c[2]}$r-" . self::POIN_KESALAHAN . "*({$c[1]}$r+{$c[3]}$r)");
                 for ($g = 0; $g < 5; $g++) {
-                    $sel[] = Xlsx_alir::sel($c[$g] . $r, $nilai[$g], 2, $rumus[$g]);
+                    // Kolom ke-4 (bersih) hanya merujuk sheet ini sendiri.
+                    $sel[] = Xlsx_alir::sel($c[$g] . $r, $nilai[$g], 2, ($rujuk_detail || $g === 4) ? $rumus[$g] : null);
                     $jumlah_kolom[$k + $g] += $nilai[$g];
                 }
                 $bersih[] = $c[4] . $r;

@@ -42,7 +42,11 @@ Terapkan); waktu dipilih di tombol **Periode** (pintasan, bulan, dan kalender
 rentang tanggal pada Detail Resi). Urutan tab sama dengan urutan sheet Excel.
 Temuan audit UI/UX dan kriteria verifikasinya: `docs/UIUX_BONUS_TAHUNAN.md`.
 
-## Export Excel (2 berkas)
+## Export Excel (3 berkas)
+
+Tambahan **REKAP + PER BULAN**: hanya sheet REKAP dan REKAP PER BULAN. Dibuat
+dari `rekap.json` saat pertama diunduh (tanpa Proses Data ulang), angka per
+bulan berupa nilai, REKAP dan total berumus.
 
 Selalu seluruh data tahun itu (tidak mengikuti filter), dibuat saat Proses Data:
 
