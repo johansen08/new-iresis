@@ -190,7 +190,7 @@ $route['bonus-tahunan/detail'] = 'bonus_tahunan/detail';
 $route['bonus-tahunan/kesalahan'] = 'bonus_tahunan/kesalahan';
 $route['bonus-tahunan/mulai-proses'] = 'bonus_tahunan/mulai_proses';
 $route['bonus-tahunan/status'] = 'bonus_tahunan/status';
-$route['bonus-tahunan/unduh/(lengkap|rekap)'] = 'bonus_tahunan/unduh/$1';
+$route['bonus-tahunan/unduh/(lengkap|rekap|bulan)'] = 'bonus_tahunan/unduh/$1';
 
 // TIM PACKER -> Bonus Packer (laporan hasil hitung bonus, baca-saja)
 $route['bonus-packer'] = 'bonus_packer/index';

@@ -47,20 +47,31 @@ class Bonus_tahunan_fcd extends CI_Model
         return json_decode(file_get_contents($d . '/rekap.json'), TRUE);
     }
 
-    /** Berkas Excel snapshot aktif: [path, nama unduhan] atau NULL. */
-    public function berkas_excel($tahun, $rekap_saja)
+    /** Berkas Excel snapshot aktif (lengkap|rekap|bulan): [path, nama unduhan] atau NULL. */
+    public function berkas_excel($tahun, $jenis)
     {
         $this->load->library('bonus_tahunan_gen');
         $d = $this->aktif($tahun);
-        $nama = Bonus_tahunan_gen::nama_berkas((int) $tahun, $rekap_saja);
+        if ($jenis === 'bulan') {
+            $nama = Bonus_tahunan_gen::nama_berkas_bulan((int) $tahun);
+            if ($d !== null && !is_file("$d/$nama")) {
+                try {
+                    $this->bonus_tahunan_gen->excel_rekap_bulan($this->rekap($tahun), "$d/$nama");
+                } catch (Exception $e) {
+                    log_message('error', 'Bonus tahunan, berkas per bulan: ' . $e->getMessage());
+                }
+            }
+        } else {
+            $nama = Bonus_tahunan_gen::nama_berkas((int) $tahun, $jenis === 'rekap');
+        }
         return ($d !== null && is_file("$d/$nama")) ? array("$d/$nama", $nama) : null;
     }
 
     public function info_berkas($tahun)
     {
         $out = array();
-        foreach (array('lengkap' => FALSE, 'rekap' => TRUE) as $k => $saja) {
-            $b = $this->berkas_excel($tahun, $saja);
+        foreach (array('lengkap', 'rekap', 'bulan') as $k) {
+            $b = $this->berkas_excel($tahun, $k);
             $out[$k] = $b ? array('nama' => $b[1], 'ukuran' => filesize($b[0])) : null;
         }
         return $out;

@@ -694,12 +694,13 @@ if (!empty($akses_ditolak)) : ?>
         '<a class="btn2" href="' + URL + '/unduh/' + j + '?tahun=' + t + '" aria-label="Unduh ' + esc(b.nama) + '"><i class="fa fa-download" aria-hidden="true"></i></a></div>';
     }
     $('#pop-unduh').html(kepalaPanel('Unduh Excel ' + esc(t)) + satu('rekap', 'Rekap saja', berkas.rekap, 'Sheet REKAP berupa angka. Ringan dibuka.') +
+      (berkas.bulan ? satu('bulan', 'Rekap + Rekap per Bulan', berkas.bulan, 'Sheet REKAP dan REKAP PER BULAN. Ringan dibuka.') : '') +
       satu('lengkap', 'Lengkap', berkas.lengkap, 'Semua sheet, rumus, dan detail resi. Perlu komputer ber-RAM besar.') +
-      '<div class="sub">Berisi data setahun penuh, tidak mengikuti filter.</div><div class="pop-foot"><button type="button" class="btn2 pri" data-aksi="keduanya">Unduh keduanya</button></div>');
+      '<div class="sub">Berisi data setahun penuh, tidak mengikuti filter.</div><div class="pop-foot"><button type="button" class="btn2 pri" data-aksi="semua">Unduh semua</button></div>');
   }
-  function unduhKeduanya() {
+  function unduhSemua() {
     var t = $('#bt-tahun').val();
-    ['rekap', 'lengkap'].forEach(function (j, i) {
+    ['rekap', 'bulan', 'lengkap'].filter(function (j) { return berkas[j]; }).forEach(function (j, i) {
       setTimeout(function () {
         var a = document.createElement('a');
         a.href = URL + '/unduh/' + j + '?tahun=' + t; a.download = '';
@@ -784,7 +785,7 @@ if (!empty($akses_ditolak)) : ?>
   });
   $root.on('click', '[data-aksi]', function () {
     var aksi = $(this).data('aksi');
-    if (aksi === 'keduanya') { unduhKeduanya(); tutup(true); return; }
+    if (aksi === 'semua') { unduhSemua(); tutup(true); return; }
     var p = popAktif, k = kunci();
     if (aksi === 'reset') {
       if (p === 'filter') { draf = kosongFilter(k); panelFilter(); }

@@ -159,7 +159,7 @@ class Bonus_tahunan extends MY_Controller
     {
         $tahun = $this->tahun($this->input->get('tahun'));
         session_write_close();   // unduhan besar tidak boleh mengunci session pengguna
-        $b = $this->bonus_tahunan_fcd->berkas_excel($tahun, $jenis !== 'lengkap');
+        $b = $this->bonus_tahunan_fcd->berkas_excel($tahun, in_array($jenis, ['lengkap', 'bulan'], TRUE) ? $jenis : 'rekap');
         if ($b === null) {
             show_404();
         }
