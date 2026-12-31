@@ -361,6 +361,11 @@ class Fake_video_packing extends MY_Controller
             return 'Kamera masih disiapkan. Tunggu sampai panel kamera bertulisan "Kamera siap", lalu scan lagi.';
         }
 
+        if ($kamera_status === 'beku') {
+            return 'Kamera tidak menampilkan gambar. Tunggu kamera dibuka ulang atau cabut lalu colok lagi '
+                . 'kabelnya, kemudian scan lagi.';
+        }
+
         if ($kamera_status === 'tidak-didukung') {
             return 'Browser di komputer ini tidak bisa merekam video. Buka aplikasi lewat HTTPS atau '
                 . 'pakai browser lain, atau laporkan ke IT.';

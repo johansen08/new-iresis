@@ -1238,6 +1238,11 @@ class Packer extends MY_Controller
                 . '"Kamera siap", lalu scan lagi.';
         }
 
+        if ($kamera_status === 'beku') {
+            return 'Kamera tidak menampilkan gambar, jadi packing belum boleh dimulai. Tunggu kamera '
+                . 'dibuka ulang atau cabut lalu colok lagi kabelnya, kemudian scan lagi.';
+        }
+
         if ($kamera_status === 'tidak-didukung') {
             return 'Browser di komputer ini tidak bisa merekam video. Packing di menu ini tidak '
                 . 'boleh dimulai tanpa rekaman -- lanjutkan di menu Scan Resi Packer biasa '

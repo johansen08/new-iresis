@@ -256,6 +256,15 @@
     // Dulu semua keadaan memakai 24 detik, sehingga server yang tersendat bersamaan
     // memutus rekaman di beberapa PC sekaligus (log 15 Des 2026 18:35, tiga PC dalam satu detik).
     var AMBANG_MUAT_LAMA_HALAMAN = 90;   // 90 x 2 detik = 3 menit
+    // Kamera beku (28 Des 2026: 14 resi selesai packing tanpa video, 14 lagi berlubang di tengah).
+    // Trek kamera tetap 'live' tetapi tidak ada gambar, jadi tidak ada event apa pun dari browser.
+    var BATAS_TANPA_DATA_MS   = 6000;   // merekam tetapi tidak ada potongan berisi selama ini = beku
+    var BATAS_TANPA_FRAME_MS  = 3000;   // tidak ada frame baru: scan ditolak / ditahan
+    var BATAS_PULIH_DIAM_MS   = 5000;   // tidak merekam dan beku selama ini: kamera dibuka ulang
+    var BATAS_SIAPKAN_MS      = 10000;  // kamera tidak selesai dibuka: percobaan berikutnya
+    var BUKTI_PULIH_MS        = 3000;   // data harus masih masuk selama ini sesudah dibuka ulang
+    var MAKS_PULIH            = 2;      // setelah ini packer boleh memilih lanjut tanpa video
+    var JEDA_BUNYI_BEKU_MS    = 5000;
     // -----------------------------------------------------------------------
 
     // Diisi PackerVideo.sinkron() dari halaman yang sedang aktif. jenisRekaman 'F'
@@ -337,7 +346,11 @@
     // Frame yang BENAR-BENAR sampai dari kamera (bukan yang diminta), dihitung
     // lewat requestVideoFrameCallback pada <video> panel. Dipakai ekor adaptif
     // dan ditampilkan di panel sebagai fps terukur.
-    var hitungFrame = { total: 0, fps: 0, aktif: false };
+    var hitungFrame = { total: 0, fps: 0, aktif: false, terakhir: 0 };
+
+    // Resi packing yang SEHARUSNYA sedang direkam: { noresi, awal, data, coba, sejak, beku, tanpaVideo }.
+    // data = waktu potongan berisi terakhir (0 = belum ada satu pun). Dipantau pantauKamera().
+    var wajib = null;
 
     // Hasil pilihCodecTerbaik(): { mime, label, bitrate, gpu }. gpu bernilai
     // true/false, atau null kalau browser tidak bisa ditanya.
@@ -599,6 +612,7 @@
 
         var tik = function () {
             hitungFrame.total++;
+            hitungFrame.terakhir = Date.now();
 
             var kini = window.performance.now();
             if (kini - t0 >= 2000) {
@@ -735,7 +749,13 @@
         try { pilihan = window.localStorage.getItem(KUNCI_KAMERA) || ''; } catch (e) {}
 
         function pakaiStream(s) {
+            // Pembukaan lama yang baru selesai setelah percobaan baru berhasil: buang.
+            if (stream && stream !== s) {
+                s.getTracks().forEach(function (t) { t.stop(); });
+                return stream;
+            }
             stream = s;
+            hitungFrame.terakhir = Date.now();
             statusKamera = 'siap';
             el.video.srcObject = s;
             // Kamera lepas/mati (kabel USB, driver, Chrome mencabut izin) tidak
@@ -748,7 +768,10 @@
                     laporKejadian('kamera_ended', merekam ? 'saat merekam' : 'tidak merekam');
                     if (merekam) {
                         rekamanMatiTakTerduga('kamera terputus');
+                        // Resinya tetap wajib direkam: pantauKamera() menyambung lagi begitu kamera kembali.
+                        var masih = wajib;
                         hentikan();
+                        wajib = masih;
                     }
                     tutupKamera(); // scan berikutnya membuka kamera lagi
                 });
@@ -2054,8 +2077,16 @@
         }
         recorder = rec;
         sesi = sesiIni;
+        rec.sesiPv = sesiIni;
+        if (wajib && wajib.noresi === noresi) {
+            wajib.awal = sesiIni.awal;
+            wajib.sesi.push(sesiIni.kode);   // semua bagian siklus ini, dibuang bersama saat Batal Scan
+        }
 
         rec.ondataavailable = function (e) {
+            if (e.data && e.data.size && wajib && wajib.noresi === sesiIni.noresi) {
+                wajib.data = Date.now();
+            }
             if (!e.data || !e.data.size) {
                 // Potongan penutup kosong tidak pernah dikirim, jadi server tidak tahu rekaman selesai
                 // dan barisnya tetap MEREKAM sampai ditutup cron. Dicatat dulu untuk membuktikan
@@ -2068,7 +2099,7 @@
                     if (sesiIni.seq > 0) antreChunk(sesiIni, e.data || new Blob([], { type: sesiIni.mime }), true);
                     // Tidak satu potongan pun terekam (kamera beku/tanpa gambar): resi ini TIDAK punya video.
                     // Packer harus tahu saat itu juga, bukan baru ketahuan saat ada komplain (GB-13, 20 Des 2026).
-                    else if (Math.round((Date.now() - sesiIni.mulai) / 1000) >= 5 && !sesiIni.dilaporTanpaVideo) {
+                    else if (Math.round((Date.now() - sesiIni.mulai) / 1000) >= 5 && !sesiIni.dilaporTanpaVideo && !sesiIni.dipulihkan) {
                         sesiIni.dilaporTanpaVideo = true;
                         laporKejadian('video_tidak_terekam', 'lama=' + Math.round((Date.now() - sesiIni.mulai) / 1000) + 's kamera tidak menghasilkan gambar', sesiIni.noresi);
                         setStatus('VIDEO TIDAK TEREKAM', '#d9534f');
@@ -2180,11 +2211,26 @@
 
         if (sedangMerekam()) {
             if (sesi && sesi.noresi === noresi) {
+                pastikanWajib(noresi);
                 return; // sudah merekam resi yang sama, biarkan jalan
             }
             hentikan(); // resi berganti: tutup rekaman lama dulu
         }
 
+        pastikanWajib(noresi);
+        siapkanRekaman(noresi);
+    }
+
+    function pastikanWajib(noresi) {
+        // Retur punya alur sendiri; hanya packing (termasuk rekam ulang CS) yang dijaga.
+        if (jenisRekaman === 'R') { wajib = null; return; }
+        if (!wajib || wajib.noresi !== noresi) {
+            wajib = { noresi: noresi, awal: 0, data: 0, coba: 0, sejak: Date.now(), beku: false, tanpaVideo: false, sesi: [] };
+            sembunyikanSpanduk();
+        }
+    }
+
+    function siapkanRekaman(noresi, awalSiklus) {
         // Resi yang sama sedang disiapkan (kamera/codec belum siap): jangan mulai kedua kalinya.
         if (resiMenyiapkan === noresi) return;
 
@@ -2196,7 +2242,7 @@
         }).then(function () {
             // Batal kalau sudah ada permintaan mulai yang lebih baru (resi lain).
             if (token !== tokenMulai) return;
-            jalankanRekaman(noresi);
+            jalankanRekaman(noresi, awalSiklus);
         }).catch(function () { /* pesan error sudah ditampilkan di panel */ }).then(function () {
             if (token === tokenMulai) resiMenyiapkan = '';
         });
@@ -2212,6 +2258,8 @@
     function hentikan() {
         bersihkanTimer();
         batalkanStartTertunda();
+        wajib = null;
+        sembunyikanSpanduk();
 
         if (!sedangMerekam()) {
             return;
@@ -2235,6 +2283,10 @@
      * tertutup rapi, hanya lebih pendek.
      */
     function tutupDenganEkor() {
+        // Packing sudah berakhir: tidak ada lagi yang wajib direkam.
+        wajib = null;
+        sembunyikanSpanduk();
+
         if (!sedangMerekam()) {
             bersihkanTimer();
             // Packing sudah berakhir sebelum kamera/codec sempat siap: jangan biarkan start yang tertunda
@@ -2298,6 +2350,221 @@
     // penanda (lihat definisinya di atas untuk alasan angkanya), supaya
     // rekaman yang sedang jalan tidak ikut terpotong oleh jeda muat halaman
     // normal.
+    // --------------------------------------------------------- kamera beku
+
+    var spanduk = null;
+    var popup = null;
+    var bunyiTerakhir = 0;
+    var pulihDiamTerakhir = 0;
+
+    function bunyiGagal() {
+        try { if (typeof window.suaraScan === 'function') window.suaraScan('audio-fail'); } catch (e) {}
+    }
+
+    /** Frame hanya bisa dihitung kalau tab dan panel kameranya sedang tampil. */
+    function frameTerukur() {
+        return !!(hitungFrame.aktif && stream && !document.hidden && el.body &&
+            el.body.style.display !== 'none' && panel.style.display !== 'none');
+    }
+
+    function umurFrame() { return Date.now() - hitungFrame.terakhir; }
+
+    function kameraBeku() { return frameTerukur() && umurFrame() > BATAS_TANPA_FRAME_MS; }
+
+    /** Spanduk di atas layar. Menempel di <body> supaya tidak hilang saat halaman diganti tiap scan. */
+    function tampilkanSpanduk(judul, pesan, warna, tombol, aksi) {
+        if (!spanduk) {
+            spanduk = document.createElement('div');
+            spanduk.id = 'pv-spanduk-beku';
+            spanduk.innerHTML = '<div class="pvs-judul"></div><div class="pvs-pesan"></div>' +
+                '<button type="button" class="pvs-tombol"></button>';
+            document.body.appendChild(spanduk);
+        }
+        var b = spanduk.querySelector('.pvs-tombol');
+        spanduk.style.background = warna;
+        spanduk.querySelector('.pvs-judul').textContent = judul;
+        spanduk.querySelector('.pvs-pesan').textContent = pesan;
+        b.textContent = tombol || '';
+        b.style.display = tombol ? '' : 'none';
+        b.onclick = function () {
+            b.blur();
+            if (aksi) aksi();
+            fokusScan();
+        };
+        spanduk.style.display = '';
+    }
+
+    function sembunyikanSpanduk() {
+        if (spanduk) spanduk.style.display = 'none';
+    }
+
+    function fokusScan() {
+        var kolom = document.getElementById('noresi');
+        if (kolom && !kolom.disabled) kolom.focus();
+    }
+
+    /**
+     * Popup kabar video. Di <body>, bukan di dalam halaman scan: popup lama ikut
+     * terhapus begitu resi berikutnya discan, sebelum sempat dibaca. Tombolnya
+     * sengaja tidak diberi fokus supaya Enter dari scanner tidak menutupnya.
+     */
+    function tampilkanPeringatan(gaya) {
+        if (!popup) {
+            popup = document.createElement('div');
+            popup.id = 'pv-popup';
+            popup.innerHTML = '<div class="pvo-kotak"><div class="pvo-judul"></div><div class="pvo-daftar"></div>' +
+                '<button type="button" class="btn btn-default pvo-tutup">Mengerti</button></div>';
+            document.body.appendChild(popup);
+            popup.querySelector('.pvo-tutup').onclick = function () {
+                popup.style.display = 'none';
+                popup.querySelector('.pvo-daftar').innerHTML = '';
+                this.blur();
+                fokusScan();
+            };
+        }
+        var judul = popup.querySelector('.pvo-judul');
+        judul.textContent = gaya.judul;
+        judul.style.background = gaya.warna || '#d9534f';
+        // Ditumpuk, tidak ditimpa: resi yang lebih dulu bermasalah tetap terbaca.
+        var baris = document.createElement('p');
+        baris.textContent = gaya.pesan;
+        var daftar = popup.querySelector('.pvo-daftar');
+        daftar.insertBefore(baris, daftar.firstChild);
+        popup.style.display = '';
+    }
+
+    /** Lepas rekaman dan kamera yang beku, lalu buka lagi sebagai bagian baru. */
+    function pulihkanKamera() {
+        var w = wajib;
+        if (!w) return;
+
+        w.coba++;
+        w.sejak = Date.now();
+        bersihkanTimer();
+        batalkanStartTertunda();
+
+        if (recorder && recorder.state !== 'inactive') {
+            recorder.sengaja = true;
+            if (recorder.sesiPv) recorder.sesiPv.dipulihkan = true;
+            try { recorder.stop(); } catch (e) {}
+        }
+        recorder = null;
+        sesi = null;
+
+        tutupKamera();
+        siapkanRekaman(w.noresi, w.awal || undefined);
+    }
+
+    function lanjutTanpaVideo() {
+        if (!wajib) return;
+        wajib.tanpaVideo = true;
+        laporKejadian('lanjut_tanpa_video', 'packer memilih lanjut, kamera tidak pulih coba=' + wajib.coba, wajib.noresi);
+        sembunyikanSpanduk();
+    }
+
+    function periksaKamera() {
+        var kini = Date.now();
+
+        if (!wajib) {
+            // Tidak sedang packing: kamera beku dibuka ulang sebelum resi berikutnya discan.
+            if (jenisRekaman !== 'R' && !sedangMerekam() && !resiMenyiapkan && frameTerukur() &&
+                umurFrame() > BATAS_PULIH_DIAM_MS && kini - pulihDiamTerakhir > 30000) {
+                pulihDiamTerakhir = kini;
+                laporKejadian('kamera_beku_diam', 'tanpa_frame=' + Math.round(umurFrame() / 1000) + 's, kamera dibuka ulang', '');
+                tutupKamera();
+                bukaKamera().catch(function () {});
+            }
+            return;
+        }
+
+        var w = wajib;
+        if (w.tanpaVideo || document.hidden) return;
+
+        var merekam = sedangMerekam();
+        var acuan = Math.max(w.data, w.sejak);
+        var bermasalah = merekam ? kini - acuan > BATAS_TANPA_DATA_MS : kini - w.sejak > BATAS_SIAPKAN_MS;
+
+        if (!bermasalah) {
+            // Unggahan bagian lama yang baru selesai tidak boleh menimpa status selagi belum pulih.
+            if (w.beku) setStatus('KAMERA BEKU', '#d9534f');
+            // Data masuk lagi setelah sempat beku. Kamera yang dibuka ulang bisa memberi satu
+            // gambar lalu beku lagi, jadi baru dianggap pulih kalau datanya masih masuk.
+            if (w.beku && merekam && w.data - w.sejak > BUKTI_PULIH_MS && !kameraBeku()) {
+                w.beku = false;
+                w.coba = 0;
+                laporKejadian('kamera_pulih', 'perekaman lanjut', w.noresi);
+                setStatus('MEREKAM', '#d9534f');
+                tampilkanSpanduk('KAMERA PULIH - TUNJUKKAN ULANG ISI PAKET',
+                    'Resi ' + w.noresi + ': tunjukkan lagi semua barang ke kamera, baru scan.',
+                    '#e08e0b', 'Mengerti', sembunyikanSpanduk);
+            }
+            return;
+        }
+
+        if (!w.beku) {
+            w.beku = true;
+            laporKejadian('kamera_beku', 'tanpa_data=' + Math.round((kini - acuan) / 1000) + 's merekam=' +
+                (merekam ? 'ya' : 'tidak') + ' ada_data=' + (w.data ? 'ya' : 'tidak') +
+                ' umur_frame=' + Math.round(umurFrame() / 1000) + 's', w.noresi);
+        }
+
+        var menyerah = w.coba >= MAKS_PULIH;
+        setStatus('KAMERA BEKU', '#d9534f');
+        tampilkanSpanduk('KAMERA BEKU - JANGAN TUTUP PAKET',
+            'Resi ' + w.noresi + ': kamera tidak menampilkan gambar. ' + (menyerah
+                ? 'Cabut lalu colok lagi kabel kamera dan lapor IT.'
+                : 'Sedang membuka ulang kamera...'),
+            '#c9302c', menyerah ? 'Lanjut tanpa video' : '', lanjutTanpaVideo);
+
+        if (kini - bunyiTerakhir >= JEDA_BUNYI_BEKU_MS) {
+            bunyiTerakhir = kini;
+            bunyiGagal();
+        }
+
+        // Setelah menyerah, percobaan tetap jalan lebih jarang (kabel dicolok ulang).
+        if (kini - w.sejak > (menyerah ? 2 * BATAS_SIAPKAN_MS : BATAS_TANPA_DATA_MS)) {
+            pulihkanKamera();
+        }
+    }
+
+    /**
+     * Dipanggil halaman SEBELUM mengirim scan atau Submit. Selama resi yang wajib
+     * direkam belum punya gambar, kiriman ditahan supaya packing tidak tersimpan
+     * tanpa video. @return string alasan ditahan, '' = boleh.
+     */
+    function alasanTahan() {
+        var w = wajib;
+        if (!w || w.tanpaVideo || !didukung()) return '';
+
+        if (w.beku || (sedangMerekam() && (kameraBeku() || (w.data && Date.now() - w.data > BATAS_TANPA_DATA_MS)))) {
+            return 'Kamera beku: resi ' + w.noresi + ' belum terekam. Tunggu kamera pulih, tunjukkan ulang isi paket, lalu scan lagi.';
+        }
+        if (!sedangMerekam() || !w.data) {
+            return 'Video resi ' + w.noresi + ' belum mulai terekam. Tunggu 3 detik, lalu scan lagi.';
+        }
+        return '';
+    }
+
+    function pantauKamera() {
+        var tikLalu = Date.now();
+
+        window.setInterval(function () {
+            var kini = Date.now();
+            // Timer tertunda lama (halaman beku/tab tersembunyi): beri waktu dulu, jangan langsung memvonis.
+            if (kini - tikLalu > 3000) {
+                hitungFrame.terakhir = kini;
+                if (wajib) wajib.sejak = kini;
+            }
+            tikLalu = kini;
+            periksaKamera();
+        }, 1000);
+
+        document.addEventListener('visibilitychange', function () {
+            hitungFrame.terakhir = Date.now();
+            if (wajib) wajib.sejak = Date.now();
+        });
+    }
+
     /**
      * Apa yang sedang tampil di area halaman saat root halaman perekam hilang:
      * 'muat' = spinner loading plugins.js, 'galat' = panel gagal-muat, 'menu_lain' = menu lain sudah termuat.
@@ -2494,30 +2761,31 @@
          * yang sudah telanjur naik dibereskan server lewat urlBatal.
          */
         batalkan: function (urlBatal) {
-            if (!sesi) {
-                hentikan();
-                return;
-            }
+            // Bagian-bagian sebelumnya (kamera sempat dibuka ulang) ikut dibuang, bukan hanya yang berjalan.
+            var daftar = (wajib && wajib.sesi) ? wajib.sesi.slice() : [];
+            var noresi = wajib ? wajib.noresi : (sesi ? sesi.noresi : '');
+            if (sesi && daftar.indexOf(sesi.kode) === -1) daftar.push(sesi.kode);
 
-            var kode = sesi.kode;
-            var noresi = sesi.noresi;
-
-            sesiRusak[kode] = true;
+            daftar.forEach(function (kode) { sesiRusak[kode] = true; delete penutup[kode]; });
             hentikan();
+
+            if (!daftar.length) return;
 
             setStatus('Rekaman dibatalkan', '#777');
             setInfo('Resi ' + noresi + ' &middot; rekaman dibuang');
 
             if (!urlBatal) return;
 
-            var fd = new FormData();
-            fd.append('kode_sesi', kode);
-            fd.append('noresi', noresi);
+            daftar.forEach(function (kode) {
+                var fd = new FormData();
+                fd.append('kode_sesi', kode);
+                fd.append('noresi', noresi);
 
-            fetch(urlBatal, { method: 'POST', body: fd, credentials: 'same-origin' })
-                .catch(function () {
-                    setInfo('<span style="color:#d9534f">Gagal menghapus rekaman di server.</span>');
-                });
+                fetch(urlBatal, { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .catch(function () {
+                        setInfo('<span style="color:#d9534f">Gagal menghapus rekaman di server.</span>');
+                    });
+            });
         },
 
         aktif: function () { return sedangMerekam(); },
@@ -2534,10 +2802,27 @@
          * Kesiapan kamera, dikirim halaman bersama setiap scan. Server yang
          * memutuskan menolak atau tidak -- di sini cuma dilaporkan apa adanya.
          */
-        statusKamera: function () { return statusKamera; }
+        statusKamera: function () {
+            // Tidak sedang packing dan tidak ada gambar: server menolak scan pertama.
+            if (statusKamera === 'siap' && jenisRekaman !== 'R' && !wajib && kameraBeku()) return 'beku';
+            return statusKamera;
+        },
+
+        /** Alasan scan/Submit harus ditahan ('' = boleh); sekaligus membunyikan peringatan. */
+        tahanScan: function () {
+            var alasan = alasanTahan();
+            if (alasan) {
+                laporKejadian('scan_ditahan', wajib.data ? 'kamera beku' : 'belum ada data', wajib.noresi);
+                bunyiGagal();
+            }
+            return alasan;
+        },
+
+        peringatan: tampilkanPeringatan
     };
 
     pantauHalaman();
+    pantauKamera();
     pasangPenjagaMenu();
     pasangPenjagaLogout();
     pantauUnggahMacet();

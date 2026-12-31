@@ -279,6 +279,27 @@ beda dengan skrip di halaman → muat ulang otomatis saat idle. Sakelar: `PENYAN
 berkas di disk; hasil di `logs/audit_video/`. Menu Penyimpanan Video menampilkan peringatan dini (sisa SSD, rekaman putus,
 kejadian browser, audit, pemindahan). Rincian: `docs/OPTIMASI_PACKER_WEBCAM_TAHAP4.md`.
 
+### 3.10 Kamera beku: deteksi, pemulihan, dan penahanan scan (31 Des 2026)
+
+Kasus 28 Des 2026: 14 resi (GB-07, GB-15) selesai packing tanpa video dan 14 rekaman "SELESAI" berlubang >= 10 detik.
+Trek kamera tetap `live` tetapi tidak ada gambar, sehingga tidak ada event dari browser; peringatan lama baru
+muncul sesudah packing tersimpan. Berlaku untuk Scan Resi Packer (Webcam) dan Fake Video Packing; Scan Retur
+(Webcam) tidak diubah. Semua di `assets/js/packer_video.js`.
+
+| Keadaan | Perlakuan |
+|---|---|
+| Tidak ada frame baru >= 3 dtk saat tidak packing | `statusKamera()` = `beku`, server menolak scan pertama; >= 5 dtk kamera dibuka ulang (`kamera_beku_diam`) |
+| Merekam, tidak ada potongan berisi >= 6 dtk | Spanduk merah + bunyi, kamera dibuka ulang sebagai bagian baru (`kamera_beku`, lalu `kamera_pulih`) |
+| Scan kedua / Submit saat belum ada data atau sedang beku | Ditahan di browser (`scan_ditahan`) |
+| 2 kali dibuka ulang tetap beku | Tombol **Lanjut tanpa video** (`lanjut_tanpa_video`) |
+
+- Penghitung frame hanya dipakai saat tab dan panel kamera tampil; saat dilipat hanya data potongan yang dinilai.
+- Batal Scan membuang semua bagian rekaman siklus itu.
+- Popup kabar video kini menempel di `<body>`, tidak hilang saat resi berikutnya discan.
+- Setelan: `BATAS_TANPA_DATA_MS`, `BATAS_TANPA_FRAME_MS`, `MAKS_PULIH`.
+- Penahanan hanya di browser; penolakan scan kedua di server belum ada (Tahap 2).
+- Diuji dengan kamera tiruan (canvas yang dihentikan), belum dengan webcam yang benar-benar beku.
+
 ## 4. Spesifikasi teknis rekaman
 
 | Setelan | Nilai | Keterangan |
