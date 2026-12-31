@@ -45,7 +45,7 @@ class Dashboard_retur_new extends MY_Controller
         $end = $ok($end) ? $end : date('Y-m-d');
         $segarkan = $this->input->post('segarkan') === '1';
 
-        $berkas = APPPATH . 'cache/dashboard_retur_new2_' . md5($start . '|' . $end) . '.json';
+        $berkas = APPPATH . 'cache/dashboard_retur_new3_' . md5($start . '|' . $end) . '.json';
         if (!$segarkan && is_file($berkas) && (time() - filemtime($berkas)) < self::CACHE_DETIK) {
             $isi = @file_get_contents($berkas);
             if ($isi !== false && $isi !== '') {

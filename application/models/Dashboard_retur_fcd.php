@@ -62,7 +62,8 @@ class Dashboard_retur_fcd extends CI_Model
     /**
      * @param string $start 'Y-m-d H:i:s'  @param string $end 'Y-m-d H:i:s'  (disaring dengan tanggal tahap, seperti Daftar Retur)
      * @param bool $segarkan lewati cache Daftar_retur_fcd
-     * @return array kamus (mp, kurir, raw, toko), sel [[mp,kurir,raw,toko,tahap,paket,nilai,pcs,paket_segera,nilai_segera,paket_tanpa_nilai]...], total, waktu, batas hari
+     * @return array kamus (mp, kurir, raw, toko), sel [[mp,kurir,raw,toko,tahap,paket,nilai,pcs,paket_segera,nilai_segera,paket_tanpa_nilai]...], total, waktu, batas hari,
+     *         segera = paket hampir hangus [[resi,no_pesanan,mp,kurir,toko,tanggal,sumber_tanggal,umur,pcs,nilai]...]
      */
     public function ringkas($start, $end, $segarkan = false)
     {
@@ -85,6 +86,7 @@ class Dashboard_retur_fcd extends CI_Model
         };
 
         $sel = array();
+        $segera = array();
         $total = 0;
         foreach ($rows as $r) {
             if (!isset($r->tab) || !isset($this->peta_tab[$r->tab])) continue;
@@ -106,6 +108,11 @@ class Dashboard_retur_fcd extends CI_Model
             if ($tahap === 0 && (int) $r->umur_hari >= Daftar_retur_fcd::UMUR_ORANYE) {
                 $sel[$k][8]++;
                 $sel[$k][9] += $nilai;
+                // Nama mp / kurir / toko disamakan dengan kamus sel, supaya saringan di browser berlaku juga untuk daftar ini.
+                $segera[] = array(
+                    (string) $r->no_resi, (string) $r->no_pesanan, $kamus['mp'][$a], $kamus['kurir'][$b], $kamus['toko'][$d],
+                    substr((string) $r->tanggal_retur, 0, 10), $r->sumber_tanggal, (int) $r->umur_hari, (int) $r->qty, $nilai,
+                );
             }
             if ($nilai <= 0) $sel[$k][10]++;
             $total++;
@@ -114,6 +121,7 @@ class Dashboard_retur_fcd extends CI_Model
         return array(
             'kamus' => $kamus,
             'sel'   => array_values($sel),
+            'segera' => $segera,
             'total' => $total,
             'waktu' => date('H:i:s', $waktu),
             'hangus_hari' => Daftar_retur_fcd::UMUR_HANGUS,
