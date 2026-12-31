@@ -468,6 +468,8 @@
           return;
       }
 
+      if (videoTertahan()) return;
+
       // Kirim pakai Ajax (status_performa otomatis dari session di controller)
       $.ajax({
         url: selesaiUrl, // hanya menutup rekaman; tidak menulis data packing
@@ -541,6 +543,15 @@
         : 'tidak-didukung';
 
       $('#kamera-status').val(siapKamera);
+
+      // Resi yang sedang dipegang belum punya gambar: scan tidak dikirim, jadi
+      // packing tidak tersimpan tanpa video.
+      if (videoTertahan()) {
+        e.preventDefault();
+        e.stopPropagation();
+        $('#noresi').val('').focus();
+        return false;
+      }
     });
 
     $('#videoModalTutup').on('click', function () {
@@ -641,6 +652,16 @@
       });
     }
   })
+
+  function videoTertahan() {
+    var alasan = (window.PackerVideo && typeof window.PackerVideo.tahanScan === 'function')
+      ? window.PackerVideo.tahanScan()
+      : '';
+    if (alasan) {
+      noty({ text: alasan, layout: 'topRight', type: 'error', timeout: 4000 });
+    }
+    return !!alasan;
+  }
 
   function triggerScanFeedback(feedback) {
     if (!feedback || !feedback.message) {
@@ -969,6 +990,12 @@
   }
 
   function tampilkanPopupVideo(gaya) {
+    // Popup di <body> bertahan walau resi berikutnya discan; #videoModal di bawah
+    // hanya cadangan bila browser masih memegang packer_video.js lama.
+    if (window.PackerVideo && typeof window.PackerVideo.peringatan === 'function') {
+      window.PackerVideo.peringatan(gaya);
+      return;
+    }
     $('#videoModalTitle').text(gaya.judul);
     $('#videoModalIcon').attr('class', 'fa ' + gaya.ikon);
     $('#videoModalHeader').css('background-color', gaya.warna);
