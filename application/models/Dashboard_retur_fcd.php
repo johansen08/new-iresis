@@ -2,17 +2,18 @@
 defined('BASEPATH') or exit('No direct script access allowed');
 
 /**
- * Dashboard Retur New: ringkasan progres retur (6 tahap) dan peringkat per Marketplace / Kurir / Toko.
+ * Dashboard Retur New: ringkasan progres retur (7 tahap), nilai rupiah, dan peringkat per Marketplace / Kurir / Toko.
  *
  * Tidak punya queri sendiri: memakai Daftar_retur_fcd::get_list() sehingga definisi tahap, tab Semua, retur final Jubelio,
  * lost scan, dan batas Hangus SAMA PERSIS dengan menu Daftar Retur Penjualan. Hasilnya dikelompokkan jadi sel
- * (marketplace, kurir, nama kurir mentah, toko, tahap) + jumlah, lalu disaring silang di browser.
+ * (marketplace, kurir, nama kurir mentah, toko, tahap) + jumlah paket & nilai, lalu disaring silang di browser.
+ * Nilai = SUM(amount) tblreturjubelio (harga jual, bukan modal: tblsku.hpp belum terisi).
  * Hanya membaca data.
  */
 class Dashboard_retur_fcd extends CI_Model
 {
-    /** Urutan tahap di dashboard (indeks dipakai di sel dan di JS). Tab Belum Terima + Hangus digabung jadi "Belum Terima". */
-    const TAHAP = array('belum', 'terima', 'buka', 'serah', 'verif', 'selesai');
+    /** Urutan tahap di dashboard (indeks dipakai di sel dan di JS). Hangus dipisah dari Belum Terima karena itulah kerugian. */
+    const TAHAP = array('belum', 'hangus', 'terima', 'buka', 'serah', 'verif', 'selesai');
 
     /** Tab Daftar_retur_fcd -> indeks TAHAP (diisi di constructor: konstanta Daftar_retur_fcd baru ada setelah modelnya dimuat). */
     private $peta_tab = array();
@@ -36,12 +37,12 @@ class Dashboard_retur_fcd extends CI_Model
         $this->load->model('daftar_retur_fcd');
         $this->peta_tab = array(
             Daftar_retur_fcd::POSISI_BELUM_DITERIMA => 0,
-            Daftar_retur_fcd::POSISI_BELUM_HANGUS   => 0,
-            Daftar_retur_fcd::POSISI_BELUM_DIBUKA   => 1,
-            Daftar_retur_fcd::POSISI_SUDAH_DIBUKA   => 2,
-            Daftar_retur_fcd::POSISI_SUDAH_SERAH    => 3,
-            Daftar_retur_fcd::POSISI_SUDAH_VERIF    => 4,
-            Daftar_retur_fcd::TAB_SELESAI           => 5,
+            Daftar_retur_fcd::POSISI_BELUM_HANGUS   => 1,
+            Daftar_retur_fcd::POSISI_BELUM_DIBUKA   => 2,
+            Daftar_retur_fcd::POSISI_SUDAH_DIBUKA   => 3,
+            Daftar_retur_fcd::POSISI_SUDAH_SERAH    => 4,
+            Daftar_retur_fcd::POSISI_SUDAH_VERIF    => 5,
+            Daftar_retur_fcd::TAB_SELESAI           => 6,
         );
     }
 
@@ -61,7 +62,7 @@ class Dashboard_retur_fcd extends CI_Model
     /**
      * @param string $start 'Y-m-d H:i:s'  @param string $end 'Y-m-d H:i:s'  (disaring dengan tanggal tahap, seperti Daftar Retur)
      * @param bool $segarkan lewati cache Daftar_retur_fcd
-     * @return array kamus (mp, kurir, raw, toko), sel [[mp,kurir,raw,toko,tahap,jumlah]...], total, waktu
+     * @return array kamus (mp, kurir, raw, toko), sel [[mp,kurir,raw,toko,tahap,paket,nilai,pcs,paket_segera,nilai_segera,paket_tanpa_nilai]...], total, waktu, batas hari
      */
     public function ringkas($start, $end, $segarkan = false)
     {
@@ -96,8 +97,17 @@ class Dashboard_retur_fcd extends CI_Model
             $c = $id('raw', $raw !== '' ? $raw : '-');
             $d = $id('toko', $toko !== '' ? $toko : '-');
             $k = $a . '|' . $b . '|' . $c . '|' . $d . '|' . $tahap;
-            if (!isset($sel[$k])) $sel[$k] = array($a, $b, $c, $d, $tahap, 0);
+            if (!isset($sel[$k])) $sel[$k] = array($a, $b, $c, $d, $tahap, 0, 0, 0, 0, 0, 0);
+            $nilai = (float) $r->nilai;
             $sel[$k][5]++;
+            $sel[$k][6] += $nilai;
+            $sel[$k][7] += (int) $r->qty;
+            // Belum diterima dan sudah mendekati batas Hangus (umur memakai dasar yang sama dengan tab Hangus).
+            if ($tahap === 0 && (int) $r->umur_hari >= Daftar_retur_fcd::UMUR_ORANYE) {
+                $sel[$k][8]++;
+                $sel[$k][9] += $nilai;
+            }
+            if ($nilai <= 0) $sel[$k][10]++;
             $total++;
         }
 
@@ -106,6 +116,8 @@ class Dashboard_retur_fcd extends CI_Model
             'sel'   => array_values($sel),
             'total' => $total,
             'waktu' => date('H:i:s', $waktu),
+            'hangus_hari' => Daftar_retur_fcd::UMUR_HANGUS,
+            'segera_hari' => Daftar_retur_fcd::UMUR_ORANYE,
         );
     }
 }

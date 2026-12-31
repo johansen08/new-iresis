@@ -2,7 +2,7 @@
 defined('BASEPATH') or exit('No direct script access allowed');
 
 /**
- * Menu "Dashboard Retur New" (TIM RETUR): progres retur 6 tahap + peringkat per Marketplace, Kurir, dan Toko.
+ * Menu "Dashboard Retur New" (TIM RETUR): kerugian retur hangus, progres 7 tahap, dan peringkat per Toko, Marketplace, dan Kurir.
  * Hanya membaca data; angka diambil dari Daftar_retur_fcd::get_list() lewat Dashboard_retur_fcd, jadi selalu
  * sama dengan menu Daftar Retur Penjualan (tab Semua).
  */
@@ -45,7 +45,7 @@ class Dashboard_retur_new extends MY_Controller
         $end = $ok($end) ? $end : date('Y-m-d');
         $segarkan = $this->input->post('segarkan') === '1';
 
-        $berkas = APPPATH . 'cache/dashboard_retur_new_' . md5($start . '|' . $end) . '.json';
+        $berkas = APPPATH . 'cache/dashboard_retur_new2_' . md5($start . '|' . $end) . '.json';
         if (!$segarkan && is_file($berkas) && (time() - filemtime($berkas)) < self::CACHE_DETIK) {
             $isi = @file_get_contents($berkas);
             if ($isi !== false && $isi !== '') {
