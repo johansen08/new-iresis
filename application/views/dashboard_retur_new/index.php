@@ -49,8 +49,18 @@ $BASE = rtrim(base_url(), '/') . '/';
 #drb .drb-kpi.hangus .ket { color:#7f1d1d; }
 #drb .drb-kpi.hangus a { margin-top:auto; padding-top:4px; font-size:12px; font-weight:600; color:var(--bahaya); text-decoration:underline; }
 #drb .drb-kpi.risiko { border-top-color:#d97706; }
-#drb .drb-segera { margin-top:auto; background:#fef3c7; color:var(--awas); border-radius:6px; padding:4px 8px; font-size:12px; font-weight:600; }
+#drb .drb-segera { margin-top:auto; border:1px solid #fcd34d; text-align:left; background:#fef3c7; color:var(--awas); border-radius:6px; padding:5px 8px; font-size:12px; font-weight:600; cursor:pointer; }
+#drb .drb-segera:hover { border-color:var(--awas); }
+#drb .drb-segera u { white-space:nowrap; }
 #drb .drb-catatan { margin-top:-6px; color:var(--muted); font-size:11.5px; }
+
+/* daftar paket hampir hangus (dibuka dari kartu) */
+#drb .drb-daftar { border-top:3px solid #d97706; }
+#drb .drb-daftar .drb-tbar .drb-btn { margin-left:auto; }
+#drb #drb_daftar_isi { max-height:420px; overflow:auto; }
+#drb #drb_daftar_isi thead th { position:sticky; top:0; z-index:2; padding:8px 10px; }
+#drb #drb_daftar_isi td.kritis { color:var(--bahaya); font-weight:700; }
+#drb #drb_daftar_isi td small { white-space:nowrap; }
 
 /* 2. tahap */
 #drb .drb-tahap-h { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 12px; margin-bottom:8px; }
@@ -90,7 +100,8 @@ $BASE = rtrim(base_url(), '/') . '/';
 
 @media (max-width:1200px) { #drb .drb-kpis { grid-template-columns:1fr 1fr; } #drb .drb-stages { grid-template-columns:repeat(4, minmax(0,1fr)); } }
 @media (max-width:640px) { #drb .drb-kpis { grid-template-columns:1fr; } #drb .drb-stages { grid-template-columns:repeat(2, minmax(0,1fr)); }
-  #drb .drb-acts { margin-left:0; } #drb .drb-seg button { padding:0 9px; } #drb .drb-tbar input { margin-left:0; width:100%; } #drb th.kiri, #drb td.kiri { position:sticky; left:0; background:#fff; white-space:normal; min-width:130px; } }
+  #drb .drb-acts { margin-left:0; } #drb .drb-seg button { padding:0 9px; } #drb .drb-tbar input { margin-left:0; width:100%; } #drb #drb_tabel th.kiri, #drb #drb_tabel td.kiri { position:sticky; left:0; background:#fff; white-space:normal; min-width:130px; }
+  #drb #drb_daftar_isi th.resi, #drb #drb_daftar_isi td.resi { position:sticky; left:0; background:#fff; } #drb #drb_daftar_isi th.resi { z-index:3; background:var(--soft); } }
 </style>
 
 <div id="drb" class="drb-muat">
@@ -126,7 +137,7 @@ $BASE = rtrim(base_url(), '/') . '/';
       <div class="lb">Belum diterima, masih bisa diselamatkan</div>
       <div class="rp drb-num" id="k_belum_rp">–</div>
       <div class="ket" id="k_belum_ket">–</div>
-      <div class="drb-segera" id="k_segera" hidden></div>
+      <button type="button" class="drb-segera" id="k_segera" aria-expanded="false" aria-controls="drb_daftar" hidden></button>
     </section>
     <section class="drb-card drb-kpi">
       <div class="lb">Di gudang, belum diverifikasi</div>
@@ -140,6 +151,15 @@ $BASE = rtrim(base_url(), '/') . '/';
     </section>
   </div>
   <div class="drb-catatan" id="drb_catatan"></div>
+
+  <section class="drb-card drb-daftar" id="drb_daftar" aria-labelledby="drb_daftar_judul" hidden>
+    <div class="drb-tbar">
+      <h2 id="drb_daftar_judul" tabindex="-1">Paket hampir hangus</h2>
+      <span class="drb-cap" id="drb_daftar_ket"></span>
+      <button type="button" class="drb-btn" id="drb_daftar_tutup">Tutup</button>
+    </div>
+    <div id="drb_daftar_isi" tabindex="0" role="region" aria-label="Daftar paket hampir hangus"></div>
+  </section>
 
   <section class="drb-isi drb-card">
     <div class="drb-tahap-h">
@@ -184,7 +204,7 @@ $(document).ready(function () {
     var BELUM = 0, HANGUS = 1;
     var DIMS = { toko: 'Toko', mp: 'Marketplace', kurir: 'Kurir' };
     var LIMIT = 10;
-    var cells = [], tokoMp = {}, info = { hangus: 30, segera: 25 };
+    var cells = [], segera = [], daftarBuka = false, tokoMp = {}, info = { hangus: 30, segera: 25 };
     var F = { mp: null, kurir: null, toko: null, stage: null };
     var dim = 'toko', cari = '', semua = false, urut = null, naik = false, periode = 'tahun', reqAktif = null, sudahAda = false;
 
@@ -228,6 +248,9 @@ $(document).ready(function () {
                 return { mp: K.mp[c[0]], kurir: K.kurir[c[1]], raw: K.raw[c[2]], toko: K.toko[c[3]], st: c[4],
                          n: c[5], nilai: c[6], pcs: c[7], sn: c[8], snilai: c[9], tn: c[10] };
             });
+            segera = j.segera.map(function (s) {
+                return { resi: s[0], pesanan: s[1], mp: s[2], kurir: s[3], toko: s[4], tanggal: s[5], sumber: s[6], umur: s[7], pcs: s[8], nilai: s[9] };
+            });
             tokoMp = {};
             cells.forEach(function (c) { if (!(c.toko in tokoMp)) tokoMp[c.toko] = c.mp; });
             info = { hangus: j.hangus_hari, segera: j.segera_hari };
@@ -248,8 +271,8 @@ $(document).ready(function () {
     }
     function galat(pesan) {
         // Angka periode lama tidak boleh tampil seolah milik periode yang baru diminta.
-        cells = []; sudahAda = false;
-        $('#drb .drb-isi, #drb_catatan, #drb_chips').prop('hidden', true);
+        cells = []; segera = []; sudahAda = false;
+        $('#drb .drb-isi, #drb_catatan, #drb_chips, #drb_daftar').prop('hidden', true);
         $d('drb_sub').textContent = 'Data belum berhasil dimuat';
         $('#drb_err').text(pesan).prop('hidden', false);
     }
@@ -284,7 +307,8 @@ $(document).ready(function () {
         $d('k_belum_rp').textContent = rp(b.nilai);
         $d('k_belum_ket').textContent = fmt(b.n) + ' paket · ' + fmt(b.pcs) + ' pcs masih ditunggu';
         $d('k_segera').hidden = !b.sn;
-        $d('k_segera').textContent = fmt(b.sn) + ' paket (' + rp(b.snilai) + ') hangus dalam ' + (info.hangus - info.segera) + ' hari';
+        $d('k_segera').innerHTML = fmt(b.sn) + ' paket (' + rp(b.snilai) + ') hangus dalam ' + (info.hangus - info.segera) + ' hari · <u>' + (daftarBuka ? 'tutup daftar' : 'lihat daftar') + '</u>';
+        $d('k_segera').setAttribute('aria-expanded', daftarBuka);
         $d('k_proses_rp').textContent = rp(pr.nilai);
         $d('k_proses_ket').textContent = fmt(pr.n) + ' paket sudah diterima / dibuka / serah terima';
         $d('k_tuntas_rp').textContent = rp(tu.nilai);
@@ -307,6 +331,30 @@ $(document).ready(function () {
             el.innerHTML = '<span class="nm"><span class="dot"></span>' + s.n + '</span><span class="v drb-num">' + fmt(per[i].n) +
                 '</span><span class="p drb-num">' + persen(per[i].n, all.n) + '</span>';
         });
+    }
+
+    // ---------------------------------------------------------------- daftar paket hampir hangus
+    function renderDaftar() {
+        // Saringan Toko / Marketplace / Kurir sama dengan kartu; saringan tahap tidak berlaku (isinya selalu Belum Terima).
+        var list = segera.filter(function (s) { for (var k in DIMS) if (F[k] && s[k] !== F[k]) return false; return true; });
+        $d('drb_daftar').hidden = !daftarBuka || !list.length;
+        if ($d('drb_daftar').hidden) return;
+        list.sort(function (x, y) { return y.umur - x.umur || y.nilai - x.nilai || x.resi.localeCompare(y.resi); });
+        var total = list.reduce(function (a, s) { a.pcs += s.pcs; a.nilai += s.nilai; return a; }, { pcs: 0, nilai: 0 });
+        $d('drb_daftar_ket').textContent = fmt(list.length) + ' paket belum diterima, yang paling mendesak di atas.';
+        var asal = { KIRIM: 'tgl kirim', ORDER: 'tgl pesan' };
+        var html = '<table><thead><tr><th scope="col" class="no">#</th><th scope="col" class="kiri resi">No. resi</th><th scope="col" class="kiri">No. pesanan</th>' +
+            '<th scope="col" class="kiri">Toko</th><th scope="col" class="kiri">Kurir</th><th scope="col">Dihitung sejak</th><th scope="col">Sisa waktu</th><th scope="col">Pcs</th><th scope="col">Nilai</th></tr></thead><tbody>';
+        list.forEach(function (s, i) {
+            var sisa = info.hangus - s.umur;
+            html += '<tr><td class="no drb-num">' + (i + 1) + '</td><td class="kiri resi drb-num">' + esc(s.resi) + '</td><td class="kiri drb-num">' + esc(s.pesanan) + '</td>' +
+                '<td class="kiri">' + esc(s.toko) + '<small>' + esc(s.mp) + '</small></td><td class="kiri">' + esc(s.kurir) + '</td>' +
+                '<td class="drb-num">' + esc(s.tanggal.split('-').reverse().join('/')) + (asal[s.sumber] ? '<small title="Tanggal retur belum ada, umur dihitung dari tanggal ini">' + asal[s.sumber] + '</small>' : '') + '</td>' +
+                '<td class="' + (sisa <= 1 ? 'kritis' : '') + '">' + (sisa <= 0 ? 'hari terakhir' : sisa + ' hari lagi') + '</td>' +
+                '<td class="drb-num">' + fmt(s.pcs) + '</td><td class="drb-num">' + rp(s.nilai) + '</td></tr>';
+        });
+        html += '</tbody><tfoot><tr><td></td><td class="kiri resi">Total</td><td colspan="5"></td><td class="drb-num">' + fmt(total.pcs) + '</td><td class="drb-num">' + rp(total.nilai) + '</td></tr></tfoot></table>';
+        $d('drb_daftar_isi').innerHTML = html;
     }
 
     // ---------------------------------------------------------------- 3. tabel
@@ -401,7 +449,7 @@ $(document).ready(function () {
 
     function render() {
         $('#drb .drb-isi, #drb_catatan').prop('hidden', false);
-        renderChips(); renderKartu(); renderTabel();
+        renderChips(); renderKartu(); renderDaftar(); renderTabel();
     }
 
     // ---------------------------------------------------------------- kendali
@@ -429,6 +477,11 @@ $(document).ready(function () {
     $d('drb_q').oninput = function () { cari = this.value; if (sudahAda) renderTabel(); };
     $d('drb_semua').onclick = function () { semua = !semua; renderTabel(); };
     $d('drb_segar').onclick = function () { muat(true); };
+    $d('k_segera').onclick = function () {
+        daftarBuka = !daftarBuka; renderKartu(); renderDaftar();
+        if (daftarBuka) { $d('drb_daftar').scrollIntoView({ block: 'nearest' }); $d('drb_daftar_judul').focus({ preventScroll: true }); }
+    };
+    $d('drb_daftar_tutup').onclick = function () { daftarBuka = false; renderKartu(); renderDaftar(); $d('k_segera').focus(); };
 
     muat(false);
 });
