@@ -3,6 +3,8 @@
  * Penyimpanan Video (Tim Monitoring, hanya webmaster). Dokumen: docs/PENYIMPANAN_VIDEO.md.
  * Data dari Penyimpanan_video_fcd::snapshot(). Gaya mengikuti Retur -> Daftar Retur Penjualan
  * (kontrol 38 px, teal #0f766e, tabel bersih 37 px/baris, paging DataTables). Selector diawali #pv_wrap.
+ * Susunan: status -> 3 angka utama -> peringatan -> tab. Hanya SATU tabel terlihat pada satu waktu,
+ * 10 baris per halaman, keterangan panjang dibuka saat diminta (docs/PENYIMPANAN_VIDEO.md).
  */
 if (!empty($akses_ditolak)) : ?>
 <div class="row"><div class="col-md-12">
@@ -15,145 +17,238 @@ if (!empty($akses_ditolak)) : ?>
 </div></div>
 <?php return; endif; ?>
 <style>
-#pv_wrap { background:#fff; border-radius:8px; padding:14px 20px 10px; font-size:13px; color:#111827; }
-.pv-judul { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 16px; margin-bottom:12px; }
+#pv_wrap { max-width:1280px; background:#fff; border-radius:8px; padding:14px 20px 12px; font-size:13px; color:#111827; }
+#pv_wrap [hidden] { display:none !important; }
+.pv-judul { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 16px; margin-bottom:12px; }
 .pv-judul h4 { margin:0; font-size:18px; font-weight:700; color:#111827; }
-.pv-judul .sub { color:#6b7280; font-size:12.5px; }
-.pv-judul .sub b { color:#111827; }
+.pv-judul .sub { margin-top:2px; color:#6b7280; font-size:12.5px; }
 
-/* Banner alert estimasi */
-.pv-alert { display:flex; align-items:flex-start; gap:10px; margin-bottom:12px; padding:10px 14px; border-radius:8px; font-size:13px; font-weight:600; line-height:1.45; border:1px solid; }
-.pv-alert[hidden] { display:none; }
+.pv-btn { box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; gap:8px; height:36px; margin:0; padding:0 14px; border:1px solid #0f766e; border-radius:6px; background:#fff; color:#0f766e; font-size:13px; font-weight:600; line-height:1; cursor:pointer; white-space:nowrap; }
+.pv-btn:hover { background:#f0fdfa; }
+.pv-btn[disabled] { background:#f3f4f6; border-color:#d1d5db; color:#6b7280; cursor:progress; }
+
+/* Status: hanya muncul bila perlu tindakan */
+.pv-alert { display:flex; align-items:flex-start; gap:10px; margin-bottom:12px; padding:9px 14px; border-radius:8px; font-size:13px; font-weight:600; line-height:1.45; border:1px solid; }
 .pv-alert i { flex:none; margin-top:2px; }
-.pv-alert.bahaya { background:#fee2e2; border-color:#fecaca; color:#b91c1c; }
+.pv-alert.bahaya { background:#fee2e2; border-color:#fecaca; color:#991b1b; }
 .pv-alert.waspada { background:#fef3c7; border-color:#fde68a; color:#92400e; }
-.pv-alert.aman { background:#f0fdfa; border-color:#99f6e4; color:#115e59; }
 .pv-alert.tidak_tahu { background:#f3f4f6; border-color:#e5e7eb; color:#4b5563; }
+.pv-wajib { display:flex; align-items:flex-start; gap:12px; margin-bottom:12px; padding:12px 16px; border-radius:8px; background:#b91c1c; color:#fff; line-height:1.5; }
+.pv-wajib > i { flex:none; margin-top:2px; font-size:22px; }
+.pv-wajib strong { display:block; font-size:15px; }
 
-/* Pemberitahuan wajib hapus video lama (sisa ruang di bawah batas) */
-.pv-wajib { display:flex; align-items:flex-start; gap:14px; margin-bottom:12px; padding:14px 18px; border-radius:8px; background:#b91c1c; color:#fff; font-size:13.5px; line-height:1.55; }
-.pv-wajib[hidden] { display:none; }
-.pv-wajib > i { flex:none; margin-top:3px; font-size:26px; }
-.pv-wajib strong { display:block; margin-bottom:2px; font-size:16px; letter-spacing:.2px; }
-
-/* Kartu ringkasan */
-.pv-cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-bottom:14px; }
-.pv-card { border:1px solid #e5e7eb; border-radius:8px; padding:14px 16px; background:#fff; }
-.pv-card .lbl { font-size:12px; font-weight:600; color:#6b7280; }
-.pv-card .angka { margin-top:6px; font-size:28px; font-weight:700; line-height:1.1; color:#111827; font-variant-numeric:tabular-nums; }
-.pv-card .angka small { margin-left:4px; font-size:14px; font-weight:600; color:#6b7280; }
-.pv-card .cat { margin-top:6px; color:#6b7280; font-size:12.5px; line-height:1.5; }
+/* Tiga angka utama, urut kepentingan */
+.pv-cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-bottom:12px; }
+.pv-card { border:1px solid #e5e7eb; border-radius:8px; padding:10px 14px; background:#fff; }
+.pv-card .lbl { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; font-weight:600; color:#6b7280; }
+.pv-card .angka { margin-top:2px; font-size:26px; font-weight:700; line-height:1.2; color:#111827; font-variant-numeric:tabular-nums; }
+.pv-card .angka small { margin-left:4px; font-size:13px; font-weight:600; color:#6b7280; }
+.pv-card .cat { color:#6b7280; font-size:12.5px; line-height:1.5; }
 .pv-card .cat b { color:#111827; }
-.pv-bar { height:8px; margin-top:10px; background:#f1f5f9; border-radius:999px; overflow:hidden; }
+.pv-bar { height:6px; margin:4px 0 5px; background:#f1f5f9; border-radius:999px; overflow:hidden; }
 .pv-bar i { display:block; height:100%; background:#0f766e; border-radius:999px; }
 .pv-card.bahaya { border-color:#fca5a5; } .pv-card.bahaya .angka { color:#b91c1c; } .pv-card.bahaya .pv-bar i { background:#dc2626; }
 .pv-card.waspada { border-color:#fcd34d; } .pv-card.waspada .angka { color:#b45309; } .pv-card.waspada .pv-bar i { background:#d97706; }
 
-/* Bar filter (kontrol sama dengan Daftar Retur: tinggi 38, sudut 6, garis #d1d5db) */
-.pv-filter { display:flex; align-items:center; gap:8px 10px; flex-wrap:wrap; padding:10px 0; border-top:1px solid #e5e7eb; }
-.pv-filter .dataTables_filter { position:relative; height:38px; margin:0; padding:0; float:none; width:auto; text-align:left; flex:1 1 300px; min-width:220px; max-width:440px; }
-.pv-filter .dataTables_filter label { margin:0; padding:0; display:block; width:100%; height:38px; line-height:0; overflow:visible; }
-.pv-filter .dataTables_filter input { box-sizing:border-box; display:block; width:100%; height:38px; margin:0; padding:0 40px 0 34px; border:1px solid #d1d5db; border-radius:6px; font-size:13px; line-height:36px; color:#111827;
-  background:#fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2.5' stroke-linecap='round'><circle cx='11' cy='11' r='7'/><path d='M20 20l-3.5-3.5'/></svg>") no-repeat 12px center; }
-.pv-filter .dataTables_filter input:hover { border-color:#0f766e; }
-.pv-filter .dataTables_filter input:focus { outline:0; border-color:#0f766e; box-shadow:0 0 0 3px rgba(15,118,110,.15); }
-.pv-filter .dataTables_filter.terisi input { border-color:#0f766e; background-color:#f0fdfa; }
-.pv-cari-x { display:none; position:absolute; right:8px; top:50%; transform:translateY(-50%); width:22px; height:22px; padding:0; border:0; border-radius:50%; background:#e5e7eb; color:#4b5563; font-size:12px; line-height:22px; text-align:center; cursor:pointer; }
-.pv-cari-x:hover { background:#d1d5db; color:#111827; }
+/* Lencana */
+.pv-lencana { display:inline-block; padding:0 8px; border-radius:999px; background:#f3f4f6; color:#4b5563; font-size:11.5px; font-weight:700; line-height:20px; white-space:nowrap; }
+.pv-lencana.bahaya { background:#fee2e2; color:#991b1b; }
+.pv-lencana.waspada { background:#fef3c7; color:#92400e; }
+.pv-lencana.aman { background:#ccfbf1; color:#115e59; }
+
+/* Peringatan: satu baris ringkas, rincian dibuka bila perlu */
+.pv-lipat { margin:0 0 12px; border:1px solid #e5e7eb; border-radius:8px; }
+.pv-lipat > summary { display:flex; align-items:center; gap:8px; min-height:36px; padding:6px 14px; cursor:pointer; font-weight:600; list-style:none; }
+.pv-lipat > summary::-webkit-details-marker { display:none; }
+.pv-lipat > summary:after { content:"\f107"; font-family:FontAwesome; margin-left:auto; color:#6b7280; }
+.pv-lipat[open] > summary:after { content:"\f106"; }
+.pv-lipat .isi { padding:0 14px 8px; }
+.pv-lipat .butir { display:flex; align-items:baseline; gap:8px; padding:6px 0; border-top:1px solid #f1f5f9; line-height:1.45; }
+.pv-lipat .butir > .pv-lencana { flex:none; min-width:64px; text-align:center; }
+
+/* Tab utama + sub-tampilan */
+.pv-tabs { display:flex; gap:4px; flex-wrap:wrap; border-bottom:1px solid #e5e7eb; }
+.pv-tabs button { display:inline-flex; align-items:center; gap:8px; height:40px; margin:0 0 -1px; padding:0 14px; border:0; border-bottom:3px solid transparent; background:transparent; color:#4b5563; font-size:13.5px; font-weight:600; cursor:pointer; }
+.pv-tabs button:hover { color:#0f766e; }
+.pv-tabs button[aria-selected="true"] { border-bottom-color:#0f766e; color:#0f766e; }
+.pv-sub { display:flex; gap:6px; flex-wrap:wrap; padding:10px 0 0; }
+.pv-sub button { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 12px; border:1px solid #d1d5db; border-radius:999px; background:#fff; color:#374151; font-size:12.5px; font-weight:600; cursor:pointer; }
+.pv-sub button:hover { border-color:#0f766e; color:#0f766e; }
+.pv-sub button[aria-selected="true"] { background:#0f766e; border-color:#0f766e; color:#fff; }
+/* !important perlu: theme-fresh.css mematikan outline semua elemen. */
+#pv_wrap button:focus-visible, #pv_wrap summary:focus-visible, #pv_wrap select:focus-visible, #pv_wrap a.paginate_button:focus-visible { outline:2px solid #0f766e !important; outline-offset:2px; }
+.pv-ket { margin:10px 0 0; color:#4b5563; font-size:12.5px; line-height:1.6; }
+.pv-ket b { color:#111827; }
+
+/* Kotak cari */
+.pv-filter { display:flex; align-items:center; gap:8px 10px; flex-wrap:wrap; padding:10px 0; }
+.pv-filter .dataTables_filter { position:relative; height:36px; margin:0; padding:0; float:none; width:auto; text-align:left; flex:1 1 260px; min-width:0; max-width:380px; }
+.pv-filter .dataTables_filter label { margin:0; padding:0; display:block; width:100%; height:36px; line-height:0; overflow:visible; }
+.pv-filter .dataTables_filter input { box-sizing:border-box; display:block; width:100%; height:36px; margin:0; padding:0 40px 0 34px; border:1px solid #d1d5db; border-radius:6px; font-size:13px; line-height:34px; color:#111827;
+  background:#fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2.5' stroke-linecap='round'><circle cx='11' cy='11' r='7'/><path d='M20 20l-3.5-3.5'/></svg>") no-repeat 12px center; }
+.pv-filter .dataTables_filter input:focus { outline:0; border-color:#0f766e; box-shadow:0 0 0 3px rgba(15,118,110,.25); }
+.pv-cari-x { display:none; position:absolute; right:2px; top:2px; width:32px; height:32px; padding:0; border:0; background:transparent; color:#4b5563; cursor:pointer; }
 .pv-filter .dataTables_filter.terisi .pv-cari-x { display:block; }
-.pv-reset { box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px; padding:0; margin:0; border:1px solid #d1d5db; border-radius:6px; background:#fff; cursor:pointer; color:#6b7280; }
-.pv-reset:hover { border-color:#0f766e; color:#0f766e; }
-.pv-acts { display:flex; align-items:center; gap:10px; margin-left:auto; }
-.pv-btn { box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; gap:8px; height:38px; margin:0; padding:0 14px; border:1px solid #0f766e; border-radius:6px; background:#fff; color:#0f766e; font-size:13px; font-weight:600; line-height:1; cursor:pointer; white-space:nowrap; }
-.pv-btn:hover { background:#f0fdfa; }
-.pv-btn[disabled] { background:#f3f4f6; border-color:#d1d5db; color:#9ca3af; cursor:progress; }
-.pv-reset:focus-visible, .pv-btn:focus-visible { outline:0; border-color:#0f766e; box-shadow:0 0 0 3px rgba(15,118,110,.25); }
 
 /* Tabel */
-#pv_wrap table.dataTable { float:none; clear:both; border:0; table-layout:fixed; width:100% !important; font-size:13px; }
-#pv_wrap table.dataTable thead th { background:#f9fafb; color:#6b7280; font-weight:600; border:0; padding:9px 22px 9px 8px; font-size:12px; white-space:nowrap; box-shadow:0 1px 0 #e5e7eb; }
-#pv_wrap table.dataTable thead th:first-child { border-radius:6px 0 0 6px; }
-#pv_wrap table.dataTable thead th:last-child { border-radius:0 6px 6px 0; }
-#pv_wrap table.dataTable tbody td { height:37px; border:0; border-bottom:1px solid #f1f5f9; padding:0 8px; vertical-align:middle; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
+.pv-gulir { overflow-x:auto; }
+#pv_p_jenis .pv-gulir { margin-top:10px; }
+#pv_wrap table.dataTable { float:none; clear:both; border:0; table-layout:fixed; width:100% !important; min-width:620px; margin:0; font-size:13px; }
+#pv_wrap table.dataTable thead th { box-sizing:border-box; background:#f9fafb; color:#4b5563; font-weight:600; border:0; padding:9px 22px 9px 10px; font-size:12px; white-space:nowrap; text-align:left; box-shadow:0 1px 0 #e5e7eb; }
+#pv_wrap table.dataTable tbody td { height:37px; border:0; border-bottom:1px solid #f1f5f9; padding:4px 22px 4px 10px; vertical-align:middle; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:left; font-variant-numeric:tabular-nums; }
+#pv_wrap table.dataTable thead th.num, #pv_wrap table.dataTable tbody td.num { text-align:right; }
 #pv_wrap table.dataTable tbody tr:hover td { background:#f8fafc; }
-#pv_wrap table.dataTable td:nth-child(n+2), #pv_wrap table.dataTable th:nth-child(n+2) { text-align:right; }
-#pv_wrap table.dataTable thead th:nth-child(n+2) { padding-right:22px; }
-#pv_wrap table.dataTable tbody td:nth-child(n+2) { padding-right:22px; }
-#pv_wrap table.dataTable tbody td.hari { font-weight:600; color:#111827; }
-#pv_wrap table.dataTable tbody td.hari small { margin-left:6px; font-weight:400; color:#9ca3af; font-size:12px; }
-#pv_wrap table.dataTable tbody td.tebal { font-weight:700; color:#111827; }
-.pv-macet { display:inline-block; padding:0 8px; border-radius:999px; background:#fef3c7; color:#92400e; font-size:11.5px; font-weight:700; line-height:20px; }
-.pv-tag { display:inline-block; margin-left:6px; padding:0 8px; border-radius:999px; background:#ccfbf1; color:#0f766e; font-size:11px; font-weight:700; line-height:20px; }
+#pv_wrap table.dataTable tbody td.tebal { font-weight:700; }
+#pv_wrap table.dataTable tbody td small { margin-left:6px; color:#6b7280; font-size:12px; font-weight:400; }
+#pv_wrap table.dataTable tbody td .pv-lencana { margin-left:6px; }
+.pv-merah { color:#b91c1c; font-weight:700; }
+.pv-nol { color:#6b7280; }
+.pv-buka { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; margin:-2px 0; padding:0; border:1px solid #d1d5db; border-radius:6px; background:#fff; color:#0f766e; cursor:pointer; }
+#pv_wrap table.dataTable tbody tr.pv-anak td, #pv_wrap table.dataTable tbody tr.pv-anak:hover td { height:auto; padding:8px 14px; background:#f9fafb; white-space:normal; text-align:left; line-height:1.6; color:#374151; overflow-wrap:anywhere; }
 
 /* Bawah: info + baris per halaman + paging */
-#pv_wrap .pv-bawah { clear:both; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 18px; margin-top:8px; padding-top:8px; border-top:1px solid #f1f5f9; }
+#pv_wrap .pv-bawah { clear:both; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 18px; margin-top:8px; }
 #pv_wrap .pv-bawah .dataTables_length, #pv_wrap .pv-bawah .dataTables_info, #pv_wrap .pv-bawah .dataTables_paginate { float:none; margin:0; padding:0; width:auto; min-width:0; }
-#pv_wrap .pv-bawah .dataTables_info { color:#6b7280; white-space:nowrap; font-size:12.5px; text-align:left; }
-#pv_wrap .pv-kanan { display:flex; align-items:center; gap:8px 18px; margin-left:auto; }
+#pv_wrap .pv-bawah .dataTables_info { color:#6b7280; font-size:12.5px; text-align:left; }
+#pv_wrap .pv-kanan { display:flex; align-items:center; flex-wrap:wrap; gap:8px 18px; margin-left:auto; }
 #pv_wrap .pv-bawah .dataTables_length label { margin:0; font-weight:400; color:#6b7280; white-space:nowrap; font-size:12.5px; display:inline-flex; align-items:center; gap:6px; }
 #pv_wrap .pv-bawah .dataTables_length select { width:auto; display:inline-block; margin:0; height:32px; padding:0 8px; border:1px solid #d1d5db; border-radius:6px; background:#fff; color:#111827; font-weight:600; font-size:13px; }
-#pv_wrap .dataTables_paginate { display:flex; align-items:center; gap:4px; }
-#pv_wrap .dataTables_paginate > span { display:flex; align-items:center; gap:4px; }
+#pv_wrap .dataTables_paginate, #pv_wrap .dataTables_paginate > span { display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
 #pv_wrap .dataTables_paginate .paginate_button { box-sizing:border-box; min-width:32px; height:32px; margin:0; padding:0 9px; display:inline-flex; align-items:center; justify-content:center; border:1px solid #e5e7eb; border-radius:6px; background:#fff; color:#374151; font-size:13px; font-weight:600; line-height:1; cursor:pointer; text-decoration:none; }
 #pv_wrap .dataTables_paginate .paginate_button:hover:not(.current):not(.disabled) { border-color:#0f766e; background:#f0fdfa; color:#0f766e; }
 #pv_wrap .dataTables_paginate .paginate_button.current, #pv_wrap .dataTables_paginate .paginate_button.current:hover { background:#0f766e; border-color:#0f766e; color:#fff; cursor:default; }
-#pv_wrap .dataTables_paginate .paginate_button.disabled, #pv_wrap .dataTables_paginate .paginate_button.disabled:hover { background:#f9fafb; border-color:#f1f5f9; color:#cbd5e1; cursor:not-allowed; }
-@media (max-width:820px) { .pv-cards { grid-template-columns:minmax(0,1fr); } .pv-acts { margin-left:0; } }
+#pv_wrap .dataTables_paginate .paginate_button.disabled, #pv_wrap .dataTables_paginate .paginate_button.disabled:hover { background:#f9fafb; border-color:#f1f5f9; color:#9ca3af; cursor:not-allowed; }
+
+/* Jenis & folder */
+.pv-rinci { display:grid; grid-template-columns:200px minmax(0,1fr); gap:6px 16px; margin:14px 0 0; }
+.pv-rinci dt { color:#6b7280; font-weight:600; }
+.pv-rinci dd { margin:0; line-height:1.55; overflow-wrap:anywhere; }
+
+@media (max-width:820px) { .pv-cards { grid-template-columns:minmax(0,1fr); } .pv-rinci { grid-template-columns:minmax(0,1fr); gap:2px; } .pv-rinci dd { margin-bottom:8px; }
+  /* Kolom pertama tetap terlihat saat tabel digeser mendatar. */
+  #pv_wrap table.dataTable tbody tr:not(.pv-anak) td:first-child, #pv_wrap table.dataTable thead th:first-child { position:sticky; left:0; z-index:1; box-shadow:1px 0 0 #e5e7eb; }
+  #pv_wrap table.dataTable tbody tr:not(.pv-anak) td:first-child { background:#fff; }
+}
+@media (max-width:480px) { #pv_wrap { padding:12px 10px; } .pv-tabs button { padding:0 7px; font-size:12.5px; gap:5px; } .pv-panjang { display:none; } }
 </style>
 
 <div id="pv_wrap">
   <div class="pv-judul">
-    <h4>Penyimpanan Video</h4>
-    <div class="sub" id="pv_sub"></div>
+    <div>
+      <h4>Penyimpanan Video</h4>
+      <div class="sub" id="pv_sub"></div>
+    </div>
+    <button type="button" class="pv-btn" id="pv_muat" title="Hitung ulang dari data terbaru"><i class="fa fa-refresh"></i> Muat ulang</button>
   </div>
 
   <div class="pv-wajib" id="pv_wajib" role="alert" hidden></div>
   <div class="pv-alert" id="pv_alert" role="alert" hidden></div>
-  <div class="pv-alert waspada" id="pv_macet" role="alert" hidden></div>
-  <div id="pv_peringatan"></div>
-  <div id="pv_terputus" style="margin:0 0 14px;"></div>
-  <div id="pv_jenis" style="margin:0 0 14px;"></div>
 
   <div class="pv-cards">
-    <div class="pv-card" id="pv_c_total">
-      <div class="lbl">Total penyimpanan terpakai</div>
-      <div class="angka" id="pv_total">-</div>
-      <div class="cat" id="pv_total_cat"></div>
-    </div>
-    <div class="pv-card" id="pv_c_sisa">
-      <div class="lbl">Space tersisa</div>
-      <div class="angka" id="pv_sisa">-</div>
-      <div class="pv-bar"><i id="pv_bar" style="width:0"></i></div>
-      <div class="cat" id="pv_sisa_cat"></div>
-    </div>
     <div class="pv-card" id="pv_c_est">
-      <div class="lbl">Estimasi penuh</div>
+      <div class="lbl"><span>Perkiraan penuh</span><span class="pv-lencana" id="pv_est_status" hidden></span></div>
       <div class="angka" id="pv_est">-</div>
       <div class="cat" id="pv_est_cat"></div>
     </div>
-  </div>
-
-  <div class="pv-filter">
-    <!-- kotak cari DataTables disisipkan JS di sini -->
-    <button type="button" class="pv-reset" id="pv_reset" title="Atur ulang pencarian dan urutan"><i class="fa fa-undo"></i></button>
-    <div class="pv-acts">
-      <button type="button" class="pv-btn" id="pv_muat" title="Hitung ulang dari data terbaru"><i class="fa fa-refresh"></i> Muat ulang</button>
+    <div class="pv-card" id="pv_c_sisa">
+      <div class="lbl"><span>Sisa ruang drive</span></div>
+      <div class="angka" id="pv_sisa">-</div>
+      <div class="pv-bar" aria-hidden="true"><i id="pv_bar" style="width:0"></i></div>
+      <div class="cat" id="pv_sisa_cat"></div>
+    </div>
+    <div class="pv-card" id="pv_c_total">
+      <div class="lbl"><span>Video tersimpan</span></div>
+      <div class="angka" id="pv_total">-</div>
+      <div class="cat" id="pv_total_cat"></div>
     </div>
   </div>
 
-  <table class="table table-hover" id="dt_penyimpanan_video" style="width:100%;">
-    <thead>
-      <tr>
-        <th style="width:250px;">Tanggal</th>
-        <th>Total video</th>
-        <th>Ukuran video</th>
-        <th>Rata-rata</th>
-        <th title="Rekaman berstatus MEREKAM lebih dari 2 jam (sesi tidak pernah ditutup)">Macet</th>
-        <th>Kumulatif</th>
-      </tr>
-    </thead>
-    <tbody></tbody>
-  </table>
+  <div id="pv_peringatan"></div>
+
+  <div class="pv-tabs" role="tablist" aria-label="Rincian penyimpanan video">
+    <button type="button" role="tab" id="pv_t_harian" aria-controls="pv_p_harian" data-tab="harian">Per hari</button>
+    <button type="button" role="tab" id="pv_t_masalah" aria-controls="pv_p_masalah" data-tab="masalah">Video bermasalah <span class="pv-lencana" id="pv_n_masalah" hidden></span></button>
+    <button type="button" role="tab" id="pv_t_jenis" aria-controls="pv_p_jenis" data-tab="jenis">Jenis &amp; folder</button>
+  </div>
+
+  <div role="tabpanel" id="pv_p_harian" aria-labelledby="pv_t_harian">
+    <table class="table" id="dt_penyimpanan_video" style="width:100%;">
+        <thead><tr>
+          <th style="width:30%;">Tanggal</th>
+          <th class="num">Video</th>
+          <th class="num" title="WebM + MP4">Ukuran</th>
+          <th class="num" title="Ukuran rata-rata per video">Rata-rata</th>
+          <th class="num" title="Total ukuran dari hari pertama sampai tanggal ini">Kumulatif</th>
+          <th class="num" title="Rekaman berstatus MEREKAM lebih dari 2 jam (sesi tidak pernah ditutup)">Macet</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+  </div>
+
+  <div role="tabpanel" id="pv_p_masalah" aria-labelledby="pv_t_masalah" hidden>
+    <div id="pv_masalah_kosong" class="pv-ket" hidden>Laporan video bermasalah tidak bisa dibaca. Coba Muat ulang.</div>
+    <div id="pv_masalah_isi">
+      <div class="pv-sub" role="tablist" aria-label="Jenis masalah video">
+        <button type="button" role="tab" id="pv_s_ringkas" aria-controls="pv_v_ringkas" data-sub="ringkas">Ringkasan 14 hari</button>
+        <button type="button" role="tab" id="pv_s_tanpa" aria-controls="pv_v_tanpa" data-sub="tanpa">Tanpa video <span id="pv_n_tanpa"></span></button>
+        <button type="button" role="tab" id="pv_s_dini" aria-controls="pv_v_dini" data-sub="dini">Dihentikan dini <span id="pv_n_dini"></span></button>
+        <button type="button" role="tab" id="pv_s_putus" aria-controls="pv_v_putus" data-sub="putus">Terputus &amp; solusi <span id="pv_n_putus"></span></button>
+      </div>
+
+      <div role="tabpanel" id="pv_v_ringkas" aria-labelledby="pv_s_ringkas">
+        <p class="pv-ket" id="pv_ringkas_ket"></p>
+        <table class="table" id="pv_dt_ringkas" style="width:100%;">
+            <thead><tr>
+              <th style="width:20%;">Tanggal</th>
+              <th class="num">Rekaman</th>
+              <th class="num">Terputus</th>
+              <th class="num" title="Terputus dan resinya tidak punya rekaman selesai sesudahnya. Sisanya tersambung ke bagian berikutnya.">Tanpa pengganti</th>
+              <th class="num" title="Resi dipacking tanpa satu pun potongan video (kamera beku/tanpa gambar)">Tanpa video</th>
+              <th class="num" title="Rekaman dihentikan sebelum scan kedua, statusnya bukan Terputus">Dihentikan dini</th>
+              <th style="width:84px;">Rincian</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        <details class="pv-lipat" style="margin-top:12px;">
+          <summary>Pola &amp; cara membaca</summary>
+          <div class="isi pv-ket" id="pv_pola" style="margin:0;"></div>
+        </details>
+      </div>
+
+      <div role="tabpanel" id="pv_v_tanpa" aria-labelledby="pv_s_tanpa" hidden>
+        <p class="pv-ket" id="pv_tanpa_ket"></p>
+        <table class="table" id="pv_dt_tanpa" style="width:100%;">
+            <thead><tr><th>Waktu</th><th>PC</th><th style="width:40%;">No. resi</th><th class="num">Lama rekam</th></tr></thead>
+            <tbody></tbody>
+          </table>
+      </div>
+
+      <div role="tabpanel" id="pv_v_dini" aria-labelledby="pv_s_dini" hidden>
+        <p class="pv-ket" id="pv_dini_ket"></p>
+        <table class="table" id="pv_dt_dini" style="width:100%;">
+            <thead><tr><th style="width:15%;">Waktu</th><th style="width:10%;">PC</th><th style="width:22%;">No. resi</th><th class="num" style="width:11%;">Terekam</th><th>Sebab</th><th style="width:84px;">Solusi</th></tr></thead>
+            <tbody></tbody>
+          </table>
+      </div>
+
+      <div role="tabpanel" id="pv_v_putus" aria-labelledby="pv_s_putus" hidden>
+        <p class="pv-ket" id="pv_putus_ket"></p>
+        <div id="pv_sebab" style="margin-top:10px;"></div>
+        <table class="table" id="pv_dt_putus" style="width:100%;">
+            <thead><tr><th style="width:15%;">Waktu</th><th style="width:10%;">PC</th><th style="width:24%;">No. resi</th><th>Penyebab</th><th style="width:84px;">Bukti</th></tr></thead>
+            <tbody></tbody>
+          </table>
+      </div>
+    </div>
+  </div>
+
+  <div role="tabpanel" id="pv_p_jenis" aria-labelledby="pv_t_jenis" hidden>
+    <table class="table" id="pv_dt_jenis" style="width:100%;">
+        <thead><tr><th style="width:26%;">Jenis</th><th class="num">Video</th><th class="num">Ukuran</th><th class="num">Rata-rata</th><th class="num" id="pv_th_n14">Video 14 hari</th><th class="num" id="pv_th_b14">Ukuran 14 hari</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    <dl class="pv-rinci" id="pv_rinci"></dl>
+  </div>
 </div>
 
 <script>
@@ -162,10 +257,10 @@ if (!empty($akses_ditolak)) : ?>
   var DATA = <?= json_encode($snapshot) ?>;
   var HARI = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
   var BLN = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
-  var tabel = null;
+  var T = {};   // tabel DataTables per nama
 
   function $e(id) { return document.getElementById(id); }
-  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
   function nf(n) { return Number(n).toLocaleString('id-ID'); }
   // Satuan sama dengan Windows Explorer: 1 KB = 1024 B (labelnya tetap KB/MB/GB/TB), tiga angka bermakna,
   // dipotong (bukan dibulatkan). Contoh: 4.000.768.323.584 B = "3,63 TB", sama seperti properti drive D.
@@ -179,24 +274,47 @@ if (!empty($akses_ditolak)) : ?>
   }
   function ukuran(b) { var x = ukuranParts(b); return x[0] + ' ' + x[1]; }
   function tgl(s) { var p = s.split('-'); return (+p[2]) + ' ' + BLN[+p[1] - 1] + ' ' + p[0]; }
+  function tglPendek(s) { var p = s.split('-'); return (+p[2]) + ' ' + BLN[+p[1] - 1]; }
+  function waktu(s) { return tglPendek(s.substr(0, 10)) + ' ' + s.substr(11, 5); }
   function hariNama(s) { var p = s.split('-'); return HARI[new Date(+p[0], +p[1] - 1, +p[2]).getDay()]; }
+  function hariIni(s) {
+    var h = new Date(), p = function (x) { return (x < 10 ? '0' : '') + x; };
+    return s === h.getFullYear() + '-' + p(h.getMonth() + 1) + '-' + p(h.getDate());
+  }
   function angka(id, b) { var x = ukuranParts(b); $e(id).innerHTML = esc(x[0]) + '<small>' + x[1] + '</small>'; }
   function banner(level, ikon, teks) {
     var a = $e('pv_alert'); a.className = 'pv-alert ' + level; a.hidden = false;
     a.innerHTML = '<i class="fa ' + ikon + '"></i><span>' + esc(teks) + '</span>';
   }
+  // Path dari server bisa berbentuk "D:\\/video-retur/": rapikan hanya untuk tampilan.
+  function jalur(p) { return esc(String(p).replace(/\\\/?/g, '/')); }
+  // Daftar {nama: jumlah} menjadi "GB-13 190 · GB-07 46", terbanyak dulu.
+  function daftar(o, ganti) {
+    var k = Object.keys(o || {});
+    if (!k.length) { return '-'; }
+    k.sort(function (a, b) { return o[b] - o[a]; });
+    return k.map(function (x) { return esc(ganti ? x.replace(/_/g, ' ') : x) + ' <b>' + nf(o[x]) + '</b>'; }).join(' &middot; ');
+  }
 
+  /* ---------- Status dan tiga angka utama ---------- */
   function isiKartu(d) {
-    $e('pv_sub').innerHTML = 'Folder <b>' + esc(d.folder) + '</b> · satuan seperti Windows (1 TB = 1024 GB) · dihitung ' + esc(d.dihitung_pada.substr(11, 5));
+    $e('pv_sub').textContent = 'HDD backup ' + d.folder + ' · dihitung pukul ' + d.dihitung_pada.substr(11, 5);
     angka('pv_total', d.terpakai_video);
-    $e('pv_total_cat').innerHTML = '<b>' + nf(d.total_video) + '</b> video yang berkasnya masih ada'
-      + (d.berkas_hilang && d.berkas_hilang.n ? '<br><span title="Baris database yang berkasnya sudah tidak ada di folder video (dibuang manual); tidak ikut dihitung.">' + nf(d.berkas_hilang.n) + ' catatan berkasnya sudah tidak ada (tidak dihitung)</span>' : '')
-      + (d.berkas_hilang && !d.berkas_hilang.disk_dibaca ? '<br><b>Folder video tidak terbaca</b>: angka memakai catatan database.' : '')
-      + (d.terpakai_disk !== null ? '<br>Terpakai di drive (semua data): <b>' + ukuran(d.terpakai_disk) + '</b>' : '');
+    var hilang = d.berkas_hilang || {};
+    $e('pv_total_cat').innerHTML = '<b>' + nf(d.total_video) + '</b> video'
+      + (hilang.disk_dibaca === false ? ' · <span class="pv-merah">folder video tidak terbaca, angka dari catatan database</span>' : '');
 
     var est = d.perkiraan;
     $e('pv_c_est').className = 'pv-card ' + est.level;
     $e('pv_c_sisa').className = 'pv-card ' + est.level;
+    $e('pv_alert').hidden = true;
+
+    // Status ditulis dengan kata, bukan hanya warna.
+    var KATA = { bahaya: 'Kritis', waspada: 'Waspada', aman: 'Aman' };
+    var st = $e('pv_est_status');
+    st.hidden = !KATA[est.level];
+    st.className = 'pv-lencana ' + est.level;
+    st.textContent = KATA[est.level] || '';
 
     if (!d.drive_ok) {
       $e('pv_sisa').textContent = '-';
@@ -207,21 +325,21 @@ if (!empty($akses_ditolak)) : ?>
       angka('pv_sisa', d.sisa);
       var pakai = Math.min(100, Math.round(d.terpakai_disk / d.kapasitas * 100));
       $e('pv_bar').style.width = pakai + '%';
-      $e('pv_sisa_cat').innerHTML = 'dari kapasitas <b>' + ukuran(d.kapasitas) + '</b> · terpakai <b>' + pakai + '%</b>';
+      $e('pv_sisa_cat').innerHTML = 'terpakai <b>' + pakai + '%</b> dari ' + ukuran(d.kapasitas);
     }
 
     if (est.sisa_hari === null) {
       $e('pv_est').textContent = '-';
-      $e('pv_est_cat').textContent = d.drive_ok ? 'Belum ada data pertumbuhan harian untuk dihitung.' : '';
+      $e('pv_est_cat').textContent = d.drive_ok ? 'Belum ada data pertumbuhan harian.' : 'Tidak bisa dihitung.';
       if (d.drive_ok) { banner('tidak_tahu', 'fa-info-circle', 'Estimasi belum bisa dihitung: belum ada data pertumbuhan harian.'); }
-    } else {
-      $e('pv_est').innerHTML = nf(est.sisa_hari) + '<small>hari lagi</small>';
-      $e('pv_est_cat').innerHTML = 'sekitar <b>' + tgl(est.tanggal_penuh) + '</b><br>rata-rata tambah <b>' + ukuran(est.rata_harian_byte) + '</b>/hari (' + d.hari_perkiraan + ' hari terakhir)';
-      var t = tgl(est.tanggal_penuh), n = nf(est.sisa_hari);
-      if (est.level === 'bahaya') { banner('bahaya', 'fa-exclamation-triangle', 'AWAS: HDD backup diperkirakan penuh dalam ' + n + ' hari (sekitar ' + t + '). Segera siapkan HDD tambahan atau arsipkan video lama.'); }
-      else if (est.level === 'waspada') { banner('waspada', 'fa-exclamation-circle', 'Waspada: HDD backup diperkirakan penuh dalam ' + n + ' hari (sekitar ' + t + '). Mulai rencanakan penambahan kapasitas.'); }
-      else { banner('aman', 'fa-check-circle', 'Aman: HDD backup diperkirakan baru penuh sekitar ' + t + ' (' + n + ' hari lagi).'); }
+      return;
     }
+    $e('pv_est').innerHTML = nf(est.sisa_hari) + '<small>hari lagi</small>';
+    $e('pv_est_cat').innerHTML = 'sekitar <b>' + tgl(est.tanggal_penuh) + '</b> · tambah ' + ukuran(est.rata_harian_byte) + '/hari';
+    // Banner hanya bila perlu tindakan; kondisi aman cukup terbaca di kartu.
+    var t = tgl(est.tanggal_penuh), n = nf(est.sisa_hari);
+    if (est.level === 'bahaya') { banner('bahaya', 'fa-exclamation-triangle', 'AWAS: HDD backup diperkirakan penuh dalam ' + n + ' hari (sekitar ' + t + '). Segera siapkan HDD tambahan atau arsipkan video lama.'); }
+    else if (est.level === 'waspada') { banner('waspada', 'fa-exclamation-circle', 'Waspada: HDD backup diperkirakan penuh dalam ' + n + ' hari (sekitar ' + t + '). Mulai rencanakan penambahan kapasitas.'); }
   }
 
   // Sisa ruang <= batas (200 GB): tampil terus sampai ruang drive benar-benar bertambah.
@@ -229,212 +347,306 @@ if (!empty($akses_ditolak)) : ?>
     var a = $e('pv_wajib');
     a.hidden = !d.wajib_hapus;
     if (!d.wajib_hapus) { return; }
+    $e('pv_alert').hidden = true;   // satu pesan darurat saja
     $e('pv_c_sisa').className = 'pv-card bahaya';
     a.innerHTML = '<i class="fa fa-trash"></i><div><strong>WAJIB HAPUS VIDEO LAMA SEKARANG</strong>'
       + 'Sisa ruang HDD backup tinggal <b>' + ukuran(d.sisa) + '</b> (batas ' + ukuran(d.batas_wajib_hapus) + '). '
       + 'Segera hapus video-video lama di folder <b>' + esc(d.folder) + '</b>, lalu kosongkan Recycle Bin agar ruangnya benar-benar bebas.</div>';
   }
 
-  // Rekap per jenis rekaman + kejadian Scan Retur (Webcam) hari ini (Tahap 7).
-  function isiJenis(d) {
-    var el = $e('pv_jenis'), p = d.per_jenis || [];
-    if (!p.length) { el.innerHTML = ''; return; }
-    var NAMA = { NORMAL: 'Video packing', FAKE: 'Rekam ulang (-F)', RETUR: 'Buka Retur (-R)' };
-    var h = '<table class="table table-condensed" style="max-width:760px;margin:0 0 6px;"><thead><tr><th>Jenis</th><th class="text-right">Video</th><th class="text-right">Ukuran</th>' +
-      '<th class="text-right">Rata-rata/video</th><th class="text-right">' + d.hari_perkiraan + ' hari terakhir</th></tr></thead><tbody>';
-    p.forEach(function (r) {
-      h += '<tr><td>' + esc(NAMA[r.jenis] || r.jenis) + '</td><td class="text-right">' + nf(r.n) + '</td><td class="text-right">' + ukuran(r.byte) +
-        '</td><td class="text-right">' + (r.n ? ukuran(r.rata_byte) : '-') + '</td><td class="text-right">' + nf(r.n_14) + ' video &middot; ' + ukuran(r.byte_14) + '</td></tr>';
-    });
-    h += '</tbody></table>';
-    var f = d.folder_retur;
-    if (f) {
-      h += '<div class="pv-alert aman" style="display:flex;"><i class="fa fa-folder-open"></i><span><b>Folder video retur</b> (terpisah dari video packing): ' +
-        (f.cepat ? 'ditulis dulu di <b>' + esc(f.cepat) + '</b> (' + (f.menunggu_n ? nf(f.menunggu_n) + ' berkas menunggu dipindah, ' + ukuran(f.menunggu_byte) : 'tidak ada yang menunggu') +
-          (f.sisa_cepat !== null ? '; sisa ' + ukuran(f.sisa_cepat) : '') + '), lalu dipindah malam hari ke ' : 'disimpan langsung di ') +
-        '<b>' + esc(f.utama) + '</b>' + (f.utama_ada ? '' : ' <span class="text-warning">(folder belum dibuat: terbentuk saat rekaman retur pertama dipindah)</span>') +
-        (f.sisa_utama !== null ? ' (sisa ruang ' + ukuran(f.sisa_utama) + ')' : '') + '.</span></div>';
-    }
-    var k = d.kejadian_retur || { total: 0, jumlah: {} };
-    if (k.total) {
-      var arr = [];
-      Object.keys(k.jumlah).forEach(function (j) { arr.push(esc(j.replace(/_/g, ' ')) + ': <b>' + nf(k.jumlah[j]) + '</b>'); });
-      h += '<div class="pv-alert waspada" style="display:flex;"><i class="fa fa-video-camera"></i><span>Kejadian Scan Retur (Webcam) hari ini (' + nf(k.total) + '): ' + arr.join(' &middot; ') + '.</span></div>';
-    }
-    el.innerHTML = h;
-  }
-
-  function isiMacet(d) {
-    var m = d.macet, a = $e('pv_macet');
-    if (!m || !m.jumlah) { a.hidden = true; return; }
-    a.hidden = false;
-    a.innerHTML = '<i class="fa fa-exclamation-circle"></i><span><b>' + nf(m.jumlah) + ' rekaman macet</b> (status Merekam lebih dari ' + (m.menit / 60) + ' jam, belum pernah ditutup) memakai <b>' + ukuran(m.byte) + '</b>. Rekaman macet ikut menaikkan rata-rata harian dan mempercepat estimasi penuh; lihat kolom Macet di tabel.</span>';
-  }
-
-  // Peringatan dini (Audit_video_fcd::peringatan): sisa SSD, rekaman putus, kejadian browser, audit, pemindahan.
+  /* ---------- Peringatan: satu kotak lipat (peringatan dini + rekaman macet) ---------- */
   function isiPeringatan(d) {
-    var w = $e('pv_peringatan'), p = d.peringatan || [];
+    var w = $e('pv_peringatan');
+    var p = (d.peringatan || []).slice();
+    var m = d.macet;
+    if (m && m.jumlah) {
+      // Gantikan peringatan "Rekaman macet" hari ini dengan total yang lebih lengkap.
+      p = p.filter(function (x) { return x.judul !== 'Rekaman macet'; });
+      p.push({ level: 'waspada', judul: 'Rekaman macet', detail: nf(m.jumlah) + ' rekaman berstatus Merekam lebih dari ' + (m.menit / 60) + ' jam memakai ' + ukuran(m.byte) + '. Ikut menaikkan rata-rata harian; lihat kolom Macet di tab Per hari.' });
+    }
     if (!p.length) {
-      w.innerHTML = '<div class="pv-alert aman"><i class="fa fa-check-circle"></i><span>Tidak ada peringatan video hari ini: SSD, rekaman, audit, dan pemindahan normal.</span></div>';
+      w.innerHTML = '<p class="pv-ket" style="margin:0 0 10px;"><i class="fa fa-check-circle" style="color:#0f766e;"></i> Tidak ada peringatan video hari ini.</p>';
       return;
     }
-    var ikon = { bahaya: 'fa-exclamation-triangle', waspada: 'fa-exclamation-circle', info: 'fa-info-circle' };
-    w.innerHTML = p.map(function (x) {
-      var kelas = x.level === 'info' ? 'tidak_tahu' : x.level;
-      return '<div class="pv-alert ' + kelas + '"><i class="fa ' + (ikon[x.level] || 'fa-info-circle') + '"></i><span><b>' + esc(x.judul) + '</b> &mdash; ' + esc(x.detail) + '</span></div>';
-    }).join('');
+    var URUT = { bahaya: 0, waspada: 1, info: 2 }, KATA = { bahaya: 'Bahaya', waspada: 'Waspada', info: 'Info' };
+    p.sort(function (a, b) { return URUT[a.level] - URUT[b.level]; });
+    var penting = p.filter(function (x) { return x.level !== 'info'; }).length;
+    var judul = penting ? nf(penting) + ' peringatan perlu dicek' : nf(p.length) + ' catatan: ' + esc(p[0].judul);
+    var kelas = p[0].level === 'info' ? '' : p[0].level;
+    // Terbuka otomatis hanya bila ada bahaya.
+    w.innerHTML = '<details class="pv-lipat"' + (p[0].level === 'bahaya' ? ' open' : '') + '><summary><span class="pv-lencana ' + kelas + '">' + KATA[p[0].level] + '</span><span>' + judul + '</span></summary><div class="isi">'
+      + p.map(function (x) {
+        return '<div class="butir"><span class="pv-lencana ' + (x.level === 'info' ? '' : x.level) + '">' + (KATA[x.level] || 'Info') + '</span><span><b>' + esc(x.judul) + '</b> &mdash; ' + esc(x.detail) + '</span></div>';
+      }).join('') + '</div></details>';
   }
 
-  // Laporan video terputus 14 hari (Audit_video_fcd::laporan_terputus): per tanggal, PC, jam, gelombang serempak.
-  function isiTerputus(d) {
-    var el = $e('pv_terputus'), t = d.terputus;
-    if (!t) { el.innerHTML = ''; return; }
-    var bulan = function (v) { var p = v.split('-'); return Number(p[2]) + ' ' + BLN[Number(p[1]) - 1]; };
-    var daftar = function (o, ganti) {
-      var k = Object.keys(o || {});
-      if (!k.length) { return '-'; }
-      k.sort(function (a, b) { return o[b] - o[a]; });
-      return k.map(function (x) { return esc(ganti ? x.replace(/_/g, ' ') : x) + ' <b>' + nf(o[x]) + '</b>'; }).join(' &middot; ');
-    };
-    var h = '<div style="font-weight:700;margin-bottom:6px;"><i class="fa fa-chain-broken"></i> Video terputus ' + t.hari_jendela + ' hari terakhir: ' +
-      nf(t.putus) + ' dari ' + nf(t.total) + ' rekaman (' + String(t.pct).replace('.', ',') + '%)</div>' +
-      '<table class="table table-condensed" style="max-width:980px;margin:0 0 8px;"><thead><tr><th>Tanggal</th><th class="text-right">Rekaman</th>' +
-      '<th class="text-right">Terputus</th><th class="text-right" title="Terputus dan resinya tidak punya rekaman selesai sesudahnya. Sisanya tersambung ke bagian berikutnya.">Tanpa pengganti</th><th class="text-right">%</th><th class="text-right" title="Resi dipacking tanpa satu pun potongan video (kamera beku/tanpa gambar): tidak ada video sama sekali">Tanpa video</th><th class="text-right" title="Rekaman dihentikan sebelum scan kedua, statusnya bukan Terputus">Dihentikan dini</th><th>PC terbanyak</th><th>Jejak penyebab</th></tr></thead><tbody>';
-    t.hari.forEach(function (r) {
-      var gaya = r.lonjakan ? ' style="background:#fef3c7;"' : '';
-      h += '<tr' + gaya + '><td>' + esc(bulan(r.tanggal)) + (r.lonjakan ? ' <span class="pv-macet">lonjakan</span>' : '') + '</td><td class="text-right">' + nf(r.total) +
-        '</td><td class="text-right">' + (r.putus ? '<b>' + nf(r.putus) + '</b>' : '0') +
-        '</td><td class="text-right" title="' + esc((r.tanpa_pengganti_resi || []).join(', ')) + '" style="' + (r.tanpa_pengganti ? 'background:#fee2e2;color:#b91c1c;' : '') + '">' + (r.tanpa_pengganti ? '<b>' + nf(r.tanpa_pengganti) + '</b>' : '0') +
-        '</td><td class="text-right">' + String(r.pct).replace('.', ',') +
-        '</td><td class="text-right" title="' + esc(Object.keys(r.tanpa_video_pc || {}).map(function (k) { return k + ' ' + r.tanpa_video_pc[k]; }).join(', ')) + '" style="' + (r.tanpa_video ? 'background:#fee2e2;color:#b91c1c;' : '') + '">' + (r.tanpa_video ? '<b>' + nf(r.tanpa_video) + '</b>' : '0') +
-        '</td><td class="text-right" title="' + esc(Object.keys(r.dini_sebab || {}).map(function (k) { return k + ' ' + r.dini_sebab[k]; }).join(', ')) + '">' + (r.dini ? '<b>' + nf(r.dini) + '</b>' : '0') +
-        '</td><td>' + daftar(r.pc, false) + '</td><td>' + daftar(r.petunjuk, true) + '</td></tr>';
-    });
-    h += '</tbody></table>';
-
-    var jam = t.per_jam.map(function (n, i) { return [i, n]; }).filter(function (x) { return x[1] > 0; })
-      .sort(function (a, b) { return b[1] - a[1]; }).slice(0, 3)
-      .map(function (x) { return (x[0] < 10 ? '0' : '') + x[0] + '.00 <b>' + nf(x[1]) + '</b>'; }).join(' &middot; ');
-    h += '<div class="cat" style="color:#4b5563;line-height:1.7;">PC terbanyak (periode ini): ' + daftar(t.per_pc, false) + '<br>Jam tersibuk: ' + (jam || '-') + '</div>';
-
-    if (t.pc_berulang && Object.keys(t.pc_berulang).length) {
-      h += '<div class="pv-alert waspada" style="display:flex;margin-top:8px;"><i class="fa fa-exclamation-circle"></i><span><b>Terputus berulang dalam 7 hari</b> (periksa PC ini: Chrome, driver kamera/GPU, kabel USB): ' +
-        daftar(t.pc_berulang, false) + '</span></div>';
-    }
-
-    if (t.tanpa_video_daftar && t.tanpa_video_daftar.length) {
-      h += '<details open style="margin-top:8px;"><summary style="cursor:pointer;font-weight:600;color:#b91c1c;">Resi dipacking TANPA video: ' + nf(t.tanpa_video) + ' (kamera tidak menghasilkan gambar). PC: ' + daftar(t.tanpa_video_pc, false) + '</summary>' +
-        '<div class="cat" style="color:#4b5563;margin:4px 0;">Solusi: periksa kabel USB/colok ulang kamera, coba port lain, ganti kamera bila berulang di PC yang sama. Resi di daftar ini tidak punya bukti video. Menampilkan ' + nf(t.tanpa_video_daftar.length) + ' terbaru.</div>' +
-        '<table class="table table-condensed" style="max-width:760px;margin:6px 0 0;"><thead><tr><th>Waktu</th><th>PC</th><th>No. resi</th><th class="text-right">Lama rekam</th></tr></thead><tbody>' +
-        t.tanpa_video_daftar.map(function (x) {
-          return '<tr><td>' + esc(bulan(x.waktu.substr(0, 10))) + ' ' + esc(x.waktu.substr(11)) + '</td><td>' + esc(x.pc) + '</td><td>' + esc(x.resi) + '</td><td class="text-right">' + nf(x.dtk) + ' dtk</td></tr>';
-        }).join('') + '</tbody></table></details>';
-    }
-
-    if (t.dini_daftar && t.dini_daftar.length) {
-      h += '<details style="margin-top:8px;"><summary style="cursor:pointer;font-weight:600;">Dihentikan sebelum scan kedua: ' + nf(t.dini) + ' video (tidak berstatus Terputus). Lihat ' + nf(t.dini_daftar.length) + ' terbaru</summary>' +
-        '<table class="table table-condensed" style="max-width:1100px;margin:6px 0 0;"><thead><tr><th>Waktu</th><th>PC</th><th>No. resi</th><th class="text-right">Terekam</th><th>Sebab</th><th>Solusi</th></tr></thead><tbody>' +
-        t.dini_daftar.map(function (x) {
-          return '<tr><td>' + esc(bulan(x.waktu.substr(0, 10))) + ' ' + esc(x.waktu.substr(11)) + '</td><td>' + esc(x.pc) + '</td><td>' + esc(x.resi) +
-            '</td><td class="text-right">' + nf(x.dtk) + ' dtk</td><td>' + esc(x.sebab) + '</td><td style="white-space:normal;color:#4b5563;">' + esc(x.solusi || '-') + '</td></tr>';
-        }).join('') + '</tbody></table></details>';
-    }
-
-    var dg = t.diagnosis;
-    if (dg && dg.daftar && dg.daftar.length) {
-      var STATUS = { sudah: ['Sudah dicegah di kode', '#065f46'], sebagian: ['Dikurangi, bisa terjadi', '#92400e'], manual: ['Perlu tindakan IT/lokasi', '#b91c1c'], selidik: ['Penyebab dasar diselidiki', '#4b5563'] };
-      var lencana = function (s) { var x = STATUS[s] || ['-', '#4b5563']; return '<span style="color:' + x[1] + ';font-weight:600;">' + esc(x[0]) + '</span>'; };
-      h += '<details open style="margin-top:10px;"><summary style="cursor:pointer;font-weight:600;">Penyebab &amp; solusi video terputus (' + nf(dg.daftar.length) + ' terbaru yang sudah didiagnosis otomatis)</summary>' +
-        '<table class="table table-condensed" style="max-width:1100px;margin:6px 0 0;"><thead><tr><th>Penyebab</th><th class="text-right">Jumlah</th><th>Penjelasan</th><th>Solusi</th><th>Status</th></tr></thead><tbody>' +
-        dg.ringkas.map(function (x) {
-          return '<tr><td><b>' + esc(x.sebab) + '</b></td><td class="text-right">' + nf(x.n) + '</td><td>' + esc(x.penjelasan) + '</td><td>' + esc(x.solusi) + '</td><td>' + lencana(x.status) + '</td></tr>';
-        }).join('') + '</tbody></table>' +
-        '<table class="table table-condensed" style="max-width:1100px;margin:8px 0 0;"><thead><tr><th>Waktu</th><th>PC</th><th>No. resi</th><th>Penyebab</th><th>Bukti</th></tr></thead><tbody>' +
-        dg.daftar.map(function (x) {
-          return '<tr><td>' + esc(bulan(x.waktu.substr(0, 10))) + ' ' + esc(x.waktu.substr(11)) + '</td><td>' + esc(x.pc) + '</td><td>' + esc(x.resi) + '</td><td>' + esc(x.sebab) +
-            '</td><td style="word-break:break-all;color:#6b7280;">' + esc(x.bukti.replace(/,/g, ', ')) + '</td></tr>';
-        }).join('') + '</tbody></table></details>';
-    } else {
-      h += '<div class="cat" style="color:#6b7280;margin-top:8px;">Penyebab &amp; solusi: belum ada video terputus yang didiagnosis otomatis (diagnosis berlaku untuk video yang ditandai terputus sejak rilis ini).</div>';
-    }
-
-    if (t.gelombang && t.gelombang.length) {
-      h += '<div class="pv-alert waspada" style="display:flex;margin-top:8px;"><i class="fa fa-exclamation-circle"></i><span><b>Kejadian serempak</b> (&ge; 3 PC berhenti dalam satu menit, tanda gangguan bersama): ' +
-        t.gelombang.slice(0, 5).map(function (g) { return esc(bulan(g.waktu.substr(0, 10))) + ' ' + esc(g.waktu.substr(11)) + ' &mdash; ' + g.pc + ' PC (' + esc(g.jenis.join(', ').replace(/_/g, ' ')) + ')'; }).join('; ') + '.</span></div>';
-    }
-    h += '<div class="cat" style="color:#9ca3af;font-size:12px;margin-top:6px;">Jejak penyebab hanya tercatat sejak 16 Des 2026 (kolom kosong "-" untuk tanggal sebelumnya). &ldquo;tidak ada jejak&rdquo; = PC/jaringan mati tanpa sempat melapor. Lonjakan: &ge; ' +
-      t.lonjakan_min + ' video dan &ge; ' + String(t.lonjakan_pct).replace('.', ',') + '%. Hitungan hanya jenis video packing.</div>';
-    el.innerHTML = h;
-  }
-
-  function isiTabel(d) {
-    var baris = d.hari.map(function (h) {
-      return [h.tanggal, h.total_video, h.byte_total, h.total_video ? h.byte_total / h.total_video : 0, [h.n_macet, h.byte_macet], h.kumulatif];
-    });
-    tabel.clear().rows.add(baris).draw(false);
-  }
-
-  function mulai() {
-    tabel = $('#dt_penyimpanan_video').DataTable({
+  /* ---------- Tabel ---------- */
+  function buatTabel(id, opsi) {
+    var cari = opsi.cari;
+    var dt = $('#' + id).DataTable({
       autoWidth: false,
       data: [],
-      dom: "<'pv-atas'f>rt<'pv-bawah'<'pv-kiri'i><'pv-kanan'lp>>",
-      pageLength: 15,
-      pagingType: 'full_numbers',
-      lengthMenu: [[10, 15, 25, 50, 100], [10, 15, 25, 50, 100]],
-      order: [[0, 'desc']],
-      columns: [
-        { className: 'hari', render: function (v, t) {
-            if (t !== 'display') { return v + ' ' + hariNama(v) + ' ' + tgl(v); }
-            var hi = new Date(), p = function (x) { return (x < 10 ? '0' : '') + x; };
-            var ini = v === hi.getFullYear() + '-' + p(hi.getMonth() + 1) + '-' + p(hi.getDate());
-            return esc(tgl(v)) + '<small>' + hariNama(v) + '</small>' + (ini ? '<span class="pv-tag">Hari ini</span>' : '');
-          } },
-        { render: function (v, t) { return t === 'display' ? nf(v) : v; } },
-        { className: 'tebal', render: function (v, t) { return t === 'display' ? ukuran(v) : v; } },
-        { render: function (v, t) { return t === 'display' ? (v ? ukuran(v) : '-') : v; } },
-        { className: 'macet', render: function (v, t) {
-            if (t !== 'display') { return v[1]; }
-            return v[0] ? '<span class="pv-macet" title="' + nf(v[0]) + ' rekaman macet, total ' + ukuran(v[1]) + '">' + nf(v[0]) + ' · ' + ukuran(v[1]) + '</span>' : '-';
-          } },
-        { render: function (v, t) { return t === 'display' ? ukuran(v) : v; } }
-      ],
+      dom: (cari ? "<'pv-filter'f>" : "") + "r<'pv-gulir't><'pv-bawah'i<'pv-kanan'lp>>",
+      pageLength: 10,
+      pagingType: 'simple_numbers',
+      lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
+      order: opsi.urut || [[0, 'desc']],
+      columns: opsi.kolom,
+      drawCallback: function () {
+        // Paging dan "baris per halaman" tidak perlu bila isinya muat dalam satu halaman.
+        var api = this.api(), $w = $(api.table().container()), n = api.page.info().recordsDisplay;
+        $w.find('.dataTables_paginate').toggle(n > api.page.len());
+        $w.find('.dataTables_length').toggle(api.page.info().recordsTotal > 10);
+      },
       language: {
-        emptyTable: 'Belum ada rekaman video',
+        emptyTable: opsi.kosong,
         zeroRecords: 'Tidak ada data yang cocok',
         search: '',
-        searchPlaceholder: 'Cari tanggal, mis. 2026-11 atau Senin...',
+        searchPlaceholder: cari || '',
         lengthMenu: 'Baris per halaman _MENU_',
-        info: 'Menampilkan _START_–_END_ dari _TOTAL_ tanggal',
+        info: 'Menampilkan _START_–_END_ dari _TOTAL_ ' + opsi.satuan,
         infoEmpty: 'Tidak ada data',
         infoFiltered: '',
         thousands: '.',
-        paginate: { first: '«', previous: '‹', next: '›', last: '»' }
+        paginate: { previous: '‹', next: '›' }
       }
     });
+    if (cari) {
+      var $f = $('#' + id + '_filter');
+      var $in = $f.find('input').attr({ autocomplete: 'off', 'aria-label': cari });
+      $f.find('label').append('<button type="button" class="pv-cari-x" title="Hapus pencarian" aria-label="Hapus pencarian"><i class="fa fa-times"></i></button>');
+      $in.on('input keyup', function () { $f.toggleClass('terisi', $.trim($in.val()) !== ''); });
+      $f.on('click', '.pv-cari-x', function () { $in.val('').trigger('keyup').focus(); });
+    }
+    return dt;
+  }
+  function isi(nama, baris) { T[nama].clear().rows.add(baris).draw(false); }
 
-    var $cari = $('#dt_penyimpanan_video_filter').prependTo('.pv-filter');
-    var $in = $cari.find('input').attr({ autocomplete: 'off', 'aria-label': 'Cari tanggal' });
-    $cari.find('label').append('<button type="button" class="pv-cari-x" title="Hapus pencarian" aria-label="Hapus pencarian"><i class="fa fa-times"></i></button>');
-    $in.on('input', function () { $cari.toggleClass('terisi', $.trim($in.val()) !== ''); });
-    $cari.on('click', '.pv-cari-x', function () { $in.val('').trigger('input').trigger('keyup').focus(); });
+  // Kolom teks/angka: nilai asli untuk urut & cari, tampilan lewat fungsi.
+  function kol(cls, tampil, nilai) {
+    return { className: cls, render: function (v, t, r) { return t === 'display' ? tampil(v, r) : (nilai ? nilai(v, r) : v); } };
+  }
+  function teks(v) { return esc(v); }
+  function hitung(v) { return v ? '<b>' + nf(v) + '</b>' : '<span class="pv-nol">0</span>'; }
 
-    $('#pv_reset').on('click', function () {
-      $in.val('').trigger('input');
-      tabel.search('').order([[0, 'desc']]).page('first').draw();
+  // Tombol buka/tutup baris rincian di bawah sebuah baris.
+  function tombolBuka(label) { return '<button type="button" class="pv-buka" aria-expanded="false" aria-label="' + label + '" title="' + label + '"><i class="fa fa-chevron-down"></i></button>'; }
+  function pasangBuka(nama, id, isiRinci) {
+    $('#' + id + ' tbody').on('click', '.pv-buka', function () {
+      var $b = $(this), row = T[nama].row($b.closest('tr'));
+      var buka = !row.child.isShown();
+      if (buka) { row.child(isiRinci(row.data()), 'pv-anak').show(); $b.closest('tr').next('tr').addClass('pv-anak'); }
+      else { row.child.hide(); }
+      $b.attr('aria-expanded', buka ? 'true' : 'false').find('i').attr('class', 'fa fa-chevron-' + (buka ? 'up' : 'down'));
     });
+  }
+
+  function siapkanTabel() {
+    T.harian = buatTabel('dt_penyimpanan_video', {
+      cari: 'Cari tanggal, mis. 2026-11 atau Senin', satuan: 'tanggal', kosong: 'Belum ada rekaman video',
+      kolom: [
+        kol('tebal', function (v) { return esc(tgl(v)) + '<small>' + hariNama(v) + '</small>' + (hariIni(v) ? '<span class="pv-lencana aman">Hari ini</span>' : ''); },
+          function (v) { return v + ' ' + hariNama(v) + ' ' + tgl(v); }),
+        kol('num', nf),
+        kol('num tebal', ukuran),
+        kol('num', function (v) { return v ? ukuran(v) : '-'; }),
+        kol('num', ukuran),
+        kol('num', function (v) { return v[0] ? '<span class="pv-lencana waspada" title="' + nf(v[0]) + ' rekaman macet, total ' + ukuran(v[1]) + '">' + nf(v[0]) + ' · ' + ukuran(v[1]) + '</span>' : '<span class="pv-nol">-</span>'; },
+          function (v) { return v[1]; })
+      ]
+    });
+
+    T.ringkas = buatTabel('pv_dt_ringkas', {
+      satuan: 'hari', kosong: 'Belum ada rekaman',
+      kolom: [
+        kol('tebal', function (v, r) { return esc(tglPendek(v)) + (r[6].lonjakan ? '<span class="pv-lencana waspada">lonjakan</span>' : ''); }),
+        kol('num', nf),
+        kol('num', function (v, r) { return hitung(v) + (v ? '<small>' + String(r[6].pct).replace('.', ',') + '%</small>' : ''); }),
+        kol('num', function (v, r) { return v ? '<span class="pv-merah" title="' + esc((r[6].tanpa_pengganti_resi || []).join(', ')) + '">' + nf(v) + '</span>' : hitung(0); }),
+        kol('num', function (v) { return v ? '<span class="pv-merah">' + nf(v) + '</span>' : hitung(0); }),
+        kol('num', hitung),
+        { className: 'num', orderable: false, searchable: false, render: function () { return tombolBuka('Rincian PC dan penyebab'); } }
+      ]
+    });
+    pasangBuka('ringkas', 'pv_dt_ringkas', function (r) {
+      var h = r[6];
+      return '<b>PC terputus:</b> ' + daftar(h.pc) + '<br><b>Jejak penyebab:</b> ' + daftar(h.petunjuk, true)
+        + '<br><b>PC tanpa video:</b> ' + daftar(h.tanpa_video_pc)
+        + '<br><b>Sebab dihentikan dini:</b> ' + daftar(h.dini_sebab, true);
+    });
+
+    T.tanpa = buatTabel('pv_dt_tanpa', {
+      cari: 'Cari no. resi atau PC', satuan: 'resi', kosong: 'Tidak ada resi tanpa video. Semua packing terekam.',
+      kolom: [kol('', function (v) { return esc(waktu(v)); }), kol('', teks), kol('tebal', teks), kol('num', function (v) { return nf(v) + ' dtk'; })]
+    });
+
+    T.dini = buatTabel('pv_dt_dini', {
+      cari: 'Cari no. resi, PC, atau sebab', satuan: 'video', kosong: 'Tidak ada video yang dihentikan dini',
+      kolom: [
+        kol('', function (v) { return esc(waktu(v)); }), kol('', teks), kol('tebal', teks),
+        kol('num', function (v) { return nf(v) + ' dtk'; }),
+        kol('', function (v) { return '<span title="' + esc(v) + '">' + esc(v) + '</span>'; }),
+        { orderable: false, searchable: false, render: function () { return tombolBuka('Lihat solusi'); } }
+      ]
+    });
+    pasangBuka('dini', 'pv_dt_dini', function (r) { return '<b>' + esc(r[4]) + '</b><br>Solusi: ' + esc(r[5] || '-'); });
+
+    T.putus = buatTabel('pv_dt_putus', {
+      cari: 'Cari no. resi, PC, atau penyebab', satuan: 'video', kosong: 'Belum ada video terputus yang didiagnosis otomatis',
+      kolom: [
+        kol('', function (v) { return esc(waktu(v)); }), kol('', teks), kol('tebal', teks),
+        kol('', function (v) { return '<span title="' + esc(v) + '">' + esc(v) + '</span>'; }),
+        { orderable: false, searchable: false, render: function () { return tombolBuka('Lihat bukti teknis'); } }
+      ]
+    });
+    pasangBuka('putus', 'pv_dt_putus', function (r) { return '<b>Bukti teknis:</b> ' + esc(String(r[4] || '-').replace(/,/g, ', ')); });
+
+    var NAMA = { NORMAL: 'Video packing', FAKE: 'Rekam ulang (-F)', RETUR: 'Buka Retur (-R)' };
+    T.jenis = $('#pv_dt_jenis').DataTable({
+      autoWidth: false, data: [], dom: "<'pv-gulir't>", paging: false, ordering: false,
+      columns: [
+        kol('tebal', function (v) { return esc(NAMA[v] || v); }),
+        kol('num', nf), kol('num tebal', ukuran), kol('num', function (v) { return v ? ukuran(v) : '-'; }), kol('num', nf), kol('num', ukuran)
+      ],
+      language: { emptyTable: 'Belum ada data' }
+    });
+  }
+
+  function isiHarian(d) {
+    // Kolom Macet disembunyikan bila tidak pernah ada rekaman macet. Diatur SEBELUM baris digambar,
+    // supaya colspan baris "belum ada data" sesuai jumlah kolom yang tampak.
+    T.harian.column(5).visible(d.hari.some(function (h) { return h.n_macet > 0; }), false);
+    isi('harian', d.hari.map(function (h) {
+      return [h.tanggal, h.total_video, h.byte_total, h.total_video ? h.byte_total / h.total_video : 0, h.kumulatif, [h.n_macet, h.byte_macet]];
+    }));
+  }
+
+  /* ---------- Video bermasalah (Audit_video_fcd::laporan_terputus) ---------- */
+  function isiMasalah(d) {
+    var t = d.terputus;
+    $e('pv_masalah_kosong').hidden = !!t;
+    $e('pv_masalah_isi').hidden = !t;
+    var n = $e('pv_n_masalah');
+    if (!t) { n.hidden = true; return; }
+
+    var tanpa = t.tanpa_video_daftar || [], dini = t.dini_daftar || [], dg = t.diagnosis || {}, putus = dg.daftar || [];
+    n.hidden = !t.tanpa_video;
+    n.className = 'pv-lencana bahaya';
+    n.innerHTML = nf(t.tanpa_video) + '<span class="pv-panjang"> tanpa video</span>';
+    n.title = nf(t.tanpa_video) + ' resi tanpa video';
+    $e('pv_n_tanpa').textContent = '(' + nf(t.tanpa_video || 0) + ')';
+    $e('pv_n_dini').textContent = '(' + nf(t.dini || 0) + ')';
+    $e('pv_n_putus').textContent = '(' + nf(t.putus) + ')';
+
+    $e('pv_ringkas_ket').innerHTML = t.hari_jendela + ' hari terakhir: <b>' + nf(t.total) + '</b> rekaman · <b>' + nf(t.putus) + '</b> terputus (' + String(t.pct).replace('.', ',') + '%) · <b>' + nf(t.tanpa_video || 0) + '</b> resi tanpa video.';
+    isi('ringkas', t.hari.map(function (r) { return [r.tanggal, r.total, r.putus, r.tanpa_pengganti, r.tanpa_video, r.dini, r]; }));
+
+    var jam = t.per_jam.map(function (x, i) { return [i, x]; }).filter(function (x) { return x[1] > 0; })
+      .sort(function (a, b) { return b[1] - a[1]; }).slice(0, 3)
+      .map(function (x) { return (x[0] < 10 ? '0' : '') + x[0] + '.00 <b>' + nf(x[1]) + '</b>'; }).join(' &middot; ');
+    var pola = '<b>PC terbanyak terputus:</b> ' + daftar(t.per_pc) + '<br><b>Jam tersibuk:</b> ' + (jam || '-');
+    if (t.pc_berulang && Object.keys(t.pc_berulang).length) {
+      pola += '<br><span class="pv-lencana waspada">Periksa</span> <b>Terputus berulang dalam 7 hari</b> (Chrome, driver kamera/GPU, kabel USB): ' + daftar(t.pc_berulang);
+    }
+    if (t.gelombang && t.gelombang.length) {
+      pola += '<br><span class="pv-lencana waspada">Serempak</span> <b>3 PC atau lebih berhenti dalam satu menit:</b> ' +
+        t.gelombang.slice(0, 5).map(function (g) { return esc(waktu(g.waktu)) + ' &mdash; ' + g.pc + ' PC (' + esc(g.jenis.join(', ').replace(/_/g, ' ')) + ')'; }).join('; ');
+    }
+    pola += '<br>Hanya video packing. Lonjakan: ' + t.lonjakan_min + ' video atau lebih dan ' + String(t.lonjakan_pct).replace('.', ',') + '% atau lebih. Jejak penyebab tercatat sejak 16 Des 2026; &ldquo;tidak ada jejak&rdquo; = PC/jaringan mati tanpa sempat melapor.';
+    $e('pv_pola').innerHTML = pola;
+
+    $e('pv_tanpa_ket').innerHTML = t.tanpa_video
+      ? '<b>Resi ini tidak punya bukti video.</b> Periksa kabel USB/colok ulang kamera, coba port lain, ganti kamera bila berulang di PC yang sama.<br>PC: ' + daftar(t.tanpa_video_pc)
+        + (t.tanpa_video > tanpa.length ? '<br>Daftar berisi ' + nf(tanpa.length) + ' terbaru dari ' + nf(t.tanpa_video) + '.' : '')
+      : '';
+    isi('tanpa', tanpa.map(function (x) { return [x.waktu, x.pc, x.resi, x.dtk]; }));
+
+    $e('pv_dini_ket').innerHTML = 'Dihentikan sebelum scan kedua, tetapi tidak berstatus Terputus.'
+      + (t.dini > dini.length ? ' Daftar berisi ' + nf(dini.length) + ' terbaru dari ' + nf(t.dini) + '.' : '');
+    isi('dini', dini.map(function (x) { return [x.waktu, x.pc, x.resi, x.dtk, x.sebab, x.solusi]; }));
+
+    $e('pv_putus_ket').innerHTML = putus.length
+      ? 'Penyebab dari ' + nf(putus.length) + ' video terbaru yang sudah didiagnosis otomatis. Klik penyebab untuk melihat solusinya.'
+      : 'Diagnosis berlaku untuk video yang ditandai terputus sejak fitur diagnosis dirilis.';
+    var STATUS = { sudah: ['Sudah dicegah di kode', 'aman'], sebagian: ['Dikurangi, bisa terjadi', 'waspada'], manual: ['Perlu tindakan IT/lokasi', 'bahaya'], selidik: ['Penyebab diselidiki', ''] };
+    $e('pv_sebab').innerHTML = (dg.ringkas || []).map(function (x) {
+      var s = STATUS[x.status] || ['-', ''];
+      return '<details class="pv-lipat" style="margin-bottom:6px;"><summary><b>' + nf(x.n) + '×</b><span>' + esc(x.sebab) + '</span><span class="pv-lencana ' + s[1] + '">' + s[0] + '</span></summary>'
+        + '<div class="isi" style="line-height:1.6;">' + esc(x.penjelasan) + '<br><b>Solusi:</b> ' + esc(x.solusi) + '</div></details>';
+    }).join('');
+    isi('putus', putus.map(function (x) { return [x.waktu, x.pc, x.resi, x.sebab, x.bukti]; }));
+  }
+
+  /* ---------- Jenis & folder ---------- */
+  function isiJenis(d) {
+    $e('pv_th_n14').textContent = 'Video ' + d.hari_perkiraan + ' hari';
+    $e('pv_th_b14').textContent = 'Ukuran ' + d.hari_perkiraan + ' hari';
+    isi('jenis', (d.per_jenis || []).map(function (r) { return [r.jenis, r.n, r.byte, r.n ? r.rata_byte : 0, r.n_14, r.byte_14]; }));
+
+    var h = '', baris = function (k, v) { h += '<dt>' + k + '</dt><dd>' + v + '</dd>'; };
+    baris('Folder video packing', '<b>' + jalur(d.folder) + '</b>');
+    var f = d.folder_retur;
+    if (f) {
+      baris('Folder video retur', (f.cepat
+          ? 'Ditulis dulu di <b>' + jalur(f.cepat) + '</b> (' + (f.menunggu_n ? nf(f.menunggu_n) + ' berkas menunggu dipindah, ' + ukuran(f.menunggu_byte) : 'tidak ada yang menunggu')
+            + (f.sisa_cepat !== null ? '; sisa ' + ukuran(f.sisa_cepat) : '') + '), lalu dipindah malam hari ke '
+          : 'Disimpan langsung di ')
+        + '<b>' + jalur(f.utama) + '</b>' + (f.utama_ada ? '' : ' (folder belum dibuat: terbentuk saat rekaman retur pertama dipindah)')
+        + (f.sisa_utama !== null ? ' (sisa ruang ' + ukuran(f.sisa_utama) + ')' : '') + '.');
+    }
+    var k = d.kejadian_retur || { total: 0, jumlah: {} };
+    var ev = {};
+    Object.keys(k.jumlah || {}).forEach(function (j) { ev[j.replace(/_/g, ' ')] = k.jumlah[j]; });
+    baris('Scan Retur (Webcam) hari ini', k.total ? nf(k.total) + ' kejadian: ' + daftar(ev) : 'Tidak ada kejadian.');
+    if (d.terpakai_disk !== null) { baris('Terpakai di drive', '<b>' + ukuran(d.terpakai_disk) + '</b> (semua data, termasuk selain video)'); }
+    var x = d.berkas_hilang;
+    if (x && x.n) { baris('Berkas sudah tidak ada', nf(x.n) + ' catatan database yang berkasnya sudah tidak ada di folder; tidak dihitung.'); }
+    baris('Satuan', 'Sama dengan Windows: 1 TB = 1024 GB.');
+    $e('pv_rinci').innerHTML = h;
+  }
+
+  /* ---------- Tab ---------- */
+  // Pola tab WAI-ARIA: panah kiri/kanan, Home, End; hanya tab aktif yang masuk urutan Tab.
+  function pasangTab(daftarEl) {
+    var $b = $(daftarEl).children('[role=tab]');
+    function pilih(el) {
+      $b.each(function () {
+        var on = this === el;
+        $(this).attr({ 'aria-selected': on ? 'true' : 'false', tabindex: on ? 0 : -1 });
+        $e(this.getAttribute('aria-controls')).hidden = !on;
+      });
+    }
+    $b.on('click', function () { pilih(this); });
+    $b.on('keydown', function (e) {
+      var i = $b.index(this), n = $b.length;
+      var k = { 37: (i + n - 1) % n, 39: (i + 1) % n, 36: 0, 35: n - 1 }[e.which];
+      if (k === undefined) { return; }
+      e.preventDefault();
+      pilih($b[k]); $b[k].focus();
+    });
+    pilih($b[0]);
+  }
+
+  function tampilkan(d) {
+    isiKartu(d); isiWajibHapus(d); isiPeringatan(d); isiHarian(d); isiMasalah(d); isiJenis(d);
+  }
+
+  function mulai() {
+    siapkanTabel();
+    $('#pv_wrap [role=tablist]').each(function () { pasangTab(this); });
 
     $('#pv_muat').on('click', function () {
       var $b = $(this).prop('disabled', true);
+      $b.find('i').addClass('fa-spin');
       $.ajax({ url: URL_DATA, dataType: 'json', timeout: 120000 }).done(function (r) {
-        if (r && r.code == 200 && r.data) { isiKartu(r.data); isiWajibHapus(r.data); isiMacet(r.data); isiJenis(r.data); isiPeringatan(r.data); isiTerputus(r.data); isiTabel(r.data); }
+        if (r && r.code == 200 && r.data) { tampilkan(r.data); }
         else { banner('bahaya', 'fa-exclamation-triangle', (r && r.message) || 'Data gagal dimuat.'); }
       }).fail(function (x) {
         banner('bahaya', 'fa-exclamation-triangle', 'Data gagal dimuat (' + (x.status || 'tidak ada respon') + '). Coba lagi.');
-      }).always(function () { $b.prop('disabled', false); });
+      }).always(function () { $b.prop('disabled', false).find('i').removeClass('fa-spin'); });
     });
 
-    if (DATA) { isiKartu(DATA); isiWajibHapus(DATA); isiMacet(DATA); isiJenis(DATA); isiPeringatan(DATA); isiTerputus(DATA); isiTabel(DATA); }
+    if (DATA) { tampilkan(DATA); }
     else { banner('bahaya', 'fa-exclamation-triangle', 'Data penyimpanan gagal dihitung. Klik Muat ulang.'); }
   }
 
