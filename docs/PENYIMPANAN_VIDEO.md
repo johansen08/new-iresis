@@ -44,3 +44,19 @@ Prinsip yang dipakai: *overview first, details on demand* (Shneiderman); tampila
 5. Tab bisa dipakai keyboard (panah, Home, End) dengan fokus terlihat; tab aktif bertahan saat Muat ulang. `theme-fresh.css` memakai `html * { outline:none !important }`, jadi gaya fokus wajib `!important`.
 6. Kontras teks ≥ 4,5:1; target klik ≥ 32 px.
 7. Variasi aman / wajib hapus / drive tak terbaca / kosong / gagal muat tampil benar tanpa error konsol.
+
+## Hapus video lama (`scripts/hapus_video_lama.php`, 31 Des 2026)
+
+Dipakai saat drive hampir penuh. **Penghapusan permanen** (tidak lewat Recycle Bin). Bawaannya simulasi; database hanya dibaca.
+
+```powershell
+C:/xampp/php/php.exe scripts/hapus_video_lama.php --sampai=2026-11-25
+```
+
+1. Simulasi mencetak jumlah, ukuran, dan menulis daftar ke `logs/hapus_video_<waktu>_simulasi.csv`. Periksa dulu.
+2. Opsional, salin ke HDD eksternal (tidak menghapus): tambahkan `--salin=E:/cadangan-video`.
+3. Hapus: tambahkan `--hapus --yakin=<jumlah berkas dari simulasi>`. Angka yang tidak cocok ditolak.
+
+Selalu dipertahankan: resi yang ada di `tblresiretur` (prod + arsip) atau `tblresi_kurangan`, video 30 hari terakhir, folder `_spool` dan `video-retur`. Tanggal berkas memakai waktu ubah berkas. Bila daftar retur gagal dibaca, skrip berhenti. Database tidak diubah: menu ini dan halaman CS sudah melewati video yang berkasnya tidak ada.
+
+Rutin mingguan (±70 GB/hari, drive 3,63 TB): hapus video berumur lebih dari 36 hari, `--sampai=<hari ini − 36>`.
